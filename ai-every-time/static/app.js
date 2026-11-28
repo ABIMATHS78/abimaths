@@ -4811,7 +4811,7 @@ function upgradeBanner(main) {
 
 const PRICING_FAQ = (d) => [
   ["Can I cancel any time?", "Yes. Cancel from your Billing page and your plan carries on until the end of the period you've paid for, with no further charges. Your progress, certificates and companions stay with you."],
-  ["How does the free trial work?", `Your first paid plan starts with ${d.trial_days} days free. You add a card at checkout and are only charged when the trial ends; cancel before then and you pay nothing. There's one trial per account.`],
+  d.trial_days ? ["How does the free trial work?", `Your first paid plan starts with ${d.trial_days} days free. You add a card at checkout and are only charged when the trial ends; cancel before then and you pay nothing. There's one trial per account.`] : null,  // no question about a trial while trials are off
   ["Can I switch plans?", "Any time, from your Billing page. Moving up starts straight away and you pay the difference for the rest of the billing period; moving down leaves the unused part as credit on your next bill."],
   ["What counts as an AI request?", "Each chat reply, quiz, flashcard deck, summary and study plan, and each lesson the first time it's taught. Mock exams, learning paths designed for you and project reviews count as two. The allowance covers any 24 hours, so requests free up again through the day."],
   ["What can I do for free?", `Chat with AI Learning Companions, follow learning paths, make quizzes, flashcards and study plans, read ${d.free_guides} education guides a month in full, and take the first module of every course.`],
@@ -4884,7 +4884,7 @@ async function viewPricing(m, q) {
       <p class="muted small" style="margin:0">Prices are in US dollars. Teams is priced per member.</p>
     </section>
     <section class="stack faq"><h2 class="section">Questions</h2>
-      ${PRICING_FAQ(d).map(([qn, a]) => `<details class="card"><summary>${esc(qn)}</summary><p>${esc(a)}</p></details>`).join("")}
+      ${PRICING_FAQ(d).filter(Boolean).map(([qn, a]) => `<details class="card"><summary>${esc(qn)}</summary><p>${esc(a)}</p></details>`).join("")}
     </section>
     <section class="pricing-hero final">
       <h2>Start learning today</h2>
