@@ -8,7 +8,7 @@ Mojeed Abisiga (full name **Abisiga Mojeed Damilola**, handle **@abimaths**) wan
 
 The strategy is: claim the panel, give Google one authoritative "entity home" (his website), make every profile link back to it, and strengthen the structured data and Wikidata.
 
-## 2. Current state (23 Nov 2026)
+## 2. Current state (28 Nov 2026)
 
 | Item | Status |
 |---|---|
@@ -17,7 +17,8 @@ The strategy is: claim the panel, give Google one authoritative "entity home" (h
 | Hosting | GitHub Pages from repo `ABIMATHS78/abimaths`, published by the workflow `.github/workflows/pages-mojeedabisiga.yml`. Source = GitHub Actions; custom domain = `mojeedabisiga.com`. |
 | DNS (Squarespace) | A @ → 185.199.108.153, .109.153, .110.153, .111.153; CNAME www → abimaths78.github.io. The "Squarespace Defaults" preset was deleted and must **not** be re-added. The MX (Google Workspace) and TXT (google-site-verification) records exist; leave them alone. |
 | First PR (#51) | Merged. Added the site, checker, workflow and Wikidata batches. |
-| **Open PR #52** | https://github.com/ABIMATHS78/abimaths/pull/52, branch `claude/cv-achievements-photos`. It adds the new **/achievements/** page built from his CV, CV details on the Home, About and Press pages, his headshot as the favicon, header logo and social image, and two editorial portraits. **Waiting for the owner to merge.** Merging to `master` deploys automatically in about a minute. |
+| Merged since | PR #52 added /achievements/ (from his CV), the headshot as logo, favicon and share image, and two portraits. Later PRs gave the main site the /learn colours and made every bio say **Founder and CEO of AI Every Time and Co-founder and CEO of DataGlobal Hub** (PR #76). Nothing is open for the main site. |
+| /learn | His publication lives in `site/learn/`, built by `newsletter-engine/`. See the root `HANDOFF.md`. |
 | Wikidata | Item **Q137917376** exists. The prepared QuickStatements batches have **not been run yet**. |
 | Search Console | Not confirmed as set up yet. |
 | Knowledge panel claim | Not done yet. |
@@ -74,7 +75,7 @@ The research notes (`RESEARCH_DOSSIER.md`) and the playbook (`KNOWLEDGE_PANEL_PL
 
 ## 5. Next steps, in order
 
-1. **Merge PR #52** (owner). Then check https://mojeedabisiga.com/achievements/, the favicon and the share image live.
+1. **Done:** PR #52 is merged and live.
 2. **Google Search Console** (owner, with your guidance):
    - Add a Domain property for `mojeedabisiga.com` and verify it with a TXT record in Squarespace DNS.
    - Submit `https://mojeedabisiga.com/sitemap.xml`.
