@@ -4,6 +4,8 @@ My mission is to make data and AI easy for everyone.
 
 So everything here is practical: the exact steps, the prompts to copy and the mistakes to skip.
 
+<!-- end intro -->
+
 > [!KEY: Short bio about me]
 > Mojeed Abisiga is an award-winning data and AI executive and entrepreneur, committed to making data and AI accessible to everyone. He is Founder and CEO of AI Every Time and Co-founder and CEO of DataGlobal Hub.
 >

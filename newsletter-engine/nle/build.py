@@ -338,12 +338,17 @@ class Builder:
 
     def _render_about(self, report: BuildReport) -> None:
         about = self.library.about.strip() or self.site["author"]["bio"]
-        rendered = Renderer(resolve=self.url_for, card=self._card_html, subscribe=lambda label: "",
-                            media=self.media_url).render(about)
+        # Text above a line "<!-- end intro -->" is the short intro shown beside the page heading.
+        intro, marker, body = about.partition("<!-- end intro -->")
+        if not marker:
+            intro, body = "", about
+        make = lambda: Renderer(resolve=self.url_for, card=self._card_html, subscribe=lambda label: "", media=self.media_url)
+        rendered = make().render(body.strip())
+        intro_html = make().render(intro.strip()).html if intro.strip() else ""
         for problem in rendered.problems:
             report.problems.append(f"about page: {problem}")
         author = self.site["author"]
-        self._render("about.html", "about/index.html", report, about_html=rendered.html,
+        self._render("about.html", "about/index.html", report, about_html=rendered.html, about_intro=intro_html,
                      about_title=f"About {self.site['name']}" if self.site["name"] != author["name"] else f"Hi, I'm {author['name'].split()[0]}",
                      page=self._page("about", "about/", f"About · {self.site['name']}", author.get("bio") or self.site["description"],
                                      section="about"))
