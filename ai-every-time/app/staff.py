@@ -11,7 +11,7 @@ import json
 import sqlite3
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StrictInt
 
 from app import auth, db, paths, usage
@@ -279,45 +279,152 @@ def _cell(value) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
+# The People list's filters, each matched exactly as for the learner themselves (app/billing.py).
+PlanFilter = Literal["", "free", "paid", "digital", "plus", "pro", "insider", "teams"]  # the plan they can use now
+HowFilter = Literal["", "paying", "given", "reward", "old_site"]  # how they have it
+StatusFilter = Literal["", "active", "trialing", "past_due", "cancelling", "ended"]  # their paid subscription's state
+STATUS_TEXT = {"active": "Active", "trialing": "Free trial", "past_due": "Payment failed: retrying", "canceled": "Ended",
+               "incomplete": "Waiting for payment", "unpaid": "Unpaid", "paused": "Paused"}
+
+
+def _person(user: dict, sub: dict | None) -> dict:
+    """What the People list and its download say about one account's plan: the plan they can use now, each way they
+    have one, and their paid subscription (live or ended), worked out by app/billing.py's own rules."""
+    from app import billing, plans  # imported here: billing uses this module
+
+    paid, given, reward = billing.paid_tier(sub), billing.granted_tier(sub), billing.reward_tier(sub)
+    subscribed = bool(sub and (sub["stripe_subscription_id"] or sub["tier"] != "free"))
+    live = subscribed and sub["status"] in billing.LIVE
+    return {
+        "user": user, "sub": sub, "tier": billing.effective_tier(sub), "paid": paid, "given": given, "reward": reward,
+        "subscribed": subscribed, "live": live, "cancelling": bool(live and sub["cancel_at_period_end"]),
+        # Brought from the old site and still in use there, as the People list says it ("from the old site"): not a
+        # free or ended imported row, nor a plan they've since bought here.
+        "old_site": bool(live and sub["legacy_id"] and not (sub["stripe_subscription_id"] and sub["stripe_customer_id"])),
+        "plans": plans,
+        "news": bool(user.get("marketing_emails") and user.get("email_confirmed_at")),
+    }
+
+
+def _matches(p: dict, plan: str, how: str, status: str, news: bool) -> bool:
+    if plan and not (p["tier"] != "free" if plan == "paid" else p["tier"] == plan):
+        return False
+    if how and not {"paying": p["paid"] != "free", "given": p["given"] != "free", "reward": p["reward"] != "free",
+                    "old_site": p["old_site"]}[how]:
+        return False
+    if status:
+        state = p["sub"]["status"] if p["subscribed"] else None
+        if not {"active": state == "active" and not p["cancelling"], "trialing": state == "trialing",
+                "past_due": state == "past_due", "cancelling": p["cancelling"],
+                "ended": p["subscribed"] and not p["live"]}[status]:
+            return False
+    return not news or p["news"]
+
+
+def _people(conn, q: str = "", plan: str = "", how: str = "", status: str = "", news: bool = False) -> list[dict]:
+    """Everyone matching the search and the filters, staff first, then in the order they joined."""
+    like = f"%{q.strip().lower()}%"
+    # Only what the filters and the download use, so a big site's every account fits in memory.
+    users = conn.execute("SELECT id, email, display_name, role, created_at, marketing_emails, email_confirmed_at FROM users "
+                         "WHERE lower(email) LIKE ? OR lower(display_name) LIKE ? ORDER BY (role != 'learner') DESC, id",
+                         (like, like)).fetchall()
+    subs = {r["user_id"]: dict(r) for r in conn.execute(
+        "SELECT user_id, tier, billing_interval, status, stripe_subscription_id, stripe_customer_id, current_period_end, "
+        "trial_end, cancel_at_period_end, grant_tier, grant_until, reward_until, legacy_id FROM subscriptions")}
+    people = (_person(dict(u), subs.get(u["id"])) for u in users)
+    return [p for p in people if _matches(p, plan, how, status, news)]
+
+
+def _filters_note(q: str, plan: str, how: str, status: str, news: bool) -> str:
+    """The filters, for the decision log: whether there was a search but never its words, which are often a learner's
+    email address, and moderators and reviewers read the log too."""
+    chosen = (["a search"] if q.strip() else []) + [f"{k}={v}" for k, v in (("plan", plan), ("how", how), ("status", status)) if v]
+    return ", ".join(chosen + (["agreed to news emails"] if news else []))
+
+
+def _last_day(iso: str | None) -> str:
+    """A given plan's last day, as the admin chose it: it's kept as the moment it ends, the next day at midnight."""
+    if not iso:
+        return ""
+    from datetime import datetime, timedelta
+
+    end = datetime.fromisoformat(iso)
+    return (end - timedelta(seconds=1)).date().isoformat() if end.time() == end.min.time() else end.date().isoformat()
+
+
 @router.get("/users.csv")
-def export_users(news: bool = False, user: dict = Admin):
-    """Every account's name and email, and whether they agreed to news emails, as a CSV file (admins only).
-    `news=1` keeps only those who agreed, for a mailing. Each download is in the decision log."""
+def export_users(q: str = "", plan: PlanFilter = "", how: HowFilter = "", status: StatusFilter = "", news: bool = False,
+                 user: dict = Admin):
+    """The accounts the People list's search and filters pick (every account, with none), as a CSV file (admins
+    only): name, email, role, when they joined and whether they agreed to news emails, then their plan: the one they
+    can use now, how they have it, their paid subscription and its state, and any plan given or rewarded. `news=1`
+    keeps only those who agreed, for a mailing. Each download is in the decision log, with its filters."""
     with db.connect() as conn:
-        # Agreed, as campaigns count it: said yes to news and offers, at a confirmed address.
-        rows = conn.execute("SELECT * FROM users" + (" WHERE marketing_emails = 1 AND email_confirmed_at IS NOT NULL" if news else "")
-                            + " ORDER BY id").fetchall()
-        log(conn, user["id"], "user", user["id"], "export:users" + (":news" if news else ""), f"{len(rows)} accounts")
+        people = _people(conn, q, plan, how, status, news)
+        filters = _filters_note(q, plan, how, status, news)
+        log(conn, user["id"], "user", user["id"], "export:users" + (":news" if news else ""),
+            f"{len(people)} accounts" + (f" · {filters}" if filters else ""))
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Name", "Email", "Role", "Joined", "Agreed to news emails"])
-    for r in rows:
-        r = dict(r)
+    w.writerow(["Name", "Email", "Role", "Joined", "Agreed to news emails", "Plan", "How they have it", "Paid plan",
+                "Billing", "Payment status", "Renews or ends", "Cancelling", "Given plan", "Given until", "Reward until",
+                "Plan from the old site"])
+    for p in people:
+        r, sub, name = p["user"], p["sub"], p["plans"].plan
+        ways = [w_ for w_, on in (("Paying", p["paid"] != "free"), ("Given", p["given"] != "free"),
+                                  ("Referral reward", p["reward"] != "free")) if on]
+        ends = ((sub["trial_end"] or sub["current_period_end"]) if sub["status"] == "trialing" else sub["current_period_end"]) \
+            if p["live"] else None
         w.writerow([_cell(r["display_name"]), _cell(r["email"]), auth.role_of(r), (r["created_at"] or "")[:10],
-                    "yes" if r.get("marketing_emails") and r.get("email_confirmed_at") else "no"])
-    name = f"aieverytime-users{'-news' if news else ''}-{db.now()[:10]}.csv"
+                    "yes" if p["news"] else "no", name(p["tier"]).name, "; ".join(ways) or "Free",
+                    name(sub["tier"]).name if p["subscribed"] else "", sub["billing_interval"].title() if p["subscribed"] else "",
+                    STATUS_TEXT.get(sub["status"], sub["status"]) if p["subscribed"] else "", (ends or "")[:10],
+                    "yes" if p["cancelling"] else "no",
+                    name(p["given"]).name if p["given"] != "free" else "",
+                    (_last_day(sub["grant_until"]) or "for good") if p["given"] != "free" else "",
+                    (sub["reward_until"] or "")[:10] if p["reward"] != "free" else "", "yes" if p["old_site"] else "no"])
+    tag = "-".join(v for v in (plan, how, status, "news" if news else "") if v)
+    name = f"aieverytime-users{'-' + tag if tag else ''}-{db.now()[:10]}.csv"
     # A byte-order mark so Excel reads names with accents correctly.
-    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+    return Response("﻿" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
-@router.get("/users")
-def find_users(q: str = "", user: dict = Admin):
-    like = f"%{q.strip().lower()}%"
+@router.get("/users/count")
+def count_users(q: str = "", plan: PlanFilter = "", how: HowFilter = "", status: StatusFilter = "", news: bool = False,
+                user: dict = Admin):
+    """How many accounts the search and filters pick, and how many of those are on each plan (whatever the plan
+    filter says), for the People list."""
     with db.connect() as conn:
-        rows = [dict(r) for r in conn.execute(
-            "SELECT * FROM users WHERE lower(email) LIKE ? OR lower(display_name) LIKE ? "
-            "ORDER BY (role != 'learner') DESC, id LIMIT 50", (like, like))]
+        everyone = _people(conn, q, "", how, status, news)
+    by_plan = {t: 0 for t in ("free", "digital", "plus", "pro", "insider", "teams")}
+    for p in everyone:
+        by_plan[p["tier"]] += 1
+    total = sum(1 for p in everyone if _matches(p, plan, "", "", False))
+    return {"total": total, "by_plan": by_plan, "paid": len(everyone) - by_plan["free"]}
+
+
+@router.get("/users")
+def find_users(q: str = "", plan: PlanFilter = "", how: HowFilter = "", status: StatusFilter = "", news: bool = False,
+               offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200), user: dict = Admin):
+    """People matching the search and the filters, a page at a time (50 to start with, as before)."""
+    with db.connect() as conn:
+        page = _people(conn, q, plan, how, status, news)[offset:offset + limit]
+        ids = [p["user"]["id"] for p in page]
+        full = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM users WHERE id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
     from app import billing, plans  # imported here: billing uses this module
 
     out = []
-    for r in rows:
-        plan = billing.view(r)
+    for p in page:
+        r = full[p["user"]["id"]]
+        plan_now = billing.view(r)
         out.append({"id": r["id"], "email": r["email"], "display_name": r["display_name"], "role": auth.role_of(r),
                     "fixed": r["email"].lower() in settings.admin_emails, "ai_allowance": r["ai_allowance"],
-                    "ai": usage.status(r), "plan": {"tier": plan["tier"], "name": plans.plan(plan["tier"]).name,
-                                                    "subscription": plan["subscription"], "grant": plan["grant"]},
-                    "imported": bool(r["legacy_id"]), "login_method": r["login_method"]})
+                    "ai": usage.status(r), "plan": {"tier": plan_now["tier"], "name": plans.plan(plan_now["tier"]).name,
+                                                    "subscription": plan_now["subscription"], "grant": plan_now["grant"],
+                                                    "reward": plan_now["reward"]},
+                    "imported": bool(r["legacy_id"]), "login_method": r["login_method"], "agreed_to_news": p["news"]})
     return out
 
 
