@@ -797,3 +797,29 @@ def test_chat_and_other_sites_dont_open_guides(client, paywall, tmp_path, monkey
     assert b.guide_access({"id": me_id(client), "role": "learner", "email": "ada@example.com"}, post, record=False)["full"] is False
     client.get(f"/api/posts/{ids[1]}")  # opened in the app: now it's theirs this month, in chat too
     assert b.guide_access({"id": me_id(client), "role": "learner", "email": "ada@example.com"}, post, record=False)["full"] is True
+
+
+def test_recent_upgrades_counts_only_real_upgrades_this_week(client, stripe_fake):
+    from datetime import datetime, timedelta, timezone
+
+    ids = [signup(client, f"learner{n}@example.com", f"Learner {n}")["id"] for n in range(11)]
+
+    def event(n, to, kind="new", source="stripe", days_ago=0):
+        when = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat(timespec="seconds")
+        run("INSERT INTO subscription_events (user_id, from_tier, to_tier, event_type, source, created_at) "
+            "VALUES (?, 'free', ?, ?, ?, ?)", ids[n], to, kind, source, when)
+
+    event(1, "plus"); event(2, "plus"); event(2, "plus")  # one learner counts once
+    event(3, "pro", "upgrade"); event(4, "insider", "reactivate")
+    event(5, "plus", days_ago=8)                          # longer ago than a week
+    event(6, "plus", source="admin"); event(7, "plus", source="referral"); event(8, "plus", source="import")
+    event(9, "digital", "downgrade"); event(10, "free", "cancel")
+    body = client.get("/api/upgrades/recent").json()
+    assert body["payments"] is True and body["days"] == 7
+    assert {p["slug"]: p["count"] for p in body["plans"]} == {"digital": 0, "plus": 2, "pro": 1, "insider": 1}
+    assert {p["slug"]: p["monthly"] for p in body["plans"]}["plus"] == 299
+
+
+def test_recent_upgrades_says_nothing_is_for_sale_without_payments(client):
+    body = client.get("/api/upgrades/recent").json()
+    assert body["payments"] is False and all(p["count"] == 0 for p in body["plans"])
