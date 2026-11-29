@@ -593,6 +593,7 @@ async function router() {
   $("#banner").hidden = !(state.me?.ai_problem || state.me?.offline_mode);
   $("#banner").textContent = state.me?.ai_problem
     || "Demo mode: companions use templated replies. Set ANTHROPIC_API_KEY on the server for real AI conversations and content.";
+  upgradePop();
   if (!found) { viewNotFound(); return; }
   const { m, view, needsAuth, members } = found;
   if (members && !state.me) {
@@ -704,7 +705,7 @@ function setMenu(open) {
   $("#menuBtn")?.setAttribute("aria-expanded", String(open));
   const scrim = $("#scrim");
   if (scrim) scrim.hidden = !open;
-  for (const el of $$(".topbar, .main, .tabbar")) el.inert = open;
+  for (const el of $$(".topbar, .main, .tabbar, #upgradePop")) el.inert = open;
 }
 const menuOpen = () => document.documentElement.classList.contains("menu-open");
 document.addEventListener("keydown", (e) => {
@@ -714,13 +715,15 @@ matchMedia("(max-width: 640px)").addEventListener("change", (e) => { if (!e.matc
 
 // Events sell tickets on another site, which Apple doesn't allow an app to link to: the iPhone app goes without them.
 const EVENTS_TAB = inApp ? [] : [["events", "📅", "Events"]];
+// The pricing page, for the same reason not in the iPhone app: "Upgrade" on the free plan, "Plans" on a paid one.
+const upgradeTab = () => (inApp ? [] : [["pricing", "💎", (state.me?.plan?.tier || "free") === "free" ? "Upgrade" : "Plans"]]);
 
 function shell(active, inner) {
   const primary = state.me?.primary_companion_id;
   // Each page: its key, icon, name, the short name where space is tight, and its address if not /key.
   const pages = [["feed", "🏠", "Feed"], ["guides", "🧭", "Guides"], ["courses", "🎓", "Courses"], ["learn", "📚", "Learn"],
     ["practice", "🧠", "Practice"], ["progress", "📈", "Progress"], ["companions", "🌍", "Companions"], ...EVENTS_TAB,
-    ["referral", "🎁", "Invite friends", "Invite", "/invite-friends"], ["profile", "👤", "Profile"]];
+    ...upgradeTab(), ["referral", "🎁", "Invite friends", "Invite", "/invite-friends"], ["profile", "👤", "Profile"]];
   if (state.me?.role && state.me.role !== "learner") pages.push(["staff", "🛡️", "Staff"]);
   if (primary) pages.push(["mine", "💬", "My companion", "Chat", "/my-companion"]);
   pages.push(["studio", "✨", "Design a companion", "Design", "/companions/new"]);
@@ -811,8 +814,9 @@ async function viewWelcome(m, q) {
     <section class="landing">
       <div>
         ${logo(64, "margin:0 0 24px;font-size:26px;gap:14px")}
-        <h1>Every piece of AI content is the <em>start</em> of a learning relationship.</h1>
-        <p class="muted" style="font-size:18px">Follow, chat with and learn from always-available AI Learning Companions from around the world, each with their own face, voice and expertise. Or design your own companion, exactly the way you want it.</p>
+        <h1>Learn AI in a personalized way from companions that <em>never sleep</em>.</h1>
+        <p class="landing-lede">Read a guide, ask a question, take a hands-on course and get certified, any time of day.</p>
+        <p class="muted" style="font-size:18px">Follow, chat with and learn directly from always-available AI Learning Companions of your choice, each with its own personality, area of expertise and teaching style. Or design your own tutor/companion, exactly the way you want it.</p>
         <div class="faces" id="faces"></div>
         <p class="muted small">Available 24/7 · Remembers you · Courses, quizzes and tutoring that continue where the content ends</p>
         <p class="row"><a class="btn ghost" href="/guides">Read the guides</a><a class="btn ghost" href="/courses">See the courses</a>
@@ -956,7 +960,7 @@ const site = () => (siteInfo ||= fetch("/api/site").then((r) => (r.ok ? r.json()
 function openPage(html, active = "", mainClass = active ? "public-page wide" : "public-page") {
   if (state.me) return shell(active, html);
   app.innerHTML = `<div class="public-top"><a class="home plain" href="/" aria-label="AI Every Time home">${logo(34)}</a>
-      <nav class="public-nav" aria-label="Pages">${[["guides", "Guides"], ["courses", "Courses"], ["companions", "Companions"], ...EVENTS_TAB.map(([key, , name]) => [key, name]), ["about", "About"]].map(([key, name]) =>
+      <nav class="public-nav" aria-label="Pages">${[["guides", "Guides"], ["courses", "Courses"], ["companions", "Companions"], ...EVENTS_TAB.map(([key, , name]) => [key, name]), ...(inApp ? [] : [["pricing", "Pricing"]]), ["about", "About"]].map(([key, name]) =>
         `<a href="/${key}"${active === key ? ` class="active" aria-current="page"` : ""}>${name}</a>`).join("")}</nav>
       <div class="row">${signLinks()}</div></div>
     <main class="${mainClass}">${html}</main>`;
@@ -3566,21 +3570,45 @@ async function staffPaths(body, m) {
   }));
 }
 
+/* The People tab's filters, named as the server names them (app/staff.py), and how many people a page shows. */
+const PEOPLE_PLANS = [["", "All plans"], ["paid", "Any paid plan"], ["free", "Free"], ["digital", "Digital"], ["plus", "Plus"],
+  ["pro", "Pro"], ["insider", "Insider"], ["teams", "Teams"]];
+const PEOPLE_HOW = [["", "Any way"], ["paying", "Paying"], ["given", "Given by staff"], ["reward", "Referral reward"],
+  ["old_site", "Plan from the old site"]];
+const PEOPLE_STATUS = [["", "Any payment state"], ["active", "Active"], ["trialing", "Free trial"], ["past_due", "Payment failed"],
+  ["cancelling", "Cancelling"], ["ended", "Ended (stopped paying)"]];
+const PEOPLE_PAGE = 50;
+
+/* People: search, filter by plan, how they have it, payment and news emails, and download what the filters show.
+   The filters (not the search) are kept in the address (/staff/roles?plan=plus), so a list can be bookmarked. */
 async function staffRoles(body, m) {
+  const start = new URLSearchParams(location.search);
+  const options = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v === chosen ? "selected" : ""}>${t}</option>`).join("");
   body.innerHTML = `
-    <form class="card row" id="userSearch"><input type="text" name="q" placeholder="Search by name or email" aria-label="Search people" style="flex:1"><button class="btn">Search</button></form>
+    <form class="card stack" id="userSearch" style="gap:10px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <input type="text" name="q" value="${esc(start.get("q") || "")}" placeholder="Search by name or email" aria-label="Search people" style="flex:1;min-width:200px">
+        <button class="btn">Search</button>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <select name="plan" aria-label="Plan" style="width:auto;flex:1 1 180px">${options(PEOPLE_PLANS, start.get("plan") || "")}</select>
+        <select name="how" aria-label="How they have it" style="width:auto;flex:1 1 180px">${options(PEOPLE_HOW, start.get("how") || "")}</select>
+        <select name="status" aria-label="Payment" style="width:auto;flex:1 1 180px">${options(PEOPLE_STATUS, start.get("status") || "")}</select>
+        <label class="check small"><input type="checkbox" name="news" ${start.get("news") === "1" ? "checked" : ""}> Agreed to news emails</label>
+      </div>
+    </form>
     ${state.me.role === "admin" ? `<div class="card row" style="gap:8px;flex-wrap:wrap;align-items:center">
-      <a class="btn" href="/api/staff/users.csv" download>Download users (CSV)</a>
-      <a class="btn ghost" href="/api/staff/users.csv?news=1" download>Only those who agreed to news emails</a>
-      <span class="muted small">Names and emails of every account. Email people for news or offers only if they agreed to it.</span></div>` : ""}
+      <b id="peopleCount" aria-live="polite"></b>
+      <a class="btn" id="peopleCsv" href="/api/staff/users.csv" download>Download these people (CSV)</a>
+      <span class="muted small">Names, emails and plans of the people these filters show. Email people for news or offers only if they agreed to it.</span></div>` : ""}
     <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Plan</th><th>Daily AI requests</th></tr></thead><tbody id="userRows"></tbody></table></div>
+    <div class="row" style="justify-content:center"><button type="button" class="btn ghost" id="peopleMore" hidden>Show more</button></div>
     <p class="muted small">Moderators review reported companions. Reviewers check learner-made paths before they're shared. Admins can do both and assign roles.</p>
     <p class="muted small">Give a learner a plan, such as Teams for each member of a team, until a day or for good. A plan they pay for carries on either way: they get the better of the two.</p>
     <p class="muted small">Give a learner an AI allowance of their own, for a class: the number of AI requests they can make in any 24 hours, or no limit. Leave the number empty for their plan's allowance, then save.</p></div>`;
+  const form = $("#userSearch", body);
   const used = (ai) => `${ai.used.toLocaleString()} used${ai.limit === null ? "" : ` of ${ai.limit.toLocaleString()}`}`;
-  const load = async (q = "") => {
-    const users = await api(`/api/staff/users?q=${encodeURIComponent(q)}`);
-    $("#userRows", body).innerHTML = users.map((u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>
+  const row = (u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>
       ${u.fixed || u.id === state.me.id ? `${label(u.role)} <span class="muted small">(${u.fixed ? "set in server config" : "you"})</span>`
         : `<select data-role aria-label="Role for ${esc(u.display_name)}">${["learner", "reviewer", "moderator", "admin"].map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${label(r)}</option>`).join("")}</select>`}
     </td><td>${planCell(u)}</td><td>${u.role === "admin" ? `<span class="muted small">No limit (admin)</span>` : `
@@ -3591,19 +3619,74 @@ async function staffRoles(body, m) {
         <button class="btn">Save</button>
         <span class="muted small" data-used style="white-space:nowrap">${used(u.ai)}</span>
       </form>`}
-    </td></tr>`).join("");
+    </td></tr>`;
+  let filters = "", shown = 0, total = 0, loads = 0, busy = false;
+  const more = $("#peopleMore", body), count = $("#peopleCount", body), csv = $("#peopleCsv", body);
+  const chosen = () => {
+    const f = new FormData(form), p = new URLSearchParams();
+    for (const k of ["q", "plan", "how", "status"]) { const v = String(f.get(k) || "").trim(); if (v) p.set(k, v); }
+    if (f.get("news")) p.set("news", "1");
+    return p.toString();
   };
-  $("#userSearch", body).addEventListener("submit", (e) => { e.preventDefault(); load(e.target.q.value); });
+  // "fresh": a list for the filters as they are now; "more": the next page of the same list; "keep": the same list
+  // again with as many rows as are shown, after a change to someone in it (their row stays, the order holds).
+  const load = async (mode = "fresh") => {
+    if (mode === "more" && busy) return;  // a new list is on its way: its pages come after it
+    const mine = ++loads;
+    if (mode === "fresh") {
+      filters = chosen();
+      // At once, so the download and the address never lag behind the menus.
+      if (csv) csv.href = `/api/staff/users.csv${filters ? `?${filters}` : ""}`;
+      if (location.pathname === "/staff/roles") {
+        const kept = new URLSearchParams(filters);
+        kept.delete("q");  // not the search: it's often someone's email, and the address goes into the history
+        history.replaceState(null, "", `/staff/roles${kept.toString() ? `?${kept}` : ""}`);
+      }
+      if (count) count.textContent = "Loading…";
+    }
+    const page = new URLSearchParams(filters);
+    page.set("offset", String(mode === "more" ? shown : 0));
+    page.set("limit", String(mode === "keep" ? Math.min(200, Math.max(PEOPLE_PAGE, shown)) : PEOPLE_PAGE));
+    busy = mode !== "more";
+    more.hidden = true;
+    let users, counts;
+    try {
+      [users, counts] = await Promise.all([api(`/api/staff/users?${page}`), mode === "more" ? null : api(`/api/staff/users/count?${filters}`)]);
+    } catch (err) {
+      if (mine === loads) { busy = false; if (count) count.textContent = "The list didn't load. Try again."; }
+      if (!(err instanceof StaleView)) toast(err.message);
+      return;
+    }
+    if (mine !== loads) return;  // a newer list is on its way
+    busy = false;
+    const rows = $("#userRows", body);
+    if (mode === "more") rows.insertAdjacentHTML("beforeend", users.map(row).join(""));
+    else rows.innerHTML = users.map(row).join("") || `<tr><td colspan="5" class="muted">No one matches these filters.</td></tr>`;
+    shown = (mode === "more" ? shown : 0) + users.length;
+    if (counts) {
+      total = counts.total;
+      // Each plan's count beside its name, for the other filters as they are.
+      const all = Object.values(counts.by_plan).reduce((a, b) => a + b, 0);
+      const n = { "": all, paid: counts.paid, ...counts.by_plan };
+      for (const o of form.plan.options) o.textContent = `${PEOPLE_PLANS.find(([v]) => v === o.value)[1]} (${fmt(n[o.value] ?? 0)})`;
+      if (count) count.textContent = `${fmt(total)} ${total === 1 ? "person" : "people"}`;
+    }
+    more.hidden = shown >= total;
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); load(); });
+  form.addEventListener("change", (e) => { if (e.target.name !== "q") load(); });  // a menu or the box: at once
+  more.addEventListener("click", () => load("more"));
   $("#userRows", body).addEventListener("click", (e) => {
     const b = e.target.closest("[data-give]");
-    if (b) givePlan(b.closest("tr").dataset.id, b.dataset.name, () => load($("#userSearch", body).q.value));
+    if (b) givePlan(b.closest("tr").dataset.id, b.dataset.name, () => load("keep"));
   });
   $("#userRows", body).addEventListener("change", async (e) => {
     if (e.target.name === "unlimited") { e.target.form.n.disabled = e.target.checked; return; }
     if (!e.target.matches("[data-role]")) return;  // allowances are saved with their button, not on every change
     const id = e.target.closest("tr").dataset.id;
     try { await api(`/api/staff/users/${id}/role`, { method: "POST", body: { role: e.target.value } }); toast("Role updated"); }
-    catch (err) { toast(err.message); load($("#userSearch", body).q.value); }
+    catch (err) { toast(err.message); }
+    load("keep");  // staff come first in the list, so a new role can move someone
   });
   $("#userRows", body).addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -3634,6 +3717,7 @@ function planCell(u) {
   return `<div class="small">${esc(u.plan.name)}${u.imported ? ` <span class="chip" title="Brought over from the old site">old site</span>` : ""}</div>
     ${paid && sub.name !== u.plan.name ? `<div class="small">Pays for ${paid}</div>` : paid ? `<div class="small muted">Paid · ${esc(STATUS_TEXT[sub.status] || sub.status)}</div>` : ""}
     ${given ? `<div class="small muted">Given: ${esc(given.name)}${given.until ? ` until ${esc(longDate(given.until))}` : ""}</div>` : ""}
+    ${u.plan.reward ? `<div class="small muted">Referral reward: ${esc(u.plan.reward.name)} until ${esc(longDate(u.plan.reward.until))}</div>` : ""}
     <button type="button" class="textbtn small" data-give data-name="${esc(u.display_name)}">${given ? "Change given plan" : "Give a plan"}</button>`;
 }
 
@@ -4807,11 +4891,80 @@ function upgradeBanner(main) {
   main.prepend(el);
 }
 
+/* The note in the bottom corner: one plan at a time, "12 Upgraded to Plus Plan This Week" over "See what you are
+   missing", linking to the pricing page. The counts are real (GET /api/upgrades/recent), and the server gives a plan's
+   count only once it reaches its minimum (app/billing.py); otherwise the note says what the plan gives, or the
+   owner's own average for it. With the owner's own figure for the average a week set (AIET_UPGRADE_NOTE_AVERAGE), it
+   opens with "On average, 300–400 learners upgrade every week". It covers the plans above the learner's own (staff
+   see them all). It's on screen everywhere but the welcome page and the pages for paying, signing in, setting up and
+   certificates, until its × closes it for the rest of the visit; it isn't in the iPhone app (nothing is for sale
+   there), on paper, or on very short screens. It stops changing while pointed at or focused, and doesn't change at
+   all for those who prefer less motion. */
+const POP_CLOSED = "aiet-upgrade-pop-closed";
+const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
+const upgradePopClosed = () => { try { return sessionStorage.getItem(POP_CLOSED) === "1"; } catch { return false; } };
+const upgradePopOff = () => location.pathname === "/"
+  || /^\/(pricing|billing|signin|signup|reset-password|get-started|certificates)\b/.test(location.pathname);
+async function upgradePop() {
+  if (inApp) return;
+  const hide = () => { if ($("#upgradePop")) $("#upgradePop").hidden = true; };
+  if (upgradePopOff() || upgradePopClosed()) return hide();
+  const st = upgradePopState;
+  if (!st.loading && (!st.data || Date.now() - st.at > 10 * 60 * 1000)) {  // fresh counts every ten minutes at most
+    st.at = Date.now();
+    st.loading = fetch("/api/upgrades/recent").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((data) => { st.data = data; st.loading = null; });
+  }
+  if (st.loading) await st.loading;  // pages opened while the counts load share the one request
+  if (upgradePopOff() || upgradePopClosed()) return hide();  // the page may have changed while they loaded
+  const mine = TIER_ORDER.indexOf(state.me?.plan?.tier || "free"), staff = state.me?.role === "admin";
+  const above = (st.data?.payments && st.data.plans || []).filter((p) => staff || TIER_ORDER.indexOf(p.slug) > mine);
+  if (!above.length) return hide();
+  const lines = [
+    // The owner's own figure for the average a week (AIET_UPGRADE_NOTE_AVERAGE), when they've set one.
+    ...(st.data.average_weekly ? [`On average, ${st.data.average_weekly} learners upgrade every week`] : []),
+    // Each plan: its real count this week (sent once it reaches the minimum); else the owner's own average for it
+    // (AIET_UPGRADE_NOTE_PLAN_AVERAGES); else what it gives.
+    ...above.map((p) => (p.count > 0 ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
+      : p.average ? `On average, ${p.average} learners upgrade to ${p.name} every week`
+      : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${dollars(p.monthly)} a month`))];
+  let el = $("#upgradePop");  // looked up after waiting: another page may have made it meanwhile
+  if (!el) {
+    el = document.createElement("aside");
+    el.id = "upgradePop";
+    el.className = "upgrade-pop";
+    el.setAttribute("aria-label", "Plans");
+    // No utm_ tags: where a visitor came from is kept from the link that brought them (SOURCE_KEY); these would replace it.
+    el.innerHTML = `<a class="upgrade-pop-link" href="/pricing">
+        <span class="upgrade-pop-icon" aria-hidden="true">🚀</span>
+        <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you are missing →</span></span></a>
+      <button type="button" class="upgrade-pop-close" aria-label="Close" title="Close">×</button>`;
+    $(".upgrade-pop-close", el).addEventListener("click", () => {
+      try { sessionStorage.setItem(POP_CLOSED, "1"); } catch {}
+      clearInterval(st.timer);
+      el.hidden = true;
+    });
+    document.body.appendChild(el);
+  }
+  const line = $(".upgrade-pop-line", el);
+  st.i %= lines.length;
+  line.textContent = lines[st.i];
+  el.hidden = false;
+  clearInterval(st.timer);
+  if (lines.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    st.timer = setInterval(() => {
+      if (el.hidden || document.hidden || el.matches(":hover, :focus-within")) return;  // held while it's read
+      line.classList.add("fading");
+      setTimeout(() => { st.i = (st.i + 1) % lines.length; line.textContent = lines[st.i]; line.classList.remove("fading"); }, 250);
+    }, 7000);
+  }
+}
+
 /* ------------------------------------------------------------------ pricing */
 
 const PRICING_FAQ = (d) => [
   ["Can I cancel any time?", "Yes. Cancel from your Billing page and your plan carries on until the end of the period you've paid for, with no further charges. Your progress, certificates and companions stay with you."],
-  ["How does the free trial work?", `Your first paid plan starts with ${d.trial_days} days free. You add a card at checkout and are only charged when the trial ends; cancel before then and you pay nothing. There's one trial per account.`],
+  d.trial_days ? ["How does the free trial work?", `Your first paid plan starts with ${d.trial_days} days free. You add a card at checkout and are only charged when the trial ends; cancel before then and you pay nothing. There's one trial per account.`] : null,  // no question about a trial while trials are off
   ["Can I switch plans?", "Any time, from your Billing page. Moving up starts straight away and you pay the difference for the rest of the billing period; moving down leaves the unused part as credit on your next bill."],
   ["What counts as an AI request?", "Each chat reply, quiz, flashcard deck, summary and study plan, and each lesson the first time it's taught. Mock exams, learning paths designed for you and project reviews count as two. The allowance covers any 24 hours, so requests free up again through the day."],
   ["What can I do for free?", `Chat with AI Learning Companions, follow learning paths, make quizzes, flashcards and study plans, read ${d.free_guides} education guides a month in full, and take the first module of every course.`],
@@ -4884,7 +5037,7 @@ async function viewPricing(m, q) {
       <p class="muted small" style="margin:0">Prices are in US dollars. Teams is priced per member.</p>
     </section>
     <section class="stack faq"><h2 class="section">Questions</h2>
-      ${PRICING_FAQ(d).map(([qn, a]) => `<details class="card"><summary>${esc(qn)}</summary><p>${esc(a)}</p></details>`).join("")}
+      ${PRICING_FAQ(d).filter(Boolean).map(([qn, a]) => `<details class="card"><summary>${esc(qn)}</summary><p>${esc(a)}</p></details>`).join("")}
     </section>
     <section class="pricing-hero final">
       <h2>Start learning today</h2>

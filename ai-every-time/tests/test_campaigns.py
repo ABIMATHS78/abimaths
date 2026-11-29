@@ -127,3 +127,22 @@ def test_a_subject_is_one_line(client, paywall, mailbox, admin_email):
     news_reader(client, mailbox, admin_email, "Boss", yes=False)
     r = client.post("/api/staff/campaigns", json={"subject": "Hello\r\nBcc: everyone@example.com", "body": "Hello there, all."})
     assert r.status_code == 422
+
+
+def test_the_weekly_series_skips_the_free_trial_email_while_trials_are_off(client, stripe_fake, mailbox, monkeypatch):
+    from app import campaigns
+    from app.config import settings
+
+    ada = news_reader(client, mailbox)
+    steps = len(campaigns.NUDGES)
+    assert "{trial_days}" in campaigns.NUDGES[-1][0]  # last, so leaving it out moves no other step
+    for n in range(1, steps):  # every email but the free-trial one has gone
+        run("INSERT INTO email_log (user_id, kind, key, sent_at) VALUES (?, 'nudge', ?, '2000-01-01T00:00:00+00:00')",
+            ada, str(n))
+    monkeypatch.setattr(settings, "trial_days", 0)
+    assert len(campaigns.series()) == steps - 1
+    assert campaigns.nudges(later(days=60)) == 0  # no "free for 0 days"
+    monkeypatch.setattr(settings, "trial_days", 7)
+    before = len(mailbox.sent)
+    assert campaigns.nudges(later(days=60)) == 1
+    assert mailbox.sent[before]["Subject"] == "Try any plan free for 7 days"

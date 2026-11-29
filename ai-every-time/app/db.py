@@ -388,7 +388,7 @@ CREATE TABLE IF NOT EXISTS subscription_events (
     from_tier TEXT NOT NULL,
     to_tier TEXT NOT NULL,
     event_type TEXT NOT NULL CHECK (event_type IN ('new', 'upgrade', 'downgrade', 'cancel', 'reactivate')),
-    source TEXT NOT NULL,  -- stripe, admin, referral or import
+    source TEXT NOT NULL,  -- stripe, admin, referral, import or reconcile
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_subscription_events_time ON subscription_events(created_at);

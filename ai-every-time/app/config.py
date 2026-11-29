@@ -24,6 +24,25 @@ def _matching(name: str, pattern: str) -> str:
     return value
 
 
+# A figure the owner gives for the upgrade note: a number or a range ("300", "1,200", "300-400", "300–400", "300+").
+_FIGURE = r"\d[\d,]{0,8}(?:\s*[-–]\s*\d[\d,]{0,8})?\+?"
+
+
+def _plan_figures(name: str) -> dict[str, str]:
+    """Pairs of a plan and a figure, separated by semicolons ("plus=150-200; pro=60-90"). A pair that isn't a plan
+    name and a number or a range is skipped, with a warning, and the others still count."""
+    out = {}
+    for part in os.environ.get(name, "").split(";"):
+        if not part.strip():
+            continue
+        m = re.fullmatch(rf"\s*([a-z]+)\s*=\s*({_FIGURE})\s*", part)
+        if m:
+            out[m.group(1)] = m.group(2)
+        else:
+            log.warning("%s: %r isn't a plan and a number or a range, so it's skipped", name, part.strip())
+    return out
+
+
 def _price(p) -> tuple[float, float, float] | None:
     """Three finite, non-negative numbers, or None."""
     if not (isinstance(p, list) and len(p) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in p)):
@@ -141,6 +160,13 @@ class Settings:
     trial_days: int = field(default_factory=lambda: _int("AIET_TRIAL_DAYS", 7))
     # Where the Teams plan's "Contact us" goes.
     teams_email: str = field(default_factory=lambda: os.environ.get("AIET_TEAMS_EMAIL", "teams@aieverytime.org").strip())
+    # The owner's own figure for the average number of learners who upgrade each week ("300–400", "300+"): the upgrade
+    # note then also says "On average, 300–400 learners upgrade every week". Only a number or a range is taken, never
+    # other words. Left blank, the note doesn't say it.
+    upgrade_note_average: str = field(default_factory=lambda: _matching("AIET_UPGRADE_NOTE_AVERAGE", _FIGURE))
+    # The same for each paid plan ("digital=40-60; plus=150-200; pro=60-90; insider=40-50"): a plan with its own
+    # figure gets "On average, 150–200 learners upgrade to Plus every week" in place of what it gives.
+    upgrade_note_plan_averages: dict = field(default_factory=lambda: _plan_figures("AIET_UPGRADE_NOTE_PLAN_AVERAGES"))
     # Where learners write for help, on the support and privacy pages: a mailbox someone reads.
     support_email: str = field(default_factory=lambda: os.environ.get("AIET_SUPPORT_EMAIL", "").strip()
                                or "support@aieverytime.org")

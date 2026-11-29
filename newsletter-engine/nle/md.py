@@ -8,6 +8,7 @@ Extra marks:
   ...
   ```
   > [!TIP] / [!NOTE] / [!WARNING] / [!KEY]      a coloured callout box (the rest of the quote is its text)
+  > [!KEY: Your label]                          the same box with its own label
   ::button[Read the guide](guide:claude-skills)   a button (a line of its own)
   ::subscribe  or  ::subscribe[Custom line]       the subscribe box
   ::card[issue:some-slug]                         a card linking to another issue or guide
@@ -31,7 +32,7 @@ from .markup import REF_RE, SAFE_SCHEMES
 
 DIRECTIVE_RE = re.compile(r"^::([a-z]+)(?:\[([^\]\n]*)\])?(?:\(([^)\s]*)\))?\s*$")
 DIRECTIVES = ("button", "subscribe", "card", "screenshot", "download")
-ALERT_RE = re.compile(r"^\[!(TIP|NOTE|WARNING|KEY|IMPORTANT)\]\s*", re.I)
+ALERT_RE = re.compile(r"^\[!(TIP|NOTE|WARNING|KEY|IMPORTANT)(?::\s*([^\]]+?))?\]\s*", re.I)
 ALERT_TONES = {"tip": "tip", "note": "note", "warning": "warning", "key": "key", "important": "key"}
 ALERT_TITLES = {"tip": "Tip", "note": "Note", "warning": "Watch out", "key": "Key point"}
 
@@ -166,6 +167,8 @@ class Renderer:
             return
         tone = ALERT_TONES[match.group(1).lower()]
         tokens[i].meta["alert"] = tone
+        if match.group(2):
+            tokens[i].meta["alert_title"] = match.group(2).strip()
         inline.content = inline.content[match.end():]
         if inline.children and inline.children[0].type == "text":
             first = inline.children[0]
@@ -218,7 +221,8 @@ class Renderer:
                 parts.append(self._fence(token))
             elif token.type == "blockquote_open" and token.meta.get("alert"):
                 tone = token.meta["alert"]
-                parts.append(f'<aside class="callout callout-{tone}"><p class="callout-title">{ALERT_TITLES[tone]}</p>')
+                title = html.escape(token.meta.get("alert_title") or ALERT_TITLES[tone])
+                parts.append(f'<aside class="callout callout-{tone}"><p class="callout-title">{title}</p>')
             elif token.type == "blockquote_close" and self._closes_alert(tokens, i):
                 parts.append("</aside>\n")
             elif token.type == "paragraph_open" and token.meta.get("figure"):

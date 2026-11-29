@@ -47,6 +47,9 @@ Admin = Depends(auth.require("admin"))
 # Subscription statuses that keep a paid plan in use. A failed payment is retried for a while (past_due) before
 # Stripe gives up and cancels, and the plan carries on meanwhile.
 LIVE = ("active", "trialing", "past_due")
+# The smallest weekly count of upgrades to a plan that GET /api/upgrades/recent gives out: below it, 0, so small
+# numbers stay private and the note says what the plan gives instead ("1 Upgraded..." persuades no one).
+UPGRADE_NOTE_MIN = 10
 STATUSES = ("active", "trialing", "past_due", "canceled", "incomplete", "unpaid", "paused")
 FREE_MODULES = 1  # the modules of every course anyone can take
 REWARD_TIER = "plus"  # what a referral reward gives
@@ -339,7 +342,7 @@ def _owner(conn, sub: dict) -> int | None:
     return None
 
 
-def apply(sub, user_id: int | None = None) -> int | None:
+def apply(sub, user_id: int | None = None, source: str = "stripe") -> int | None:
     """Bring a learner's plan in line with their Stripe subscription, as Stripe has it now. Returns the learner's id,
     or None for a subscription that can't be matched to anyone."""
     sub = _plain(sub)
@@ -406,7 +409,7 @@ def apply(sub, user_id: int | None = None) -> int | None:
              _iso(trial_end), int(bool(sub.get("cancel_at_period_end") or sub.get("cancel_at"))), _iso(sub.get("canceled_at")),
              int(bool(trial_end)), status in LIVE, status in LIVE, db.now(), uid))
         after = effective_tier(row(conn, uid))
-        _record_change(conn, uid, before, after, "stripe")
+        _record_change(conn, uid, before, after, source)
         if status in LIVE and plans.rank(paid_tier(current)) == 0:
             became_paid = True
             from app import referrals
@@ -594,6 +597,34 @@ def list_plans():
     return {"plans": plans.public(len(catalog.data().courses)), "currency": "usd", "payments": payments(),
             "paywall": paywall(), "trial_days": settings.trial_days, "teams_email": settings.teams_email,
             "free_guides": settings.free_guides, "free_modules": FREE_MODULES}
+
+
+
+@router.get("/upgrades/recent")
+def recent_upgrades():
+    """How many learners moved up to each paid plan in the last seven days, for the note in the corner of the site.
+    Real counts only: plans started through Stripe checkout (a free trial counts once it starts), each learner once
+    per plan, never plans given by staff, referral rewards, imported accounts or reconcile's corrections. Numbers
+    only, never who, and a plan's count only once it reaches UPGRADE_NOTE_MIN (0 below that). Each plan's tagline and
+    price come too, for the note to say what a plan gives when its count is 0, and the owner's own figures for the
+    average a week, overall and for each plan, if they set them (AIET_UPGRADE_NOTE_AVERAGE,
+    AIET_UPGRADE_NOTE_PLAN_AVERAGES)."""
+    selling, counts = payments() and paywall(), {}
+    if selling:
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+        with db.connect() as conn:
+            counts = {r["to_tier"]: r["n"] for r in conn.execute(
+                "SELECT to_tier, COUNT(DISTINCT user_id) AS n FROM subscription_events WHERE source = 'stripe' "
+                "AND event_type IN ('new', 'reactivate', 'upgrade') AND created_at >= ? GROUP BY to_tier", (since,))}
+
+    def figure(text: str) -> str:  # "300 - 400" reads "300–400"; nothing while nothing is for sale
+        return re.sub(r"\s*[-–]\s*", "–", text) if selling else ""
+
+    return {"payments": selling, "days": 7, "average_weekly": figure(settings.upgrade_note_average), "plans": [
+        {"slug": p.slug, "name": p.name, "tagline": p.tagline, "monthly": p.monthly,
+         "count": counts.get(p.slug, 0) if counts.get(p.slug, 0) >= UPGRADE_NOTE_MIN else 0,
+         "average": figure(settings.upgrade_note_plan_averages.get(p.slug, ""))}
+        for p in (plans.PLANS[s] for s in plans.SELF_SERVE)]}
 
 
 @router.get("/billing")
@@ -998,7 +1029,7 @@ def reconcile(dry_run: bool = False, end_gone: bool = False) -> dict:
             key = f"{sub['tier']}/{sub['status']} -> {new}/{status}"
             report["changes"][key] = report["changes"].get(key, 0) + 1
         if not dry_run:
-            apply(found, sub["user_id"])
+            apply(found, sub["user_id"], source="reconcile")  # a correction, not a learner choosing a plan
             report["updated"] += 1
     if not dry_run:
         report["deleted_accounts_cancelled"] = cancel_queued()

@@ -8,7 +8,7 @@ Mojeed Abisiga (full name **Abisiga Mojeed Damilola**, handle **@abimaths**) wan
 
 The strategy is: claim the panel, give Google one authoritative "entity home" (his website), make every profile link back to it, and strengthen the structured data and Wikidata.
 
-## 2. Current state (23 Nov 2026)
+## 2. Current state (28 Nov 2026)
 
 | Item | Status |
 |---|---|
@@ -17,10 +17,12 @@ The strategy is: claim the panel, give Google one authoritative "entity home" (h
 | Hosting | GitHub Pages from repo `ABIMATHS78/abimaths`, published by the workflow `.github/workflows/pages-mojeedabisiga.yml`. Source = GitHub Actions; custom domain = `mojeedabisiga.com`. |
 | DNS (Squarespace) | A @ → 185.199.108.153, .109.153, .110.153, .111.153; CNAME www → abimaths78.github.io. The "Squarespace Defaults" preset was deleted and must **not** be re-added. The MX (Google Workspace) and TXT (google-site-verification) records exist; leave them alone. |
 | First PR (#51) | Merged. Added the site, checker, workflow and Wikidata batches. |
-| **Open PR #52** | https://github.com/ABIMATHS78/abimaths/pull/52, branch `claude/cv-achievements-photos`. It adds the new **/achievements/** page built from his CV, CV details on the Home, About and Press pages, his headshot as the favicon, header logo and social image, and two editorial portraits. **Waiting for the owner to merge.** Merging to `master` deploys automatically in about a minute. |
-| Wikidata | Item **Q137917376** exists. The prepared QuickStatements batches have **not been run yet**. |
-| Search Console | Not confirmed as set up yet. |
-| Knowledge panel claim | Not done yet. |
+| Content removals |  Venture Café Phoenix was removed from the site at the owner's request (28 Nov 2026). Don't add it back. |
+| Merged since | PR #52 added /achievements/ (from his CV), the headshot as logo, favicon and share image, and two portraits. Later PRs gave the main site the /learn colours and made every bio say **Founder and CEO of AI Every Time and Co-founder and CEO of DataGlobal Hub** (PR #76). Nothing is open for the main site. |
+| /learn | His publication lives in `site/learn/`, built by `newsletter-engine/`. See the root `HANDOFF.md`. |
+| Wikidata | Item **Q137917376** was filled in by hand on 23 Nov 2026, because QuickStatements needs an autoconfirmed account (4 days old, 50 edits). It now has 21 statements: the official website (language: English), four aliases, nine profile IDs, citizenship, birthplace, birth date, occupations, education and employers, with references. Batch 1 is therefore done. Batch 2 (optional) waits until the account is autoconfirmed. |
+| Search Console | Done 23 Nov 2026. A Domain property for `mojeedabisiga.com` was already verified, the sitemap was submitted, and indexing was requested for `/`, `/about/`, `/achievements/` and `/press/`. |
+| Knowledge panel claim | Google says "Someone is already managing" the panel (titled "Mojeed Abisiga Damilola 🇳🇬🇺🇸"), probably via one of the owner's other Google accounts, likely the one that owns profile.google.com/@abimaths. The owner is checking which account; once found, use **Suggest edits** to set the website, photo and description. The website was being added to his Google profile. |
 
 ## 3. Repository layout (`mojeedabisiga.com/` in the repo)
 
@@ -74,16 +76,13 @@ The research notes (`RESEARCH_DOSSIER.md`) and the playbook (`KNOWLEDGE_PANEL_PL
 
 ## 5. Next steps, in order
 
-1. **Merge PR #52** (owner). Then check https://mojeedabisiga.com/achievements/, the favicon and the share image live.
-2. **Google Search Console** (owner, with your guidance):
-   - Add a Domain property for `mojeedabisiga.com` and verify it with a TXT record in Squarespace DNS.
-   - Submit `https://mojeedabisiga.com/sitemap.xml`.
-   - Use URL Inspection → Request indexing for `/`, `/about/`, `/achievements/` and `/press/`.
-3. **Claim the knowledge panel**: search his name on Google, click **Claim this knowledge panel**, and complete "Get verified on Google". Once verified, use **Suggest edits** to set his official website, photo and description.
+1. **Done:** PR #52 is merged and live.
+2. **Done:** Google Search Console (verified Domain property, sitemap submitted, indexing requested for the four main pages).
+3. **Knowledge panel**: it is already managed by a Google account. Find which of the owner's accounts manages it (that account sees **Suggest edits** on the panel), then set his official website, photo and description. If none of his accounts does, report it through https://support.google.com/knowledgepanel.
 4. **Link profiles back to the site**: add https://mojeedabisiga.com as the website on LinkedIn, Instagram, Threads, the Google profile, GitHub, Google Scholar, Crunchbase, Sessionize, Product Hunt and ResearchGate.
 5. **Wikidata**:
-   - Run `wikidata/1-update-Q137917376.qs.txt` in QuickStatements while logged in to Wikidata. It adds the official website, aliases, education, employers and external IDs, each with references.
-   - Optionally run batch 2 afterwards.
+   - **Done:** the contents of batch 1 were entered by hand (QuickStatements refused because the account was not yet autoconfirmed).
+   - Optionally run batch 2 once the account is autoconfirmed.
    - Don't create a Wikipedia article. The earlier one was deleted, and the conflict-of-interest rules apply.
 6. **Validate**: test the home page at https://search.google.com/test/rich-results and https://validator.schema.org/.
 7. **Later**: earned press coverage, and keeping the site's facts current. Add each new profile to `sameAs` on all pages, to the footer and to the About page's "Official profiles" list.

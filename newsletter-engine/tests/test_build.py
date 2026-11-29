@@ -115,13 +115,23 @@ def test_every_issue_and_guide_ends_with_the_paywall(built):
 
 
 def test_nothing_published_mentions_the_old_brand(built):
+    """Guides, issues, feeds and emails never name it. The About page's bio box may: the author asked for it there."""
     report, out = built
     names = load_site()["never_mention"]
+    about = report.out_dir / "about" / "index.html"
     for path in list(report.out_dir.rglob("*")) + list((out / "email").glob("*")):
+        if path == about:
+            continue
         if path.suffix in (".html", ".xml", ".json"):
             text = path.read_text(encoding="utf-8")
             errors = [m for _, m, level in brand_mentions(text, names) if level == "error"]
             assert not errors, f"{path}: {errors}"
+
+
+def test_a_callout_can_carry_its_own_label():
+    from nle.md import Renderer
+    html = Renderer().render("> [!KEY: Short bio about me]\n> Text.").html
+    assert '<p class="callout-title">Short bio about me</p>' in html and "Text." in html
 
 
 def test_email_copy_works_in_email_programs(built):

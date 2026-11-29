@@ -180,6 +180,12 @@ NUDGES = (
 )
 
 
+def series() -> list:
+    """The weekly series as it stands: without the free-trial email while trials are off (AIET_TRIAL_DAYS=0). That
+    email is the last one, so leaving it out moves no other step."""
+    return [n for n in NUDGES if settings.trial_days or "{trial_days}" not in n[0]]
+
+
 def _news_token(conn, user_id: int) -> str:
     return digest.ensure_token(conn, user_id)
 
@@ -236,19 +242,19 @@ def nudges(now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
     joined_before = (now - timedelta(days=NUDGE_FROM_DAYS)).isoformat(timespec="seconds")
     last_before = (now - timedelta(days=NUDGE_EVERY_DAYS)).isoformat(timespec="seconds")
-    sent = 0
+    sent, steps = 0, series()
     with db.connect() as conn:
         rows = conn.execute(
             f"SELECT u.*, (SELECT COUNT(*) FROM email_log e WHERE e.user_id = u.id AND e.kind = 'nudge') AS step, "
             f"(SELECT MAX(sent_at) FROM email_log e WHERE e.user_id = u.id AND e.kind = 'nudge') AS last FROM users u "
             f"WHERE {AGREED} AND u.created_at < ?", (joined_before,)).fetchall()
         for r in rows:
-            if r["step"] >= len(NUDGES) or (r["last"] and r["last"] > last_before) or sent >= BATCH:
+            if r["step"] >= len(steps) or (r["last"] and r["last"] > last_before) or sent >= BATCH:
                 continue
             sub = billing.row(conn, r["id"])
             if billing.effective_tier(sub) != "free" or auth.role_of(dict(r)) == "admin":
                 continue
-            subject, paragraphs, label, route = NUDGES[r["step"]]
+            subject, paragraphs, label, route = steps[r["step"]]
             fill = {"free_guides": settings.free_guides, "trial_days": settings.trial_days}
             sent += _news(conn, dict(r), "nudge", str(r["step"] + 1), subject.format(**fill),
                           [p.format(**fill) for p in paragraphs], (label, link(route, f"nudge-{r['step'] + 1}")))
