@@ -3579,7 +3579,7 @@ const PEOPLE_STATUS = [["", "Any payment state"], ["active", "Active"], ["triali
 const PEOPLE_PAGE = 50;
 
 /* People: search, filter by plan, how they have it, payment and news emails, and download what the filters show.
-   The filters are kept in the address (/staff/roles?plan=plus), so a list can be bookmarked or shared with staff. */
+   The filters (not the search) are kept in the address (/staff/roles?plan=plus), so a list can be bookmarked. */
 async function staffRoles(body, m) {
   const start = new URLSearchParams(location.search);
   const options = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v === chosen ? "selected" : ""}>${t}</option>`).join("");
@@ -3619,51 +3619,73 @@ async function staffRoles(body, m) {
         <span class="muted small" data-used style="white-space:nowrap">${used(u.ai)}</span>
       </form>`}
     </td></tr>`;
-  let filters = "", shown = 0, total = 0, loads = 0;
+  let filters = "", shown = 0, total = 0, loads = 0, busy = false;
+  const more = $("#peopleMore", body), count = $("#peopleCount", body), csv = $("#peopleCsv", body);
   const chosen = () => {
     const f = new FormData(form), p = new URLSearchParams();
     for (const k of ["q", "plan", "how", "status"]) { const v = String(f.get(k) || "").trim(); if (v) p.set(k, v); }
     if (f.get("news")) p.set("news", "1");
     return p.toString();
   };
-  // A fresh list for the filters as they are, or (more) the next page of the same one.
-  const load = async (more = false) => {
+  // "fresh": a list for the filters as they are now; "more": the next page of the same list; "keep": the same list
+  // again with as many rows as are shown, after a change to someone in it (their row stays, the order holds).
+  const load = async (mode = "fresh") => {
+    if (mode === "more" && busy) return;  // a new list is on its way: its pages come after it
     const mine = ++loads;
-    if (!more) { filters = chosen(); shown = 0; }
+    if (mode === "fresh") {
+      filters = chosen();
+      // At once, so the download and the address never lag behind the menus.
+      if (csv) csv.href = `/api/staff/users.csv${filters ? `?${filters}` : ""}`;
+      if (location.pathname === "/staff/roles") {
+        const kept = new URLSearchParams(filters);
+        kept.delete("q");  // not the search: it's often someone's email, and the address goes into the history
+        history.replaceState(null, "", `/staff/roles${kept.toString() ? `?${kept}` : ""}`);
+      }
+      if (count) count.textContent = "Loading…";
+    }
     const page = new URLSearchParams(filters);
-    page.set("offset", String(shown));
-    page.set("limit", String(PEOPLE_PAGE));
-    const [users, counts] = await Promise.all([api(`/api/staff/users?${page}`), more ? null : api(`/api/staff/users/count?${filters}`)]);
-    if (mine !== loads) return;  // the filters changed while this list loaded
+    page.set("offset", String(mode === "more" ? shown : 0));
+    page.set("limit", String(mode === "keep" ? Math.min(200, Math.max(PEOPLE_PAGE, shown)) : PEOPLE_PAGE));
+    busy = mode !== "more";
+    more.hidden = true;
+    let users, counts;
+    try {
+      [users, counts] = await Promise.all([api(`/api/staff/users?${page}`), mode === "more" ? null : api(`/api/staff/users/count?${filters}`)]);
+    } catch (err) {
+      if (mine === loads) { busy = false; if (count) count.textContent = "The list didn't load. Try again."; }
+      if (!(err instanceof StaleView)) toast(err.message);
+      return;
+    }
+    if (mine !== loads) return;  // a newer list is on its way
+    busy = false;
     const rows = $("#userRows", body);
-    if (more) rows.insertAdjacentHTML("beforeend", users.map(row).join(""));
+    if (mode === "more") rows.insertAdjacentHTML("beforeend", users.map(row).join(""));
     else rows.innerHTML = users.map(row).join("") || `<tr><td colspan="5" class="muted">No one matches these filters.</td></tr>`;
-    shown += users.length;
+    shown = (mode === "more" ? shown : 0) + users.length;
     if (counts) {
       total = counts.total;
       // Each plan's count beside its name, for the other filters as they are.
       const all = Object.values(counts.by_plan).reduce((a, b) => a + b, 0);
       const n = { "": all, paid: counts.paid, ...counts.by_plan };
       for (const o of form.plan.options) o.textContent = `${PEOPLE_PLANS.find(([v]) => v === o.value)[1]} (${fmt(n[o.value] ?? 0)})`;
-      if ($("#peopleCount", body)) $("#peopleCount", body).textContent = `${fmt(total)} ${total === 1 ? "person" : "people"}`;
-      if ($("#peopleCsv", body)) $("#peopleCsv", body).href = `/api/staff/users.csv${filters ? `?${filters}` : ""}`;
-      history.replaceState(null, "", `/staff/roles${filters ? `?${filters}` : ""}`);
+      if (count) count.textContent = `${fmt(total)} ${total === 1 ? "person" : "people"}`;
     }
-    $("#peopleMore", body).hidden = shown >= total;
+    more.hidden = shown >= total;
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); load(); });
   form.addEventListener("change", (e) => { if (e.target.name !== "q") load(); });  // a menu or the box: at once
-  $("#peopleMore", body).addEventListener("click", () => load(true));
+  more.addEventListener("click", () => load("more"));
   $("#userRows", body).addEventListener("click", (e) => {
     const b = e.target.closest("[data-give]");
-    if (b) givePlan(b.closest("tr").dataset.id, b.dataset.name, () => load());
+    if (b) givePlan(b.closest("tr").dataset.id, b.dataset.name, () => load("keep"));
   });
   $("#userRows", body).addEventListener("change", async (e) => {
     if (e.target.name === "unlimited") { e.target.form.n.disabled = e.target.checked; return; }
     if (!e.target.matches("[data-role]")) return;  // allowances are saved with their button, not on every change
     const id = e.target.closest("tr").dataset.id;
     try { await api(`/api/staff/users/${id}/role`, { method: "POST", body: { role: e.target.value } }); toast("Role updated"); }
-    catch (err) { toast(err.message); load(); }
+    catch (err) { toast(err.message); }
+    load("keep");  // staff come first in the list, so a new role can move someone
   });
   $("#userRows", body).addEventListener("submit", async (e) => {
     e.preventDefault();

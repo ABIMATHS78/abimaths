@@ -298,7 +298,10 @@ def _person(user: dict, sub: dict | None) -> dict:
     return {
         "user": user, "sub": sub, "tier": billing.effective_tier(sub), "paid": paid, "given": given, "reward": reward,
         "subscribed": subscribed, "live": live, "cancelling": bool(live and sub["cancel_at_period_end"]),
-        "old_site": bool(sub and sub["legacy_id"]), "plans": plans,
+        # Brought from the old site and still in use there, as the People list says it ("from the old site"): not a
+        # free or ended imported row, nor a plan they've since bought here.
+        "old_site": bool(live and sub["legacy_id"] and not (sub["stripe_subscription_id"] and sub["stripe_customer_id"])),
+        "plans": plans,
         "news": bool(user.get("marketing_emails") and user.get("email_confirmed_at")),
     }
 
@@ -321,16 +324,32 @@ def _matches(p: dict, plan: str, how: str, status: str, news: bool) -> bool:
 def _people(conn, q: str = "", plan: str = "", how: str = "", status: str = "", news: bool = False) -> list[dict]:
     """Everyone matching the search and the filters, staff first, then in the order they joined."""
     like = f"%{q.strip().lower()}%"
-    users = conn.execute("SELECT * FROM users WHERE lower(email) LIKE ? OR lower(display_name) LIKE ? "
-                         "ORDER BY (role != 'learner') DESC, id", (like, like)).fetchall()
-    subs = {r["user_id"]: dict(r) for r in conn.execute("SELECT * FROM subscriptions")}
+    # Only what the filters and the download use, so a big site's every account fits in memory.
+    users = conn.execute("SELECT id, email, display_name, role, created_at, marketing_emails, email_confirmed_at FROM users "
+                         "WHERE lower(email) LIKE ? OR lower(display_name) LIKE ? ORDER BY (role != 'learner') DESC, id",
+                         (like, like)).fetchall()
+    subs = {r["user_id"]: dict(r) for r in conn.execute(
+        "SELECT user_id, tier, billing_interval, status, stripe_subscription_id, stripe_customer_id, current_period_end, "
+        "trial_end, cancel_at_period_end, grant_tier, grant_until, reward_until, legacy_id FROM subscriptions")}
     people = (_person(dict(u), subs.get(u["id"])) for u in users)
     return [p for p in people if _matches(p, plan, how, status, news)]
 
 
 def _filters_note(q: str, plan: str, how: str, status: str, news: bool) -> str:
-    chosen = [f"{k}={v}" for k, v in (("search", q.strip()), ("plan", plan), ("how", how), ("status", status)) if v]
+    """The filters, for the decision log: whether there was a search but never its words, which are often a learner's
+    email address, and moderators and reviewers read the log too."""
+    chosen = (["a search"] if q.strip() else []) + [f"{k}={v}" for k, v in (("plan", plan), ("how", how), ("status", status)) if v]
     return ", ".join(chosen + (["agreed to news emails"] if news else []))
+
+
+def _last_day(iso: str | None) -> str:
+    """A given plan's last day, as the admin chose it: it's kept as the moment it ends, the next day at midnight."""
+    if not iso:
+        return ""
+    from datetime import datetime, timedelta
+
+    end = datetime.fromisoformat(iso)
+    return (end - timedelta(seconds=1)).date().isoformat() if end.time() == end.min.time() else end.date().isoformat()
 
 
 @router.get("/users.csv")
@@ -354,14 +373,15 @@ def export_users(q: str = "", plan: PlanFilter = "", how: HowFilter = "", status
         r, sub, name = p["user"], p["sub"], p["plans"].plan
         ways = [w_ for w_, on in (("Paying", p["paid"] != "free"), ("Given", p["given"] != "free"),
                                   ("Referral reward", p["reward"] != "free")) if on]
-        ends = (sub["trial_end"] if sub["status"] == "trialing" else sub["current_period_end"]) if p["live"] else None
+        ends = ((sub["trial_end"] or sub["current_period_end"]) if sub["status"] == "trialing" else sub["current_period_end"]) \
+            if p["live"] else None
         w.writerow([_cell(r["display_name"]), _cell(r["email"]), auth.role_of(r), (r["created_at"] or "")[:10],
                     "yes" if p["news"] else "no", name(p["tier"]).name, "; ".join(ways) or "Free",
                     name(sub["tier"]).name if p["subscribed"] else "", sub["billing_interval"].title() if p["subscribed"] else "",
                     STATUS_TEXT.get(sub["status"], sub["status"]) if p["subscribed"] else "", (ends or "")[:10],
                     "yes" if p["cancelling"] else "no",
                     name(p["given"]).name if p["given"] != "free" else "",
-                    ((sub["grant_until"] or "")[:10] or "for good") if p["given"] != "free" else "",
+                    (_last_day(sub["grant_until"]) or "for good") if p["given"] != "free" else "",
                     (sub["reward_until"] or "")[:10] if p["reward"] != "free" else "", "yes" if p["old_site"] else "no"])
     tag = "-".join(v for v in (plan, how, status, "news" if news else "") if v)
     name = f"aieverytime-users{'-' + tag if tag else ''}-{db.now()[:10]}.csv"
@@ -390,11 +410,14 @@ def find_users(q: str = "", plan: PlanFilter = "", how: HowFilter = "", status: 
     """People matching the search and the filters, a page at a time (50 to start with, as before)."""
     with db.connect() as conn:
         page = _people(conn, q, plan, how, status, news)[offset:offset + limit]
+        ids = [p["user"]["id"] for p in page]
+        full = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM users WHERE id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
     from app import billing, plans  # imported here: billing uses this module
 
     out = []
     for p in page:
-        r = p["user"]
+        r = full[p["user"]["id"]]
         plan_now = billing.view(r)
         out.append({"id": r["id"], "email": r["email"], "display_name": r["display_name"], "role": auth.role_of(r),
                     "fixed": r["email"].lower() in settings.admin_emails, "ai_allowance": r["ai_allowance"],

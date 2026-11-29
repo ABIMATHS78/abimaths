@@ -307,6 +307,9 @@ def people_with_plans(client, admin_email):
         "expired": {"grant_tier": "pro", "grant_until": past},
         "reward": {"reward_until": soon},
         "oldsite": {"tier": "digital", "status": "active", "legacy_id": "old-1"},
+        "oldfree": {"legacy_id": "old-2"},  # imported on the free plan: not a plan from the old site
+        "oldbought": {"tier": "plus", "status": "active", "legacy_id": "old-3", "stripe_subscription_id": "sub_new",
+                      "stripe_customer_id": "cus_new"},  # imported, then bought a plan here
     }
     for key in states:
         as_user(client, f"{key}@example.com", key.title())
@@ -332,23 +335,23 @@ def test_the_people_list_filters_by_plan_how_and_payment(client, admin_email):
         assert r.status_code == 200, r.text
         return {u["email"].split("@")[0] for u in r.json()}
 
-    assert who(plan="plus") == {"plus", "reward"}  # the plan they can use now: the ended one doesn't count
-    assert who(plan="paid") == {"plus", "trial", "failed", "cancelling", "given", "reward", "oldsite"}
-    assert who(plan="free") == {"free", "ended", "expired", "boss"}
+    assert who(plan="plus") == {"plus", "reward", "oldbought"}  # the plan they can use now: the ended one doesn't count
+    assert who(plan="paid") == {"plus", "trial", "failed", "cancelling", "given", "reward", "oldsite", "oldbought"}
+    assert who(plan="free") == {"free", "ended", "expired", "boss", "oldfree"}
     assert who(plan="teams") == {"given"}
-    assert who(how="paying") == {"plus", "trial", "failed", "cancelling", "oldsite"}
+    assert who(how="paying") == {"plus", "trial", "failed", "cancelling", "oldsite", "oldbought"}
     assert who(how="given") == {"given"} and who(how="reward") == {"reward"} and who(how="old_site") == {"oldsite"}
-    assert who(status="active") == {"plus", "oldsite"}  # not the one cancelling at the end of the period
+    assert who(status="active") == {"plus", "oldsite", "oldbought"}  # not the one cancelling at the end of the period
     assert who(status="trialing") == {"trial"} and who(status="past_due") == {"failed"}
     assert who(status="cancelling") == {"cancelling"} and who(status="ended") == {"ended"}
     assert who(news="1") == {"plus"}
-    assert who(plan="paid", how="paying", status="active") == {"plus", "oldsite"}
+    assert who(plan="paid", how="paying", status="active") == {"plus", "oldsite", "oldbought"}
     assert who(q="CANCEL", plan="insider") == {"cancelling"}
     assert client.get("/api/staff/users", params={"plan": "gold"}).status_code == 422
     # A page at a time, in the same order, and the plan as the list shows it.
     everyone = [u["id"] for u in client.get("/api/staff/users").json()]
-    pages = [u["id"] for o in (0, 4, 8) for u in client.get("/api/staff/users", params={"offset": o, "limit": 4}).json()]
-    assert pages == everyone and len(everyone) == 11
+    pages = [u["id"] for o in (0, 4, 8, 12) for u in client.get("/api/staff/users", params={"offset": o, "limit": 4}).json()]
+    assert pages == everyone and len(everyone) == 13
     [given] = client.get("/api/staff/users", params={"how": "given"}).json()
     assert given["plan"]["name"] == "Teams" and given["plan"]["grant"]["note"] == "Acme"
 
@@ -356,10 +359,10 @@ def test_the_people_list_filters_by_plan_how_and_payment(client, admin_email):
 def test_the_people_count_says_how_many_on_each_plan(client, admin_email):
     people_with_plans(client, admin_email)
     counts = client.get("/api/staff/users/count").json()
-    assert counts == {"total": 11, "paid": 7,
-                      "by_plan": {"free": 4, "digital": 2, "plus": 2, "pro": 1, "insider": 1, "teams": 1}}
+    assert counts == {"total": 13, "paid": 8,
+                      "by_plan": {"free": 5, "digital": 2, "plus": 3, "pro": 1, "insider": 1, "teams": 1}}
     paying = client.get("/api/staff/users/count", params={"how": "paying", "plan": "digital"}).json()
-    assert paying["total"] == 2 and paying["by_plan"]["plus"] == 1 and paying["paid"] == 5  # the plan filter aside
+    assert paying["total"] == 2 and paying["by_plan"]["plus"] == 2 and paying["paid"] == 6  # the plan filter aside
     as_user(client, "free@example.com", "Free")
     assert client.get("/api/staff/users/count").status_code == 403  # admins only
 
@@ -377,7 +380,7 @@ def test_the_download_has_each_persons_plan_and_follows_the_filters(client, admi
         return r, {row[1].split("@")[0]: dict(zip(rows[0], row)) for row in rows[1:]}
 
     r, paid = download(plan="paid")
-    assert set(paid) == {"plus", "trial", "failed", "cancelling", "given", "reward", "oldsite"}
+    assert set(paid) == {"plus", "trial", "failed", "cancelling", "given", "reward", "oldsite", "oldbought"}
     assert 'filename="aieverytime-users-paid-' in r.headers["content-disposition"]
     c = paid["cancelling"]
     assert (c["Plan"], c["How they have it"], c["Paid plan"], c["Billing"], c["Payment status"], c["Cancelling"]) == (
@@ -390,6 +393,7 @@ def test_the_download_has_each_persons_plan_and_follows_the_filters(client, admi
         "Teams", "Given", "Teams", "for good", "")
     assert (paid["reward"]["How they have it"], paid["reward"]["Reward until"]) == ("Referral reward", soon[:10])
     assert paid["oldsite"]["Plan from the old site"] == "yes" and paid["plus"]["Agreed to news emails"] == "yes"
+    assert paid["oldbought"]["Plan from the old site"] == "no"
     _, ended = download(status="ended")
     e = ended["ended"]
     assert (set(ended), e["Plan"], e["How they have it"], e["Paid plan"], e["Payment status"], e["Renews or ends"]) == (
@@ -397,5 +401,33 @@ def test_the_download_has_each_persons_plan_and_follows_the_filters(client, admi
     _, expired = download(plan="free")
     assert expired["expired"]["Given plan"] == "" and expired["expired"]["How they have it"] == "Free"
     entry = next(e for e in client.get("/api/staff/log").json() if e["action"] == "export:users")
-    assert entry["note"] == "4 accounts · plan=free"
+    assert entry["note"] == "5 accounts · plan=free"
+
+
+def test_the_download_never_puts_the_search_in_the_decision_log(client, admin_email):
+    people_with_plans(client, admin_email)
+    assert client.get("/api/staff/users.csv", params={"q": "plus@example.com", "news": "1"}).status_code == 200
+    entry = next(e for e in client.get("/api/staff/log").json() if e["action"].startswith("export:users"))
+    assert entry["note"] == "1 accounts · a search, agreed to news emails" and "plus@" not in entry["note"]
+
+
+def test_the_download_gives_a_given_plans_last_day_and_a_trials_renewal(client, admin_email):
+    import csv
+    import io
+    from datetime import date, timedelta
+
+    from app import db
+
+    soon = people_with_plans(client, admin_email)
+    with db.connect() as conn:
+        ids = {r["email"].split("@")[0]: r["id"] for r in conn.execute("SELECT id, email FROM users")}
+        # An imported trial with no end date of its own renews at the end of its period.
+        conn.execute("UPDATE subscriptions SET trial_end = NULL, current_period_end = ? WHERE user_id = ?", (soon, ids["trial"]))
+    last = (date.today() + timedelta(days=40)).isoformat()
+    r = client.post(f"/api/staff/users/{ids['free']}/plan", json={"tier": "pro", "until": last, "note": "Class of 2027"})
+    assert r.status_code == 200, r.text
+    rows = list(csv.reader(io.StringIO(client.get("/api/staff/users.csv").text.lstrip("\ufeff"))))
+    by = {row[1].split("@")[0]: dict(zip(rows[0], row)) for row in rows[1:]}
+    assert by["free"]["Given plan"] == "Pro" and by["free"]["Given until"] == last  # the day chosen, not the day after
+    assert by["trial"]["Payment status"] == "Free trial" and by["trial"]["Renews or ends"] == soon[:10]
 
