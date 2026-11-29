@@ -968,9 +968,36 @@ APP_ILLUSTRATION = Template(
 )
 
 
+# ---------- rule_grid ----------
+RULE_GRID = Template(
+    name="rule_grid",
+    description="A numbered rulebook: a big serif title, then 1 to 3 sections of rule cards in two columns, each with a "
+                "number tile, a bold rule, a one-line reason and a small italic tip.",
+    schema=obj({
+        "title": string("e.g. '22 Claude Rules'."),
+        "subtitle": string("One line under the title."),
+        "sections": array(obj({
+            "label": string("e.g. 'The non-negotiables'."),
+            "note": string("Optional small italic note after the label."),
+            "rules": array(obj({
+                "rule": string("The rule, at most 9 words."),
+                "why": string("One line, at most 12 words."),
+                "tip": string("Optional small italic tip, at most 12 words."),
+            }, ["rule", "why"]), "Rules in this section (an even number fills the columns)."),
+        }, ["label", "rules"]), "1 to 3 sections, 8 to 24 rules in total."),
+        "foot_left": string("Optional line at the bottom left."),
+        "foot_right": string("Optional line at the bottom right. " + MARKUP_HINT),
+    }, ["title", "sections"]),
+    default_theme="learn",
+    sample={"title": "12 Claude Rules", "subtitle": "To get the answer you wanted, first time",
+            "sections": [{"label": "The basics", "note": "Small habits.", "rules": [
+                {"rule": "Brief it like a colleague.", "why": "Goal, background, material, shape, finish line.", "tip": "Two minutes saves three rounds."}] * 12}]},
+)
+
+
 TEMPLATES: dict[str, Template] = {t.name: t for t in [
     CHEATSHEET, LINK_LIST, PROMPT_LADDER, PROMPT_ANATOMY, SPLIT, FUNNEL, GLOSSARY, ROADMAP, CYCLE, MINDMAP,
-    DECISION_TREE, CARD_GRID, BIG_NUMBER, BADGE, BOOKSHELF, KINETIC, SCREENSHOT_CALLOUT, PUZZLE, APP_ILLUSTRATION,
+    DECISION_TREE, CARD_GRID, BIG_NUMBER, BADGE, BOOKSHELF, KINETIC, SCREENSHOT_CALLOUT, PUZZLE, APP_ILLUSTRATION, RULE_GRID,
 ]}
 
 
