@@ -3569,21 +3569,45 @@ async function staffPaths(body, m) {
   }));
 }
 
+/* The People tab's filters, named as the server names them (app/staff.py), and how many people a page shows. */
+const PEOPLE_PLANS = [["", "All plans"], ["paid", "Any paid plan"], ["free", "Free"], ["digital", "Digital"], ["plus", "Plus"],
+  ["pro", "Pro"], ["insider", "Insider"], ["teams", "Teams"]];
+const PEOPLE_HOW = [["", "Any way"], ["paying", "Paying"], ["given", "Given by staff"], ["reward", "Referral reward"],
+  ["old_site", "Plan from the old site"]];
+const PEOPLE_STATUS = [["", "Any payment state"], ["active", "Active"], ["trialing", "Free trial"], ["past_due", "Payment failed"],
+  ["cancelling", "Cancelling"], ["ended", "Ended (stopped paying)"]];
+const PEOPLE_PAGE = 50;
+
+/* People: search, filter by plan, how they have it, payment and news emails, and download what the filters show.
+   The filters are kept in the address (/staff/roles?plan=plus), so a list can be bookmarked or shared with staff. */
 async function staffRoles(body, m) {
+  const start = new URLSearchParams(location.search);
+  const options = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v === chosen ? "selected" : ""}>${t}</option>`).join("");
   body.innerHTML = `
-    <form class="card row" id="userSearch"><input type="text" name="q" placeholder="Search by name or email" aria-label="Search people" style="flex:1"><button class="btn">Search</button></form>
+    <form class="card stack" id="userSearch" style="gap:10px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <input type="text" name="q" value="${esc(start.get("q") || "")}" placeholder="Search by name or email" aria-label="Search people" style="flex:1;min-width:200px">
+        <button class="btn">Search</button>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <select name="plan" aria-label="Plan" style="width:auto;flex:1 1 180px">${options(PEOPLE_PLANS, start.get("plan") || "")}</select>
+        <select name="how" aria-label="How they have it" style="width:auto;flex:1 1 180px">${options(PEOPLE_HOW, start.get("how") || "")}</select>
+        <select name="status" aria-label="Payment" style="width:auto;flex:1 1 180px">${options(PEOPLE_STATUS, start.get("status") || "")}</select>
+        <label class="check small"><input type="checkbox" name="news" ${start.get("news") === "1" ? "checked" : ""}> Agreed to news emails</label>
+      </div>
+    </form>
     ${state.me.role === "admin" ? `<div class="card row" style="gap:8px;flex-wrap:wrap;align-items:center">
-      <a class="btn" href="/api/staff/users.csv" download>Download users (CSV)</a>
-      <a class="btn ghost" href="/api/staff/users.csv?news=1" download>Only those who agreed to news emails</a>
-      <span class="muted small">Names and emails of every account. Email people for news or offers only if they agreed to it.</span></div>` : ""}
+      <b id="peopleCount" aria-live="polite"></b>
+      <a class="btn" id="peopleCsv" href="/api/staff/users.csv" download>Download these people (CSV)</a>
+      <span class="muted small">Names, emails and plans of the people these filters show. Email people for news or offers only if they agreed to it.</span></div>` : ""}
     <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Plan</th><th>Daily AI requests</th></tr></thead><tbody id="userRows"></tbody></table></div>
+    <div class="row" style="justify-content:center"><button type="button" class="btn ghost" id="peopleMore" hidden>Show more</button></div>
     <p class="muted small">Moderators review reported companions. Reviewers check learner-made paths before they're shared. Admins can do both and assign roles.</p>
     <p class="muted small">Give a learner a plan, such as Teams for each member of a team, until a day or for good. A plan they pay for carries on either way: they get the better of the two.</p>
     <p class="muted small">Give a learner an AI allowance of their own, for a class: the number of AI requests they can make in any 24 hours, or no limit. Leave the number empty for their plan's allowance, then save.</p></div>`;
+  const form = $("#userSearch", body);
   const used = (ai) => `${ai.used.toLocaleString()} used${ai.limit === null ? "" : ` of ${ai.limit.toLocaleString()}`}`;
-  const load = async (q = "") => {
-    const users = await api(`/api/staff/users?q=${encodeURIComponent(q)}`);
-    $("#userRows", body).innerHTML = users.map((u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>
+  const row = (u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>
       ${u.fixed || u.id === state.me.id ? `${label(u.role)} <span class="muted small">(${u.fixed ? "set in server config" : "you"})</span>`
         : `<select data-role aria-label="Role for ${esc(u.display_name)}">${["learner", "reviewer", "moderator", "admin"].map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${label(r)}</option>`).join("")}</select>`}
     </td><td>${planCell(u)}</td><td>${u.role === "admin" ? `<span class="muted small">No limit (admin)</span>` : `
@@ -3594,19 +3618,52 @@ async function staffRoles(body, m) {
         <button class="btn">Save</button>
         <span class="muted small" data-used style="white-space:nowrap">${used(u.ai)}</span>
       </form>`}
-    </td></tr>`).join("");
+    </td></tr>`;
+  let filters = "", shown = 0, total = 0, loads = 0;
+  const chosen = () => {
+    const f = new FormData(form), p = new URLSearchParams();
+    for (const k of ["q", "plan", "how", "status"]) { const v = String(f.get(k) || "").trim(); if (v) p.set(k, v); }
+    if (f.get("news")) p.set("news", "1");
+    return p.toString();
   };
-  $("#userSearch", body).addEventListener("submit", (e) => { e.preventDefault(); load(e.target.q.value); });
+  // A fresh list for the filters as they are, or (more) the next page of the same one.
+  const load = async (more = false) => {
+    const mine = ++loads;
+    if (!more) { filters = chosen(); shown = 0; }
+    const page = new URLSearchParams(filters);
+    page.set("offset", String(shown));
+    page.set("limit", String(PEOPLE_PAGE));
+    const [users, counts] = await Promise.all([api(`/api/staff/users?${page}`), more ? null : api(`/api/staff/users/count?${filters}`)]);
+    if (mine !== loads) return;  // the filters changed while this list loaded
+    const rows = $("#userRows", body);
+    if (more) rows.insertAdjacentHTML("beforeend", users.map(row).join(""));
+    else rows.innerHTML = users.map(row).join("") || `<tr><td colspan="5" class="muted">No one matches these filters.</td></tr>`;
+    shown += users.length;
+    if (counts) {
+      total = counts.total;
+      // Each plan's count beside its name, for the other filters as they are.
+      const all = Object.values(counts.by_plan).reduce((a, b) => a + b, 0);
+      const n = { "": all, paid: counts.paid, ...counts.by_plan };
+      for (const o of form.plan.options) o.textContent = `${PEOPLE_PLANS.find(([v]) => v === o.value)[1]} (${fmt(n[o.value] ?? 0)})`;
+      if ($("#peopleCount", body)) $("#peopleCount", body).textContent = `${fmt(total)} ${total === 1 ? "person" : "people"}`;
+      if ($("#peopleCsv", body)) $("#peopleCsv", body).href = `/api/staff/users.csv${filters ? `?${filters}` : ""}`;
+      history.replaceState(null, "", `/staff/roles${filters ? `?${filters}` : ""}`);
+    }
+    $("#peopleMore", body).hidden = shown >= total;
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); load(); });
+  form.addEventListener("change", (e) => { if (e.target.name !== "q") load(); });  // a menu or the box: at once
+  $("#peopleMore", body).addEventListener("click", () => load(true));
   $("#userRows", body).addEventListener("click", (e) => {
     const b = e.target.closest("[data-give]");
-    if (b) givePlan(b.closest("tr").dataset.id, b.dataset.name, () => load($("#userSearch", body).q.value));
+    if (b) givePlan(b.closest("tr").dataset.id, b.dataset.name, () => load());
   });
   $("#userRows", body).addEventListener("change", async (e) => {
     if (e.target.name === "unlimited") { e.target.form.n.disabled = e.target.checked; return; }
     if (!e.target.matches("[data-role]")) return;  // allowances are saved with their button, not on every change
     const id = e.target.closest("tr").dataset.id;
     try { await api(`/api/staff/users/${id}/role`, { method: "POST", body: { role: e.target.value } }); toast("Role updated"); }
-    catch (err) { toast(err.message); load($("#userSearch", body).q.value); }
+    catch (err) { toast(err.message); load(); }
   });
   $("#userRows", body).addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -3637,6 +3694,7 @@ function planCell(u) {
   return `<div class="small">${esc(u.plan.name)}${u.imported ? ` <span class="chip" title="Brought over from the old site">old site</span>` : ""}</div>
     ${paid && sub.name !== u.plan.name ? `<div class="small">Pays for ${paid}</div>` : paid ? `<div class="small muted">Paid · ${esc(STATUS_TEXT[sub.status] || sub.status)}</div>` : ""}
     ${given ? `<div class="small muted">Given: ${esc(given.name)}${given.until ? ` until ${esc(longDate(given.until))}` : ""}</div>` : ""}
+    ${u.plan.reward ? `<div class="small muted">Referral reward: ${esc(u.plan.reward.name)} until ${esc(longDate(u.plan.reward.until))}</div>` : ""}
     <button type="button" class="textbtn small" data-give data-name="${esc(u.display_name)}">${given ? "Change given plan" : "Give a plan"}</button>`;
 }
 
