@@ -593,6 +593,7 @@ async function router() {
   $("#banner").hidden = !(state.me?.ai_problem || state.me?.offline_mode);
   $("#banner").textContent = state.me?.ai_problem
     || "Demo mode: companions use templated replies. Set ANTHROPIC_API_KEY on the server for real AI conversations and content.";
+  upgradePop();
   if (!found) { viewNotFound(); return; }
   const { m, view, needsAuth, members } = found;
   if (members && !state.me) {
@@ -714,13 +715,15 @@ matchMedia("(max-width: 640px)").addEventListener("change", (e) => { if (!e.matc
 
 // Events sell tickets on another site, which Apple doesn't allow an app to link to: the iPhone app goes without them.
 const EVENTS_TAB = inApp ? [] : [["events", "📅", "Events"]];
+// The pricing page, for the same reason not in the iPhone app: "Upgrade" on the free plan, "Plans" on a paid one.
+const upgradeTab = () => (inApp ? [] : [["pricing", "💎", (state.me?.plan?.tier || "free") === "free" ? "Upgrade" : "Plans"]]);
 
 function shell(active, inner) {
   const primary = state.me?.primary_companion_id;
   // Each page: its key, icon, name, the short name where space is tight, and its address if not /key.
   const pages = [["feed", "🏠", "Feed"], ["guides", "🧭", "Guides"], ["courses", "🎓", "Courses"], ["learn", "📚", "Learn"],
     ["practice", "🧠", "Practice"], ["progress", "📈", "Progress"], ["companions", "🌍", "Companions"], ...EVENTS_TAB,
-    ["referral", "🎁", "Invite friends", "Invite", "/invite-friends"], ["profile", "👤", "Profile"]];
+    ...upgradeTab(), ["referral", "🎁", "Invite friends", "Invite", "/invite-friends"], ["profile", "👤", "Profile"]];
   if (state.me?.role && state.me.role !== "learner") pages.push(["staff", "🛡️", "Staff"]);
   if (primary) pages.push(["mine", "💬", "My companion", "Chat", "/my-companion"]);
   pages.push(["studio", "✨", "Design a companion", "Design", "/companions/new"]);
@@ -956,7 +959,7 @@ const site = () => (siteInfo ||= fetch("/api/site").then((r) => (r.ok ? r.json()
 function openPage(html, active = "", mainClass = active ? "public-page wide" : "public-page") {
   if (state.me) return shell(active, html);
   app.innerHTML = `<div class="public-top"><a class="home plain" href="/" aria-label="AI Every Time home">${logo(34)}</a>
-      <nav class="public-nav" aria-label="Pages">${[["guides", "Guides"], ["courses", "Courses"], ["companions", "Companions"], ...EVENTS_TAB.map(([key, , name]) => [key, name]), ["about", "About"]].map(([key, name]) =>
+      <nav class="public-nav" aria-label="Pages">${[["guides", "Guides"], ["courses", "Courses"], ["companions", "Companions"], ...EVENTS_TAB.map(([key, , name]) => [key, name]), ...(inApp ? [] : [["pricing", "Pricing"]]), ["about", "About"]].map(([key, name]) =>
         `<a href="/${key}"${active === key ? ` class="active" aria-current="page"` : ""}>${name}</a>`).join("")}</nav>
       <div class="row">${signLinks()}</div></div>
     <main class="${mainClass}">${html}</main>`;
@@ -4805,6 +4808,63 @@ function upgradeBanner(main) {
     el.remove();
   });
   main.prepend(el);
+}
+
+/* The note in the bottom corner: how many learners moved up to each paid plan this week, one plan at a time, and a
+   link to the pricing page. The counts are real (GET /api/upgrades/recent); in a week with none, it says what each
+   plan gives instead. Not in the iPhone app (nothing is for sale there), not for learners already on a paid plan
+   (staff still see it), not on the pages for paying or signing in, and its × hides it for the rest of the visit. */
+const POP_HIDDEN = "aiet-upgrade-pop-hidden";
+const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
+async function upgradePop() {
+  if (inApp) return;
+  const tier = state.me?.plan?.tier || "free";
+  let closed = false;
+  try { closed = sessionStorage.getItem(POP_HIDDEN) === "1"; } catch {}
+  const wanted = !closed && (tier === "free" || state.me?.role === "admin")
+    && !/^\/(pricing|billing|signin|signup|reset|forgot|confirm|verify)\b/.test(location.pathname);
+  if (!wanted) { if ($("#upgradePop")) $("#upgradePop").hidden = true; return; }
+  const st = upgradePopState;
+  if (!st.loading && (!st.data || Date.now() - st.at > 10 * 60 * 1000)) {  // fresh counts every ten minutes at most
+    st.at = Date.now();
+    st.loading = fetch("/api/upgrades/recent").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((data) => { st.data = data; st.loading = null; });
+  }
+  if (st.loading) await st.loading;  // pages opened while the counts load share the one request
+  let el = $("#upgradePop");  // looked up after waiting: another page may have made it meanwhile
+  if (!st.data?.payments || !st.data.plans?.length) { if (el) el.hidden = true; return; }
+  const real = st.data.plans.filter((p) => p.count > 0)
+    .map((p) => `${fmt(p.count)} ${p.count === 1 ? "learner" : "learners"} upgraded to ${p.name} this week`);
+  const lines = real.length ? real
+    : st.data.plans.map((p) => `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`);
+  if (!el) {
+    el = document.createElement("aside");
+    el.id = "upgradePop";
+    el.className = "upgrade-pop";
+    el.setAttribute("aria-label", "Plans");
+    el.innerHTML = `<a class="upgrade-pop-link" href="/pricing?utm_source=site&utm_medium=popup&utm_campaign=upgrade-note">
+        <span class="upgrade-pop-icon" aria-hidden="true">🚀</span>
+        <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you're missing →</span></span></a>
+      <button type="button" class="upgrade-pop-close" aria-label="Hide this for the rest of your visit">×</button>`;
+    $(".upgrade-pop-close", el).addEventListener("click", () => {
+      try { sessionStorage.setItem(POP_HIDDEN, "1"); } catch {}
+      el.hidden = true;
+      clearInterval(st.timer);
+    });
+    document.body.appendChild(el);
+  }
+  const line = $(".upgrade-pop-line", el);
+  st.i %= lines.length;
+  line.textContent = lines[st.i];
+  el.hidden = false;
+  clearInterval(st.timer);
+  if (lines.length > 1) {
+    st.timer = setInterval(() => {
+      if (el.hidden || document.hidden) return;
+      line.classList.add("fading");
+      setTimeout(() => { st.i = (st.i + 1) % lines.length; line.textContent = lines[st.i]; line.classList.remove("fading"); }, 250);
+    }, 7000);
+  }
 }
 
 /* ------------------------------------------------------------------ pricing */
