@@ -4836,7 +4836,10 @@ async function upgradePop() {
   const lines = [
     // The owner's own figure for the average a week (AIET_UPGRADE_NOTE_AVERAGE), when they've set one.
     ...(st.data.average_weekly ? [`On average, ${st.data.average_weekly} learners upgrade every week`] : []),
+    // Each plan: its real count this week once it reaches the minimum; else the owner's own average for it
+    // (AIET_UPGRADE_NOTE_PLAN_AVERAGES); else what it gives.
     ...above.map((p) => (p.count >= UPGRADE_NOTE_MIN ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
+      : p.average ? `On average, ${p.average} learners upgrade to ${p.name} every week`
       : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`))];
   let el = $("#upgradePop");  // looked up after waiting: another page may have made it meanwhile
   if (!el) {
