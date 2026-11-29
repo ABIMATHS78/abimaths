@@ -4813,8 +4813,10 @@ function upgradeBanner(main) {
 /* The note in the bottom corner, on screen on every page but those for paying, signing in and setting up: one plan at a time,
    "12 Upgraded to Plus Plan This Week" over "See what you are missing", linking to the pricing page. The counts are
    real (GET /api/upgrades/recent). A plan's count shows once it reaches UPGRADE_NOTE_MIN that week; below that, the
-   note says what the plan gives instead, since "1 Upgraded…" persuades no one. It covers the plans above the
-   learner's own (staff see them all), and isn't in the iPhone app (nothing is for sale there). */
+   note says what the plan gives instead, since "1 Upgraded…" persuades no one. With the owner's own figure for the
+   average a week set (AIET_UPGRADE_NOTE_AVERAGE), it opens with "On average, 300–400 learners upgrade every week".
+   It covers the plans above the learner's own (staff see them all), and isn't in the iPhone app (nothing is for
+   sale there). */
 const UPGRADE_NOTE_MIN = 10;
 const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
 async function upgradePop() {
@@ -4831,8 +4833,11 @@ async function upgradePop() {
   const mine = TIER_ORDER.indexOf(state.me?.plan?.tier || "free"), staff = state.me?.role === "admin";
   const above = (st.data?.payments && st.data.plans || []).filter((p) => staff || TIER_ORDER.indexOf(p.slug) > mine);
   if (!above.length) return hide();
-  const lines = above.map((p) => (p.count >= UPGRADE_NOTE_MIN ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
-    : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`));
+  const lines = [
+    // The owner's own figure for the average a week (AIET_UPGRADE_NOTE_AVERAGE), when they've set one.
+    ...(st.data.average_weekly ? [`On average, ${st.data.average_weekly} learners upgrade every week`] : []),
+    ...above.map((p) => (p.count >= UPGRADE_NOTE_MIN ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
+      : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`))];
   let el = $("#upgradePop");  // looked up after waiting: another page may have made it meanwhile
   if (!el) {
     el = document.createElement("aside");

@@ -141,6 +141,11 @@ class Settings:
     trial_days: int = field(default_factory=lambda: _int("AIET_TRIAL_DAYS", 7))
     # Where the Teams plan's "Contact us" goes.
     teams_email: str = field(default_factory=lambda: os.environ.get("AIET_TEAMS_EMAIL", "teams@aieverytime.org").strip())
+    # The owner's own figure for the average number of learners who upgrade each week ("300–400", "300+"): the upgrade
+    # note then also says "On average, 300–400 learners upgrade every week". Only a number or a range is taken, never
+    # other words. Left blank, the note doesn't say it.
+    upgrade_note_average: str = field(default_factory=lambda: _matching(
+        "AIET_UPGRADE_NOTE_AVERAGE", r"\d[\d,]{0,8}(?:\s*[-–]\s*\d[\d,]{0,8})?\+?"))
     # Where learners write for help, on the support and privacy pages: a mailbox someone reads.
     support_email: str = field(default_factory=lambda: os.environ.get("AIET_SUPPORT_EMAIL", "").strip()
                                or "support@aieverytime.org")

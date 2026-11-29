@@ -602,7 +602,8 @@ def recent_upgrades():
     """How many learners moved up to each paid plan in the last seven days, for the note in the corner of the site.
     Real counts only: plans bought through Stripe, each learner once per plan, never plans given by staff, referral
     rewards or imported accounts. Numbers only, never who. Each plan's tagline and price come too, for the note to
-    show when no one has upgraded this week."""
+    show when no one has upgraded this week, and the owner's own figure for the average a week, if they set one
+    (AIET_UPGRADE_NOTE_AVERAGE)."""
     counts = {}
     if payments() and paywall():
         since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
@@ -610,7 +611,9 @@ def recent_upgrades():
             counts = {r["to_tier"]: r["n"] for r in conn.execute(
                 "SELECT to_tier, COUNT(DISTINCT user_id) AS n FROM subscription_events WHERE source = 'stripe' "
                 "AND event_type IN ('new', 'reactivate', 'upgrade') AND created_at >= ? GROUP BY to_tier", (since,))}
-    return {"payments": payments() and paywall(), "days": 7, "plans": [
+    selling = payments() and paywall()
+    return {"payments": selling, "days": 7,
+            "average_weekly": re.sub(r"\s*[-–]\s*", "–", settings.upgrade_note_average) if selling else "", "plans": [
         {"slug": p.slug, "name": p.name, "tagline": p.tagline, "monthly": p.monthly, "count": counts.get(p.slug, 0)}
         for p in (plans.PLANS[s] for s in plans.SELF_SERVE)]}
 
