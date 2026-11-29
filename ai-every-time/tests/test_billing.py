@@ -820,6 +820,45 @@ def test_recent_upgrades_counts_only_real_upgrades_this_week(client, stripe_fake
     assert {p["slug"]: p["monthly"] for p in body["plans"]}["plus"] == 299
 
 
-def test_recent_upgrades_says_nothing_is_for_sale_without_payments(client):
+def test_recent_upgrades_says_nothing_is_for_sale_without_payments(client, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "upgrade_note_average", "300–400")
     body = client.get("/api/upgrades/recent").json()
-    assert body["payments"] is False and all(p["count"] == 0 for p in body["plans"])
+    assert body["payments"] is False and all(p["count"] == 0 for p in body["plans"]) and body["average_weekly"] == ""
+
+
+def test_recent_upgrades_carries_the_owners_own_weekly_average(client, stripe_fake, monkeypatch):
+    from app.config import settings
+
+    assert client.get("/api/upgrades/recent").json()["average_weekly"] == ""  # unset: no line
+    monkeypatch.setattr(settings, "upgrade_note_average", "300 - 400")
+    assert client.get("/api/upgrades/recent").json()["average_weekly"] == "300–400"
+
+
+def test_the_weekly_average_setting_takes_only_a_number_or_a_range(monkeypatch):
+    from app.config import Settings
+
+    for given, kept in [("300–400", "300–400"), ("300-400", "300-400"), ("300+", "300+"), ("1,200", "1,200"),
+                        ("342 Upgraded to Plus Plan This Week", ""), ("lots", ""), ("", "")]:
+        monkeypatch.setenv("AIET_UPGRADE_NOTE_AVERAGE", given)
+        assert Settings().upgrade_note_average == kept, given
+
+
+def test_recent_upgrades_carries_each_plans_own_average(client, stripe_fake, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "upgrade_note_plan_averages", {"plus": "150 - 200", "pro": "60-90", "teams": "5"})
+    plans = {p["slug"]: p["average"] for p in client.get("/api/upgrades/recent").json()["plans"]}
+    assert plans == {"digital": "", "plus": "150–200", "pro": "60–90", "insider": ""}  # Teams isn't bought here
+
+
+def test_the_plan_averages_setting_takes_only_plans_and_figures(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("AIET_UPGRADE_NOTE_PLAN_AVERAGES",
+                       "digital=40-60; plus = 150–200 ;pro=60+; insider=342 Upgraded to Insider Plan This Week; Pro=9; x")
+    assert Settings().upgrade_note_plan_averages == {"digital": "40-60", "plus": "150–200", "pro": "60+"}
+    monkeypatch.setenv("AIET_UPGRADE_NOTE_PLAN_AVERAGES", "")
+    assert Settings().upgrade_note_plan_averages == {}
+

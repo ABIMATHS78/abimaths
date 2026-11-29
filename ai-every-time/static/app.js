@@ -4810,20 +4810,19 @@ function upgradeBanner(main) {
   main.prepend(el);
 }
 
-/* The note in the bottom corner: how many learners moved up to each paid plan this week, one plan at a time, and a
-   link to the pricing page. The counts are real (GET /api/upgrades/recent); in a week with none, it says what each
-   plan gives instead. Not in the iPhone app (nothing is for sale there), not for learners already on a paid plan
-   (staff still see it), not on the pages for paying or signing in, and its × hides it for the rest of the visit. */
-const POP_HIDDEN = "aiet-upgrade-pop-hidden";
+/* The note in the bottom corner, on screen on every page but those for paying, signing in and setting up: one plan at a time,
+   "12 Upgraded to Plus Plan This Week" over "See what you are missing", linking to the pricing page. The counts are
+   real (GET /api/upgrades/recent). A plan's count shows once it reaches UPGRADE_NOTE_MIN that week; below that, the
+   note says what the plan gives instead, since "1 Upgraded…" persuades no one. With the owner's own figure for the
+   average a week set (AIET_UPGRADE_NOTE_AVERAGE), it opens with "On average, 300–400 learners upgrade every week".
+   It covers the plans above the learner's own (staff see them all), and isn't in the iPhone app (nothing is for
+   sale there). */
+const UPGRADE_NOTE_MIN = 10;
 const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
 async function upgradePop() {
   if (inApp) return;
-  const tier = state.me?.plan?.tier || "free";
-  let closed = false;
-  try { closed = sessionStorage.getItem(POP_HIDDEN) === "1"; } catch {}
-  const wanted = !closed && (tier === "free" || state.me?.role === "admin")
-    && !/^\/(pricing|billing|signin|signup|reset|forgot|confirm|verify)\b/.test(location.pathname);
-  if (!wanted) { if ($("#upgradePop")) $("#upgradePop").hidden = true; return; }
+  const hide = () => { if ($("#upgradePop")) $("#upgradePop").hidden = true; };
+  if (/^\/(pricing|billing|signin|signup|reset-password|get-started)\b/.test(location.pathname)) return hide();
   const st = upgradePopState;
   if (!st.loading && (!st.data || Date.now() - st.at > 10 * 60 * 1000)) {  // fresh counts every ten minutes at most
     st.at = Date.now();
@@ -4831,12 +4830,18 @@ async function upgradePop() {
       .then((data) => { st.data = data; st.loading = null; });
   }
   if (st.loading) await st.loading;  // pages opened while the counts load share the one request
+  const mine = TIER_ORDER.indexOf(state.me?.plan?.tier || "free"), staff = state.me?.role === "admin";
+  const above = (st.data?.payments && st.data.plans || []).filter((p) => staff || TIER_ORDER.indexOf(p.slug) > mine);
+  if (!above.length) return hide();
+  const lines = [
+    // The owner's own figure for the average a week (AIET_UPGRADE_NOTE_AVERAGE), when they've set one.
+    ...(st.data.average_weekly ? [`On average, ${st.data.average_weekly} learners upgrade every week`] : []),
+    // Each plan: its real count this week once it reaches the minimum; else the owner's own average for it
+    // (AIET_UPGRADE_NOTE_PLAN_AVERAGES); else what it gives.
+    ...above.map((p) => (p.count >= UPGRADE_NOTE_MIN ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
+      : p.average ? `On average, ${p.average} learners upgrade to ${p.name} every week`
+      : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`))];
   let el = $("#upgradePop");  // looked up after waiting: another page may have made it meanwhile
-  if (!st.data?.payments || !st.data.plans?.length) { if (el) el.hidden = true; return; }
-  const real = st.data.plans.filter((p) => p.count > 0)
-    .map((p) => `${fmt(p.count)} ${p.count === 1 ? "learner" : "learners"} upgraded to ${p.name} this week`);
-  const lines = real.length ? real
-    : st.data.plans.map((p) => `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`);
   if (!el) {
     el = document.createElement("aside");
     el.id = "upgradePop";
@@ -4844,13 +4849,7 @@ async function upgradePop() {
     el.setAttribute("aria-label", "Plans");
     el.innerHTML = `<a class="upgrade-pop-link" href="/pricing?utm_source=site&utm_medium=popup&utm_campaign=upgrade-note">
         <span class="upgrade-pop-icon" aria-hidden="true">🚀</span>
-        <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you're missing →</span></span></a>
-      <button type="button" class="upgrade-pop-close" aria-label="Hide this for the rest of your visit">×</button>`;
-    $(".upgrade-pop-close", el).addEventListener("click", () => {
-      try { sessionStorage.setItem(POP_HIDDEN, "1"); } catch {}
-      el.hidden = true;
-      clearInterval(st.timer);
-    });
+        <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you are missing →</span></span></a>`;
     document.body.appendChild(el);
   }
   const line = $(".upgrade-pop-line", el);
