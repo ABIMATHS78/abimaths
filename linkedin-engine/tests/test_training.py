@@ -148,8 +148,12 @@ def test_the_writer_is_never_told_to_promise_a_publication_or_a_guide():
     from lpe.prompts import write_system
 
     system = write_system(load_profile(), load_brand())
+    # The list of the author's guides quotes their titles and subtitles, which may say anything ("...you'll use every
+    # week"). Only the instructions around it must never promise a publication or a guide.
+    import re
+    instructions = re.sub(r"<author_guides>.*?</author_guides>", "", system, flags=re.S)
     for stale in ("[publication]", "every week", "get the full guide", "free guide"):
-        assert stale not in system, stale
+        assert stale not in instructions, stale
     assert "https://mojeedabisiga.com/about/" in system  # the site's real pages are listed
 
 
