@@ -814,8 +814,9 @@ async function viewWelcome(m, q) {
     <section class="landing">
       <div>
         ${logo(64, "margin:0 0 24px;font-size:26px;gap:14px")}
-        <h1>Every piece of AI content is the <em>start</em> of a learning relationship.</h1>
-        <p class="muted" style="font-size:18px">Follow, chat with and learn from always-available AI Learning Companions from around the world, each with their own face, voice and expertise. Or design your own companion, exactly the way you want it.</p>
+        <h1>Learn AI in a personalized way from companions that <em>never sleep</em>.</h1>
+        <p class="landing-lede">Read a guide, ask a question, take a hands-on course and get certified, any time of day.</p>
+        <p class="muted" style="font-size:18px">Follow, chat with and learn directly from always-available AI Learning Companions of your choice, each with its own personality, area of expertise and teaching style. Or design your own tutor/companion, exactly the way you want it.</p>
         <div class="faces" id="faces"></div>
         <p class="muted small">Available 24/7 · Remembers you · Courses, quizzes and tutoring that continue where the content ends</p>
         <p class="row"><a class="btn ghost" href="/guides">Read the guides</a><a class="btn ghost" href="/courses">See the courses</a>
@@ -4895,16 +4896,19 @@ function upgradeBanner(main) {
    count only once it reaches its minimum (app/billing.py); otherwise the note says what the plan gives, or the
    owner's own average for it. With the owner's own figure for the average a week set (AIET_UPGRADE_NOTE_AVERAGE), it
    opens with "On average, 300–400 learners upgrade every week". It covers the plans above the learner's own (staff
-   see them all). It stays on screen everywhere but the welcome page and the pages for paying, signing in, setting up
-   and certificates; it isn't in the iPhone app (nothing is for sale there), on paper, or on very short screens. It
-   stops changing while pointed at or focused, and doesn't change at all for those who prefer less motion. */
+   see them all). It's on screen everywhere but the welcome page and the pages for paying, signing in, setting up and
+   certificates, until its × closes it for the rest of the visit; it isn't in the iPhone app (nothing is for sale
+   there), on paper, or on very short screens. It stops changing while pointed at or focused, and doesn't change at
+   all for those who prefer less motion. */
+const POP_CLOSED = "aiet-upgrade-pop-closed";
 const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
+const upgradePopClosed = () => { try { return sessionStorage.getItem(POP_CLOSED) === "1"; } catch { return false; } };
 const upgradePopOff = () => location.pathname === "/"
   || /^\/(pricing|billing|signin|signup|reset-password|get-started|certificates)\b/.test(location.pathname);
 async function upgradePop() {
   if (inApp) return;
   const hide = () => { if ($("#upgradePop")) $("#upgradePop").hidden = true; };
-  if (upgradePopOff()) return hide();
+  if (upgradePopOff() || upgradePopClosed()) return hide();
   const st = upgradePopState;
   if (!st.loading && (!st.data || Date.now() - st.at > 10 * 60 * 1000)) {  // fresh counts every ten minutes at most
     st.at = Date.now();
@@ -4912,7 +4916,7 @@ async function upgradePop() {
       .then((data) => { st.data = data; st.loading = null; });
   }
   if (st.loading) await st.loading;  // pages opened while the counts load share the one request
-  if (upgradePopOff()) return hide();  // the page may have changed while they loaded
+  if (upgradePopOff() || upgradePopClosed()) return hide();  // the page may have changed while they loaded
   const mine = TIER_ORDER.indexOf(state.me?.plan?.tier || "free"), staff = state.me?.role === "admin";
   const above = (st.data?.payments && st.data.plans || []).filter((p) => staff || TIER_ORDER.indexOf(p.slug) > mine);
   if (!above.length) return hide();
@@ -4933,7 +4937,13 @@ async function upgradePop() {
     // No utm_ tags: where a visitor came from is kept from the link that brought them (SOURCE_KEY); these would replace it.
     el.innerHTML = `<a class="upgrade-pop-link" href="/pricing">
         <span class="upgrade-pop-icon" aria-hidden="true">🚀</span>
-        <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you are missing →</span></span></a>`;
+        <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you are missing →</span></span></a>
+      <button type="button" class="upgrade-pop-close" aria-label="Close" title="Close">×</button>`;
+    $(".upgrade-pop-close", el).addEventListener("click", () => {
+      try { sessionStorage.setItem(POP_CLOSED, "1"); } catch {}
+      clearInterval(st.timer);
+      el.hidden = true;
+    });
     document.body.appendChild(el);
   }
   const line = $(".upgrade-pop-line", el);
