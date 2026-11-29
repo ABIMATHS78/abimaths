@@ -705,7 +705,7 @@ function setMenu(open) {
   $("#menuBtn")?.setAttribute("aria-expanded", String(open));
   const scrim = $("#scrim");
   if (scrim) scrim.hidden = !open;
-  for (const el of $$(".topbar, .main, .tabbar")) el.inert = open;
+  for (const el of $$(".topbar, .main, .tabbar, #upgradePop")) el.inert = open;
 }
 const menuOpen = () => document.documentElement.classList.contains("menu-open");
 document.addEventListener("keydown", (e) => {
@@ -4810,19 +4810,21 @@ function upgradeBanner(main) {
   main.prepend(el);
 }
 
-/* The note in the bottom corner, on screen on every page but those for paying, signing in and setting up: one plan at a time,
-   "12 Upgraded to Plus Plan This Week" over "See what you are missing", linking to the pricing page. The counts are
-   real (GET /api/upgrades/recent). A plan's count shows once it reaches UPGRADE_NOTE_MIN that week; below that, the
-   note says what the plan gives instead, since "1 Upgraded…" persuades no one. With the owner's own figure for the
-   average a week set (AIET_UPGRADE_NOTE_AVERAGE), it opens with "On average, 300–400 learners upgrade every week".
-   It covers the plans above the learner's own (staff see them all), and isn't in the iPhone app (nothing is for
-   sale there). */
-const UPGRADE_NOTE_MIN = 10;
+/* The note in the bottom corner: one plan at a time, "12 Upgraded to Plus Plan This Week" over "See what you are
+   missing", linking to the pricing page. The counts are real (GET /api/upgrades/recent), and the server gives a plan's
+   count only once it reaches its minimum (app/billing.py); otherwise the note says what the plan gives, or the
+   owner's own average for it. With the owner's own figure for the average a week set (AIET_UPGRADE_NOTE_AVERAGE), it
+   opens with "On average, 300–400 learners upgrade every week". It covers the plans above the learner's own (staff
+   see them all). It stays on screen everywhere but the welcome page and the pages for paying, signing in, setting up
+   and certificates; it isn't in the iPhone app (nothing is for sale there), on paper, or on very short screens. It
+   stops changing while pointed at or focused, and doesn't change at all for those who prefer less motion. */
 const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
+const upgradePopOff = () => location.pathname === "/"
+  || /^\/(pricing|billing|signin|signup|reset-password|get-started|certificates)\b/.test(location.pathname);
 async function upgradePop() {
   if (inApp) return;
   const hide = () => { if ($("#upgradePop")) $("#upgradePop").hidden = true; };
-  if (/^\/(pricing|billing|signin|signup|reset-password|get-started)\b/.test(location.pathname)) return hide();
+  if (upgradePopOff()) return hide();
   const st = upgradePopState;
   if (!st.loading && (!st.data || Date.now() - st.at > 10 * 60 * 1000)) {  // fresh counts every ten minutes at most
     st.at = Date.now();
@@ -4830,24 +4832,26 @@ async function upgradePop() {
       .then((data) => { st.data = data; st.loading = null; });
   }
   if (st.loading) await st.loading;  // pages opened while the counts load share the one request
+  if (upgradePopOff()) return hide();  // the page may have changed while they loaded
   const mine = TIER_ORDER.indexOf(state.me?.plan?.tier || "free"), staff = state.me?.role === "admin";
   const above = (st.data?.payments && st.data.plans || []).filter((p) => staff || TIER_ORDER.indexOf(p.slug) > mine);
   if (!above.length) return hide();
   const lines = [
     // The owner's own figure for the average a week (AIET_UPGRADE_NOTE_AVERAGE), when they've set one.
     ...(st.data.average_weekly ? [`On average, ${st.data.average_weekly} learners upgrade every week`] : []),
-    // Each plan: its real count this week once it reaches the minimum; else the owner's own average for it
+    // Each plan: its real count this week (sent once it reaches the minimum); else the owner's own average for it
     // (AIET_UPGRADE_NOTE_PLAN_AVERAGES); else what it gives.
-    ...above.map((p) => (p.count >= UPGRADE_NOTE_MIN ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
+    ...above.map((p) => (p.count > 0 ? `${fmt(p.count)} Upgraded to ${p.name} Plan This Week`
       : p.average ? `On average, ${p.average} learners upgrade to ${p.name} every week`
-      : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${money(p.monthly / 100)} a month`))];
+      : `${p.name}: ${p.tagline.replace(/^./, (c) => c.toLowerCase())}, ${dollars(p.monthly)} a month`))];
   let el = $("#upgradePop");  // looked up after waiting: another page may have made it meanwhile
   if (!el) {
     el = document.createElement("aside");
     el.id = "upgradePop";
     el.className = "upgrade-pop";
     el.setAttribute("aria-label", "Plans");
-    el.innerHTML = `<a class="upgrade-pop-link" href="/pricing?utm_source=site&utm_medium=popup&utm_campaign=upgrade-note">
+    // No utm_ tags: where a visitor came from is kept from the link that brought them (SOURCE_KEY); these would replace it.
+    el.innerHTML = `<a class="upgrade-pop-link" href="/pricing">
         <span class="upgrade-pop-icon" aria-hidden="true">🚀</span>
         <span class="upgrade-pop-text"><b class="upgrade-pop-line"></b><span class="upgrade-pop-cta">See what you are missing →</span></span></a>`;
     document.body.appendChild(el);
@@ -4857,9 +4861,9 @@ async function upgradePop() {
   line.textContent = lines[st.i];
   el.hidden = false;
   clearInterval(st.timer);
-  if (lines.length > 1) {
+  if (lines.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     st.timer = setInterval(() => {
-      if (el.hidden || document.hidden) return;
+      if (el.hidden || document.hidden || el.matches(":hover, :focus-within")) return;  // held while it's read
       line.classList.add("fading");
       setTimeout(() => { st.i = (st.i + 1) % lines.length; line.textContent = lines[st.i]; line.classList.remove("fading"); }, 250);
     }, 7000);

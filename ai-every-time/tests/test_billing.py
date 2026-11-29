@@ -799,8 +799,12 @@ def test_chat_and_other_sites_dont_open_guides(client, paywall, tmp_path, monkey
     assert b.guide_access({"id": me_id(client), "role": "learner", "email": "ada@example.com"}, post, record=False)["full"] is True
 
 
-def test_recent_upgrades_counts_only_real_upgrades_this_week(client, stripe_fake):
+def test_recent_upgrades_counts_only_real_upgrades_this_week(client, stripe_fake, monkeypatch):
     from datetime import datetime, timedelta, timezone
+
+    from app import billing
+
+    monkeypatch.setattr(billing, "UPGRADE_NOTE_MIN", 1)  # every count shows, to check each one
 
     ids = [signup(client, f"learner{n}@example.com", f"Learner {n}")["id"] for n in range(11)]
 
@@ -813,6 +817,7 @@ def test_recent_upgrades_counts_only_real_upgrades_this_week(client, stripe_fake
     event(3, "pro", "upgrade"); event(4, "insider", "reactivate")
     event(5, "plus", days_ago=8)                          # longer ago than a week
     event(6, "plus", source="admin"); event(7, "plus", source="referral"); event(8, "plus", source="import")
+    event(5, "pro", source="reconcile")                   # a correction, not someone choosing a plan
     event(9, "digital", "downgrade"); event(10, "free", "cancel")
     body = client.get("/api/upgrades/recent").json()
     assert body["payments"] is True and body["days"] == 7
@@ -862,3 +867,36 @@ def test_the_plan_averages_setting_takes_only_plans_and_figures(monkeypatch):
     monkeypatch.setenv("AIET_UPGRADE_NOTE_PLAN_AVERAGES", "")
     assert Settings().upgrade_note_plan_averages == {}
 
+
+def test_recent_upgrades_keeps_counts_below_the_minimum_to_itself(client, stripe_fake):
+    from datetime import datetime, timezone
+
+    from app import billing
+
+    ids = [signup(client, f"buyer{n}@example.com", f"Buyer {n}")["id"] for n in range(billing.UPGRADE_NOTE_MIN)]
+    when = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for n, uid in enumerate(ids):
+        run("INSERT INTO subscription_events (user_id, from_tier, to_tier, event_type, source, created_at) "
+            "VALUES (?, 'free', ?, 'new', 'stripe', ?)", uid, "plus" if n else "pro", when)
+    counts = {p["slug"]: p["count"] for p in client.get("/api/upgrades/recent").json()["plans"]}
+    assert counts["plus"] == 0 and counts["pro"] == 0  # 9 and 1: below the minimum, so not given out
+    run("INSERT INTO subscription_events (user_id, from_tier, to_tier, event_type, source, created_at) "
+        "VALUES (?, 'pro', 'plus', 'downgrade', 'stripe', ?)", ids[0], when)  # a move down isn't an upgrade
+    assert {p["slug"]: p["count"] for p in client.get("/api/upgrades/recent").json()["plans"]}["plus"] == 0
+    run("INSERT INTO subscription_events (user_id, from_tier, to_tier, event_type, source, created_at) "
+        "VALUES (?, 'digital', 'plus', 'upgrade', 'stripe', ?)", ids[0], when)
+    assert {p["slug"]: p["count"] for p in client.get("/api/upgrades/recent").json()["plans"]}["plus"] == 10
+
+
+def test_reconcile_labels_its_corrections_so_they_arent_counted_as_upgrades(client, stripe_fake):
+    from app import billing, db
+
+    uid = signup(client, "drift@example.com", "Drift")["id"]
+    with db.connect() as conn:
+        billing.row(conn, uid)
+    run("UPDATE subscriptions SET tier = 'plus', status = 'incomplete', stripe_customer_id = 'cus_drift', "
+        "stripe_subscription_id = 'sub_drift' WHERE user_id = ?", uid)  # a missed webhook: still waiting here, live in Stripe
+    stripe_fake.subs["sub_drift"] = subscription("sub_drift", "cus_drift", uid, "plus", status="active")
+    billing.reconcile()
+    assert sql("SELECT source, event_type FROM subscription_events WHERE user_id = ?", uid) == [
+        {"source": "reconcile", "event_type": "new"}]
