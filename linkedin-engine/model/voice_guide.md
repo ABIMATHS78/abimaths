@@ -126,3 +126,4 @@ Learned from 26 example posts and 26 graphics (trained 2026-11-23). Use it to wr
 - `bookshelf`: A reading list of 5 to 12 guides drawn as book spines.
 - `kinetic`: A short motion video: one idea per scene, at most 8 words on screen.
 - `screenshot_callout`: Stickers and highlight boxes on a screenshot the author supplies.
+- `shuttle_cutaway`: A process where every step has to work (O-ring theory): a shuttle cutaway, the weak seal fails, then the fix. Best as MP4.

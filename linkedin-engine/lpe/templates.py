@@ -968,9 +968,205 @@ APP_ILLUSTRATION = Template(
 )
 
 
+# ---------- shuttle_cutaway ----------
+SHUTTLE_TOTAL = 43.0      # seconds of motion; the scene times live in templates/shuttle_cutaway.html.j2
+SHUTTLE_CODE = [
+    "agent.write(feature)", "def checkout(cart):", "  total = sum(cart)", "  return pay(total)",
+    "pr = open_pr(diff)", "for f in files: edit(f)", "lines += 1_200", "git commit -m 'wip'",
+    "retry(build)", "assert spec.met()", "if risky: ask_human()", "merge(pr)  # ?",
+    "tests.run(all=True)", "evals.score(out)", "ship(pr)", "# TODO: review",
+]
+
+SHUTTLE_LABEL = obj({
+    "part": string("The shuttle part, e.g. 'External tank' or 'Booster segment 1'."),
+    "title": string("What the part stands for in the post, 1 to 4 words."),
+    "sub": string("One short line, at most 9 words."),
+    "chip": string("Optional stat or tag, at most 5 words, exactly as in the brief."),
+}, ["part", "title"])
+
+
+def _shuttle(data: dict, context: dict) -> dict:
+    """Stars, the code that fills the fuel tank, the magnifier's tangent lines and the bar lengths."""
+    import random
+
+    rng = random.Random(1986)
+    # Keep stars away from small text, where a dot would read as punctuation.
+    text_boxes = [(40, 40, 1040, 96), (440, 822, 1040, 1018), (440, 1232, 1040, 1350)]
+    text_boxes += [(440, top - 10, 1040, top + 90) for top in (270, 472, 637, 745, 1022, 1160)]
+    stars = []
+    while len(stars) < 110:
+        x, y = rng.uniform(0, 1080), rng.uniform(0, 1270)
+        size, alpha = rng.choice([0.7, 0.9, 1.1, 1.4, 1.8]), rng.uniform(0.25, 0.85)
+        if not any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in text_boxes):
+            stars.append({"x": round(x, 1), "y": round(y, 1), "r": size, "o": round(alpha, 2)})
+
+    def rows(top: int, bottom: int, shift: int) -> dict:
+        step = 12
+        count = math.ceil((bottom - top) / step)
+        height = count * step
+        lines = [{"y": top - height + i * step + 9, "text": SHUTTLE_CODE[(i + shift) % len(SHUTTLE_CODE)]}
+                 for i in range(count)]
+        lines += [{"y": line["y"] + height, "text": line["text"]} for line in lines]
+        return {"lines": lines, "height": height}
+
+    # Magnifier: tangents from the aft field joint to the lens beside the 'joint' label.
+    px, py, cx, cy, r = 409.0, 915.0, 536.0, 920.0, 80.0
+    d = math.hypot(px - cx, py - cy)
+    base = math.atan2(py - cy, px - cx)
+    spread = math.acos(r / d)
+    tangents = [(round(cx + r * math.cos(base + s * spread), 1), round(cy + r * math.sin(base + s * spread), 1)) for s in (1, -1)]
+    # The big lens of the zoom scene, centred at (650, 640) with radius 240.
+    bx, by, br = 650.0, 640.0, 240.0
+    d2 = math.hypot(px - bx, py - by)
+    base2 = math.atan2(py - by, px - bx)
+    spread2 = math.acos(br / d2)
+    big_tangents = [(round(bx + br * math.cos(base2 + s * spread2), 1), round(by + br * math.sin(base2 + s * spread2), 1)) for s in (1, -1)]
+
+    signals = []
+    for item in (data.get("signals") or {}).get("items", []):
+        bars = item.get("bars") or []
+        top = max([float(b.get("value") or 0) for b in bars] + [0.0001])
+        signals.append({**item, "bars": [{**b, "width": max(14, round(500 * float(b.get("value") or 0) / top))} for b in bars]})
+
+    return {"stars": stars, "lox": rows(296, 560, 0), "lh2": rows(622, 1148, 5), "tangents": tangents,
+            "big_tangents": big_tangents, "signal_items": signals, "total": SHUTTLE_TOTAL}
+
+
+SHUTTLE_CUTAWAY = Template(
+    name="shuttle_cutaway",
+    description="A space shuttle stack drawn as a see-through cutaway: the fuel tank, four booster segments, the O-ring joint "
+                "and the orbiter each labelled as one step of a process. The MP4 zooms into the O-ring, launches, fails and "
+                "explodes, shows the numbers, rebuilds with every seal checked and ends on a scorecard. For 'the weakest "
+                "step sets the value of the whole' (O-ring theory) posts. Best as MP4.",
+    schema=obj({
+        "kicker": string("Small line above the title, e.g. 'The O-ring theory, for developers'."),
+        "title": string("The hook, 4 to 10 words. Wrap the key words in *asterisks*."),
+        "tank": SHUTTLE_LABEL,
+        "segments": array(SHUTTLE_LABEL, "Exactly 4 booster segments, top to bottom: the steps that all have to work."),
+        "joint": obj({
+            "part": string("e.g. 'Field joint · O-rings'."),
+            "title": string("The weakest step, 1 or 2 words."),
+            "sub": string("One or two short lines."),
+            "chip": string("Optional stat, at most 6 words."),
+            "sub_after": string("The line shown once the seal is fixed, near the end of the video."),
+            "chip_after": string("Optional tag shown once the seal is fixed."),
+        }, ["part", "title", "sub"]),
+        "orbiter": SHUTTLE_LABEL,
+        "source": string("Optional source line for the numbers on the labels."),
+        "lens": obj({
+            "kicker": string("Small line above the quote."),
+            "quote": string("The idea in one sentence, at most 16 words."),
+            "by": string("Who said it."),
+            "legend": array(obj({"part": string("A part of the joint."), "means": string("What it stands for.")}, ["part", "means"]),
+                            "Exactly 4, in this order: primary O-ring, secondary O-ring, hot gas, pressure."),
+        }, ["quote", "legend"]),
+        "failure": obj({
+            "kicker": string("Small line above the caption."),
+            "title": string("The caption after the explosion, at most 8 words."),
+            "timeline": array(obj({"t": string("Mission time, e.g. 'T+73 s'."), "text": string("What happened, at most 7 words.")}, ["t", "text"]),
+                              "Exactly 3 moments of the failure."),
+        }, ["title", "timeline"]),
+        "signals": obj({
+            "kicker": string("Small line above the title."),
+            "title": string("What the numbers show, at most 12 words."),
+            "items": array(obj({
+                "label": string("The finding in a few words."),
+                "value": string("For a big number: the figure, e.g. '$1.8T'."),
+                "note": string("Optional small line: what the number is, or the source."),
+                "bars": array(obj({
+                    "label": string("What the bar measures."),
+                    "value": number("The number that sets the bar's length."),
+                    "display": string("The text at the end of the bar, e.g. '+44%'."),
+                    "tone": string("muted, amber, green or red", enum=["muted", "amber", "green", "red"], default="amber"),
+                }, ["label", "value", "display"]), "Optional: 2 bars to compare instead of one big number."),
+            }, ["label"]), "Exactly 3 findings."),
+            "quote": string("Optional closing quote."),
+            "quote_by": string("Who said it."),
+        }, ["title", "items"]),
+        "rebuild": obj({"kicker": string("Small line above."), "title": string("What changes, at most 10 words.")}, ["title"]),
+        "scorecard": obj({
+            "kicker": string("Small line above the title."),
+            "title": string("The closing line, at most 14 words."),
+            "old_label": string("Heading of the old list.", default="Old scorecard"),
+            "old": array(string(), "3 things that used to be measured."),
+            "new_label": string("Heading of the new list.", default="New scorecard"),
+            "new": array(string(), "3 things to measure instead."),
+            "ps": string("Optional call to action, at most 30 words."),
+        }, ["title", "old", "new"]),
+    }, ["title", "tank", "segments", "joint", "orbiter", "lens", "failure", "signals", "rebuild", "scorecard"]),
+    default_theme="mojeed-dark",
+    prepare_fn=_shuttle,
+    motion_fn=lambda data: {"duration": SHUTTLE_TOTAL, "hold": 0},
+    motion_default="mp4",
+    sample={
+        "kicker": "The O-ring theory, for developers",
+        "title": "AI writes the parts.\nDevelopers own the *O-rings.*",
+        "tank": {"part": "External tank · the fuel", "title": "AI-written code", "sub": "Cheap fuel. More of it than ever.",
+                 "chip": "+44% lines of code"},
+        "segments": [
+            {"part": "Booster · segment 1", "title": "The spec", "sub": "The finish line the agent must meet"},
+            {"part": "Booster · segment 2", "title": "The tests", "sub": "Proof that it works"},
+            {"part": "Booster · segment 3", "title": "The evals", "sub": "Catch what the tests miss"},
+            {"part": "Booster · segment 4", "title": "The merge rule", "sub": "Which changes need a human"},
+        ],
+        "joint": {"part": "Field joint · O-rings", "title": "Verification",
+                  "sub": "The seal between every step. If it leaks, nothing else matters.",
+                  "chip": "Review → merge: 56% longer",
+                  "sub_after": "Now the developer's job: every change passes the seal.", "chip_after": "Owned by developers"},
+        "orbiter": {"part": "Orbiter · the payload", "title": "Completed work", "sub": "What actually reaches users",
+                    "chip": "only +13.7%"},
+        "source": "Lines of code and completed work: updated Harvard study of 720,542 engineering workers at 655 firms.",
+        "lens": {
+            "kicker": "1986 · Challenger · one failed O-ring",
+            "quote": "When every step has to work, the *weakest step* sets the value of the whole.",
+            "by": "The O-Ring Theory, named by Nobel laureate Michael Kremer",
+            "legend": [
+                {"part": "Primary O-ring", "means": "human review"},
+                {"part": "Secondary O-ring", "means": "tests and evals"},
+                {"part": "Hot gas", "means": "unverified changes"},
+                {"part": "Pressure", "means": "44% more code"},
+            ],
+        },
+        "failure": {
+            "kicker": "Challenger · T+73 seconds",
+            "title": "One weak step.\nThe *whole system* fails.",
+            "timeline": [
+                {"t": "T+0.678 s", "text": "Puff of black smoke at the joint"},
+                {"t": "T+58 s", "text": "Flame burns through the seal"},
+                {"t": "T+73 s", "text": "The vehicle breaks apart"},
+            ],
+        },
+        "signals": {
+            "kicker": "November 19 · one day, three signals",
+            "title": "AI made code cheap. The weak step moved to *verification.*",
+            "items": [
+                {"label": "Wall Street priced the promise", "value": "$1.8T", "note": "Anthropic's Nasdaq debut"},
+                {"label": "Harvard measured the catch", "note": "Updated study: 720,542 engineering workers at 655 firms",
+                 "bars": [{"label": "Lines of code", "value": 44, "display": "+44%", "tone": "amber"},
+                          {"label": "Completed work", "value": 13.7, "display": "+13.7%", "tone": "green"}]},
+                {"label": "Review became the bottleneck", "note": "Time from review to merge",
+                 "bars": [{"label": "Before", "value": 100, "display": "before", "tone": "muted"},
+                          {"label": "Now", "value": 156, "display": "+56% longer", "tone": "red"}]},
+            ],
+            "quote": "Completed work, not more code, is the output that matters.",
+            "quote_by": "GitHub",
+        },
+        "rebuild": {"kicker": "My bet for 2027", "title": "Stop writing functions.\nStart writing *fitness functions.*"},
+        "scorecard": {
+            "kicker": "The scorecard flips",
+            "title": "The best developers will be measured by *what they refuse to merge.*",
+            "old": ["Lines of code", "Commits", "Pull requests opened"],
+            "new": ["Work completed", "Time to merge", "Bugs that reached users"],
+            "ps": "Your first fitness function: before the agent writes a line, ask it for the finish line. 3 to 7 tests the work must pass.",
+        },
+    },
+)
+
+
 TEMPLATES: dict[str, Template] = {t.name: t for t in [
     CHEATSHEET, LINK_LIST, PROMPT_LADDER, PROMPT_ANATOMY, SPLIT, FUNNEL, GLOSSARY, ROADMAP, CYCLE, MINDMAP,
     DECISION_TREE, CARD_GRID, BIG_NUMBER, BADGE, BOOKSHELF, KINETIC, SCREENSHOT_CALLOUT, PUZZLE, APP_ILLUSTRATION,
+    SHUTTLE_CUTAWAY,
 ]}
 
 

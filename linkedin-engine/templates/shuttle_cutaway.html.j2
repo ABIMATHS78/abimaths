@@ -1,0 +1,842 @@
+{% extends "_base.html.j2" %}
+{#
+  A see-through space shuttle stack whose parts are labelled as the steps of a process.
+  The still image (and the PNG) is the cutaway with the failing O-ring. The motion version tells the story in scenes:
+    A 0-3s     blueprint lines draw, the hull fills in
+    B 3-10s    an X-ray scan reveals the inside, the labels arrive one by one
+    C 10-17s   a lens zooms into the aft field joint: the O-rings, the quote, the seal blows
+    D 17-23s   launch, smoke at the joint, flame, explosion and the Y-shaped booster trails
+    E 23-32s   the three numbers
+    F 32-36s   the stack rebuilds, every seal turns green and gets a check
+    G 36-43s   the scorecard flips
+  Every element in the motion version has ONE animation per property covering the whole timeline (see track()),
+  so the renderer can seek any frame exactly.
+#}
+{% macro xsection(big=false) %}
+  {# A radial cross-section of the booster's field joint, in a -100..100 box: inside of the motor on the left. #}
+  <rect x="-100" y="-100" width="200" height="200" fill="#0A111D"/>
+  <rect x="-100" y="-100" width="58" height="43" fill="url(#gProp)"/>
+  <rect x="-100" y="-41" width="58" height="141" fill="url(#gProp)"/>
+  <rect x="-100" y="-57" width="58" height="16" fill="#26170F"/>
+  <rect x="-42" y="-100" width="8" height="43" fill="#3B2A22"/>
+  <rect x="-42" y="-41" width="8" height="141" fill="#3B2A22"/>
+  <rect x="-44" y="-58" width="10" height="18" rx="3" fill="#C3CBB2"/>
+  {% if big %}
+  <g class="press">
+    {% for y in [-24, 6, 36, 66] %}
+    <path class="press-a" d="M-94,{{ y }} h26 m-7,-6 l7,6 l-7,6" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+    {% endfor %}
+  </g>
+  {% endif %}
+  <path d="M-34,-46 H-16 V60 H10 V-46 H30 V100 H-34 Z" fill="url(#gSteel)" stroke="#2A323D" stroke-width=".8"/>
+  <g class="tang"><path d="M-34,-100 H30 V-52 H8 V56 H-14 V-52 H-34 Z" fill="url(#gSteel)" stroke="#2A323D" stroke-width=".8"/></g>
+  <circle cx="-17" cy="-26" r="5.6" fill="#0A111D"/>
+  <circle cx="-17" cy="-8" r="5.6" fill="#0A111D"/>
+  <circle cx="-16.6" cy="-26" r="4.6" fill="#141414" stroke="#3A3A3A" stroke-width=".6"/>
+  <circle cx="-16.6" cy="-8" r="4.6" fill="#141414" stroke="#3A3A3A" stroke-width=".6"/>
+  <rect x="-34" y="30" width="64" height="7" rx="2" fill="#5F6A78" stroke="#2A323D" stroke-width=".6"/>
+  <g class="xs-fail">
+    <path class="gas" pathLength="1" d="M-100,-49 L-15,-49 L-15,58 L9,58 L9,-49 L34,-49 C52,-49 64,-58 80,-72" fill="none" stroke="#FF6A2B" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#fGlow)"/>
+    <path class="gas" pathLength="1" d="M-100,-49 L-15,-49 L-15,58 L9,58 L9,-49 L34,-49 C52,-49 64,-58 80,-72" fill="none" stroke="#FFE7A3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="oring-f">
+      <circle cx="-16.6" cy="-26" r="4.6" fill="#FF5A2E" stroke="#4A1205" stroke-width="1"/>
+      <circle cx="-16.6" cy="-8" r="4.6" fill="#FF7A3A" stroke="#4A1205" stroke-width="1"/>
+    </g>
+    <g class="xs-smoke" filter="url(#fBlur2)">
+      <circle cx="70" cy="-68" r="9" fill="#3B3B42"/>
+      <circle cx="84" cy="-80" r="12" fill="#45454C"/>
+      <circle cx="98" cy="-90" r="10" fill="#3B3B42"/>
+    </g>
+  </g>
+  <g class="xs-seal mo">
+    <line x1="-15" y1="-46" x2="-15" y2="56" stroke="#45D99C" stroke-width="2.2" opacity=".75"/>
+    <circle cx="-16.6" cy="-26" r="4.6" fill="#45D99C" stroke="#0B3A26" stroke-width="1"/>
+    <circle cx="-16.6" cy="-8" r="4.6" fill="#45D99C" stroke="#0B3A26" stroke-width="1"/>
+    <circle cx="62" cy="40" r="15" fill="#45D99C"/>
+    <path d="M54.5,40.5 l5,5 l10,-11" fill="none" stroke="#03140C" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+{% endmacro %}
+
+{% macro check() %}<svg class="chk" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#45D99C"/><path d="M5.5,10.4 l3,3 l6,-6.6" fill="none" stroke="#03140C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+
+{% macro label(item, id, top, tag_tone="amber", checkable=false) %}
+<div class="lab" id="{{ id }}" style="top:{{ top }}px" data-guard="{{ id }}">
+  <div class="lab-in" data-fit="{{ id }}" data-fit-min=".7" data-fit-max="1"><div>
+    <div class="lab-k">{{ item.part | rich }}</div>
+    <div class="lab-t"><span>{{ item.title | rich }}</span>{% if item.chip %}<span class="tag {{ tag_tone }}">{{ item.chip | rich }}</span>{% endif %}{% if checkable %}<span class="mo ck">{{ check() }}</span>{% endif %}</div>
+    {% if item.sub %}<div class="lab-s">{{ item.sub | rich }}</div>{% endif %}
+  </div></div>
+</div>
+{% endmacro %}
+
+{% macro header(id, kicker, title, tone="", by="") %}
+<div class="hd {{ tone }}" id="{{ id }}" data-guard="{{ id }}">
+  {% if kicker %}<div class="hd-k">{{ kicker | rich }}</div>{% endif %}
+  <div class="hd-t" data-fit="{{ id }}" data-fit-min=".55" data-fit-max="1"><div>{{ title | rich }}{% if by %}<div class="hd-by">{{ by | rich }}</div>{% endif %}</div></div>
+</div>
+{% endmacro %}
+
+{% set seg = data.segments %}
+{% set joints = [585, 750, 915] %}
+
+{% block canvas_class %}sc{% endblock %}
+{% block style %}
+.canvas.sc { padding: 0 64px; background: radial-gradient(110% 78% at 28% 42%, #13203A 0%, #0B1019 52%, #06080D 100%);
+  --amber: #F2B53A; --red: #FF5A47; --green: #45D99C; }
+.credit { position: relative; z-index: 6; }
+#art { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; }
+#ui { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); z-index: 2; }
+html.static .mo { display: none !important; }
+.fb { transform-box: fill-box; transform-origin: 50% 50%; }
+.ol { stroke-dasharray: 1; stroke-dashoffset: 0; opacity: .55; }
+#bigLens .gas { stroke-dasharray: 1; }
+
+.hd { position: absolute; left: 64px; width: 952px; top: 54px; height: 210px; }
+.hd-k { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 19px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--amber); height: 26px; white-space: nowrap; overflow: hidden; }
+.hd-t { height: 172px; margin-top: 10px; font-size: 64px; overflow: hidden; }
+.hd-t > div { font-family: "Fraunces", serif; font-weight: 800; line-height: 1.03; letter-spacing: -.025em;
+  font-variation-settings: "opsz" 144; color: var(--ink); }
+.hd-t em.accent { color: var(--green); }
+.hd.fail .hd-t em.accent { color: var(--red); }
+.hd.warm .hd-t em.accent { color: var(--amber); }
+.hd-by { font-family: "Inter", sans-serif; font-size: .33em; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-top: .55em; line-height: 1.3; }
+
+.lab { position: absolute; left: 452px; width: 578px; height: 80px; }
+.lab-in { width: 100%; height: 100%; font-size: 20px; overflow: hidden; }
+.lab-k { font-family: "JetBrains Mono", monospace; font-weight: 600; font-size: .66em; letter-spacing: .12em; text-transform: uppercase;
+  color: #7F92AE; line-height: 1.25; white-space: nowrap; }
+.lab-t { display: flex; align-items: center; gap: .45em; font-weight: 800; font-size: 1.38em; line-height: 1.2; letter-spacing: -.015em;
+  color: var(--ink); white-space: nowrap; }
+.lab-s { font-size: .92em; line-height: 1.25; color: var(--muted); margin-top: .06em; }
+.tag { font-family: "JetBrains Mono", monospace; font-size: .5em; font-weight: 700; letter-spacing: .01em; line-height: 1; padding: .42em .6em;
+  border-radius: .45em; white-space: nowrap; }
+.tag.amber { background: rgba(242, 181, 58, .14); color: var(--amber); border: 1px solid rgba(242, 181, 58, .45); }
+.tag.green { background: rgba(69, 217, 156, .13); color: var(--green); border: 1px solid rgba(69, 217, 156, .45); }
+.tag.red { background: rgba(255, 90, 71, .14); color: #FF8A7A; border: 1px solid rgba(255, 90, 71, .5); }
+.chk { width: .82em; height: .82em; display: block; flex: none; }
+.ck { display: inline-flex; }
+.source { position: absolute; left: 452px; width: 578px; top: 1244px; font-size: 13.5px; line-height: 1.3; color: #66748A; }
+
+.hero { position: absolute; left: 638px; top: 836px; width: 392px; height: 176px; }
+.hero-in { width: 100%; height: 100%; font-size: 20px; overflow: hidden; }
+.hero-t { font-family: "Fraunces", serif; font-weight: 800; font-size: 2.35em; line-height: 1.02; letter-spacing: -.02em; color: var(--red);
+  margin: .1em 0 .12em; font-variation-settings: "opsz" 144; }
+#heroAfter .hero-t { color: var(--green); }
+.hero .lab-s { color: var(--ink-2); }
+.hero .tag { display: inline-block; margin-top: .75em; font-size: .68em; }
+
+.ticker { position: absolute; left: 452px; top: 300px; width: 578px; }
+.tk { display: flex; gap: 18px; align-items: baseline; font-size: 22px; line-height: 1.3; color: var(--ink-2); height: 50px; }
+.tk .tt { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 19px; color: var(--amber); width: 128px; flex: none; }
+.tk:last-child .tt { color: var(--red); }
+
+.legend { position: absolute; left: 452px; top: 908px; width: 578px; }
+.lg { display: flex; align-items: center; gap: 16px; height: 70px; font-size: 24px; color: var(--muted); white-space: nowrap; }
+.lg b { color: var(--ink); font-weight: 750; }
+.lg i { font-style: normal; color: var(--amber); font-weight: 700; }
+.bd { width: 38px; height: 38px; border-radius: 50%; background: var(--amber); color: #1B1204; font: 800 19px/38px "JetBrains Mono", monospace;
+  text-align: center; flex: none; }
+
+.sig { position: absolute; left: 64px; width: 952px; }
+.sig-h { display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 750; letter-spacing: -.01em; color: var(--ink); height: 44px; }
+.num { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--amber); color: var(--amber); font: 700 19px/36px "JetBrains Mono", monospace;
+  text-align: center; flex: none; }
+.big-row { display: flex; align-items: baseline; gap: 22px; margin: 6px 0 0 56px; }
+.big { font-family: "Fraunces", serif; font-weight: 800; font-size: 116px; line-height: 1; letter-spacing: -.03em; color: var(--amber);
+  font-variation-settings: "opsz" 144; display: inline-block; transform-origin: 0 70%; }
+.note { font-size: 20px; color: var(--muted); }
+.bars { margin: 12px 0 0 56px; }
+.bar-row { display: flex; align-items: center; gap: 16px; height: 52px; }
+.bar-l { width: 200px; font-size: 21px; color: var(--ink-2); flex: none; }
+.bar { height: 32px; border-radius: 6px; transform-origin: 0 50%; flex: none; }
+.bar.amber { background: linear-gradient(90deg, #C98A1E, var(--amber)); }
+.bar.green { background: linear-gradient(90deg, #1F9E6B, var(--green)); }
+.bar.red { background: linear-gradient(90deg, #C9362A, var(--red)); }
+.bar.muted { background: transparent; border: 2px dashed #56647A; }
+.bar-v { font-weight: 800; font-size: 28px; color: var(--ink); white-space: nowrap; }
+.bar-v.muted { font-size: 20px; font-weight: 600; color: var(--muted); }
+.bar-v.red { color: #FF8A7A; } .bar-v.green { color: var(--green); } .bar-v.amber { color: var(--amber); }
+.sig .note.under { margin: 4px 0 0 56px; }
+.quote { position: absolute; left: 64px; width: 952px; top: 1084px; font-family: "Fraunces", serif; font-style: italic; font-weight: 500;
+  font-size: 38px; line-height: 1.2; color: var(--ink); }
+.quote span { font-family: "Inter", sans-serif; font-style: normal; font-size: 20px; font-weight: 700; color: var(--amber); margin-left: 10px; }
+
+.score { position: absolute; left: 452px; top: 296px; width: 578px; height: 870px; border-radius: 24px; padding: 34px 38px;
+  background: rgba(12, 17, 26, .94); border: 1px solid #263248; box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.score-in { height: 100%; font-size: 20px; overflow: hidden; }
+.sc-k { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: .78em; letter-spacing: .14em; text-transform: uppercase; margin-bottom: .5em; }
+.sc-k.old { color: #FF8A7A; } .sc-k.new { color: var(--green); margin-top: 1.4em; }
+.sc-li { position: relative; white-space: nowrap; display: flex; align-items: center; gap: .55em; font-size: 1.62em; line-height: 1.75; font-weight: 800; letter-spacing: -.015em; }
+.sc-li.old { color: #6F7C90; font-weight: 600; }
+.sc-li.old .strike { position: absolute; left: -.1em; right: auto; top: 52%; height: .11em; border-radius: .1em; background: var(--red); transform-origin: 0 50%; }
+.sc-li .chk { width: .8em; height: .8em; }
+.sc-li.new { color: var(--ink); }
+.ps { margin-top: 1.5em; padding-top: 1em; border-top: 1px dashed #33415A; font-size: 1em; line-height: 1.4; color: var(--ink-2); }
+.ps b { color: var(--amber); font-weight: 750; }
+
+#flash { position: absolute; inset: 0; background: #FFF6E6; z-index: 5; opacity: 0; pointer-events: none; }
+html.static #flash { display: none; }
+{% endblock %}
+
+{% block content %}
+<svg id="art" width="{{ width }}" height="{{ height }}" viewBox="0 0 {{ width }} {{ height }}" aria-hidden="true">
+  <defs>
+    <linearGradient id="gFoam" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#7E360E"/><stop offset=".2" stop-color="#C2611E"/><stop offset=".48" stop-color="#E88D3E"/>
+      <stop offset=".75" stop-color="#CC6B27"/><stop offset="1" stop-color="#83380F"/>
+    </linearGradient>
+    <linearGradient id="gWhite" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#8F8B84"/><stop offset=".25" stop-color="#E2DFD8"/><stop offset=".55" stop-color="#F8F6F1"/>
+      <stop offset=".82" stop-color="#D3CFC7"/><stop offset="1" stop-color="#8A867F"/>
+    </linearGradient>
+    <linearGradient id="gSteel" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#6F7A88"/><stop offset=".5" stop-color="#BAC4D0"/><stop offset="1" stop-color="#6F7A88"/>
+    </linearGradient>
+    <linearGradient id="gProp" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#A97E58"/><stop offset="1" stop-color="#D6B088"/>
+    </linearGradient>
+    <linearGradient id="gLox" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0D1A2E"/><stop offset="1" stop-color="#12284A"/></linearGradient>
+    <linearGradient id="gLh2" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#22160E"/><stop offset="1" stop-color="#170F0A"/></linearGradient>
+    <linearGradient id="gFlame" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".18" stop-color="#FFF1B8"/><stop offset=".45" stop-color="#FFB040"/>
+      <stop offset=".75" stop-color="#FF6A1A" stop-opacity=".75"/><stop offset="1" stop-color="#FF4A10" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gBlue" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".3" stop-color="#BFE3FF"/><stop offset="1" stop-color="#6FB6FF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gJet" x1="1" x2="0" y1="0" y2="0">
+      <stop offset="0" stop-color="#FFF4C8"/><stop offset=".35" stop-color="#FFB040"/><stop offset="1" stop-color="#FF4A10" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gColumn" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#FFE2A8" stop-opacity=".9"/><stop offset=".12" stop-color="#F1ECE4"/><stop offset="1" stop-color="#BDB7AE" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="gScan" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#000"/><stop offset=".494" stop-color="#000"/><stop offset=".506" stop-color="#fff"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <radialGradient id="gFire">
+      <stop offset="0" stop-color="#FFFBE8"/><stop offset=".3" stop-color="#FFD36A"/><stop offset=".62" stop-color="#FF7A22" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#C62A0A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gSmoke">
+      <stop offset="0" stop-color="#F4F0EA"/><stop offset=".55" stop-color="#D9D3CA" stop-opacity=".92"/><stop offset="1" stop-color="#A9A39A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gDark">
+      <stop offset="0" stop-color="#2B2B30"/><stop offset=".6" stop-color="#2B2B30" stop-opacity=".85"/><stop offset="1" stop-color="#2B2B30" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gHeat">
+      <stop offset="0" stop-color="#FFB347" stop-opacity=".95"/><stop offset=".5" stop-color="#FF5A1F" stop-opacity=".55"/><stop offset="1" stop-color="#FF3A10" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gRedGlow">
+      <stop offset="0" stop-color="#FF5A47" stop-opacity=".55"/><stop offset="1" stop-color="#FF5A47" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="pGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40,0 H0 V40" fill="none" stroke="#6E96D2" stroke-width=".6" opacity=".22"/>
+    </pattern>
+    <filter id="fGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="fBlur2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="fBlur6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="fBlur14" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    <clipPath id="cEt"><path d="M250,290 C272,292 322,352 327,420 L327,1110 C327,1140 300,1150 250,1150 C200,1150 173,1140 173,1110 L173,420 C178,352 228,292 250,290 Z"/></clipPath>
+    <clipPath id="cLox"><rect x="170" y="286" width="160" height="276"/></clipPath>
+    <clipPath id="cLh2"><rect x="170" y="620" width="160" height="535"/></clipPath>
+    <clipPath id="cSrb"><path d="M338,402 H406 V1080 H338 Z"/></clipPath>
+    <clipPath id="cOrb"><path d="M168,1108 L168,610 C168,548 152,488 130,472 C112,476 98,500 94,530 C90,548 86,570 86,600 L86,1040 C86,1060 84,1090 88,1108 Z"/></clipPath>
+    <clipPath id="cLens"><circle cx="0" cy="0" r="100"/></clipPath>
+    <mask id="mCut" maskUnits="userSpaceOnUse" x="0" y="0" width="{{ width }}" height="{{ height }}">
+      <rect x="0" y="0" width="{{ width }}" height="{{ height }}" fill="#fff"/>
+      <path d="M208,356 L224,350 L214,398 L229,432 L211,478 L227,520 L212,570 L230,612 L213,660 L228,702 L210,758 L226,802 L212,858 L230,902 L214,958 L228,1002 L210,1060 L225,1100 L216,1132 L340,1132 L340,330 Z" fill="#000"/>
+      <path d="M330,414 L345,405 L358,414 L372,405 L386,414 L400,405 L412,414 L412,1078 L330,1078 Z" fill="#000"/>
+      <path d="M122,514 L164,510 L164,1032 L101,1032 L109,990 L96,948 L107,900 L95,850 L105,800 L95,750 L107,700 L97,650 L109,600 L100,560 Z" fill="#000"/>
+    </mask>
+    <mask id="mScan" maskUnits="userSpaceOnUse" x="0" y="0" width="{{ width }}" height="{{ height }}">
+      <rect id="scanRect" x="0" y="-1400" width="{{ width }}" height="2800" fill="url(#gScan)" style="transform: translateY(250px)"/>
+    </mask>
+  </defs>
+
+  {# ---------- sky ---------- #}
+  <rect x="0" y="0" width="{{ width }}" height="{{ height }}" fill="url(#pGrid)" opacity=".55"/>
+  <g id="stars">
+    {% for s in stars %}<circle class="star" cx="{{ s.x }}" cy="{{ s.y }}" r="{{ s.r }}" fill="#DCE7FF" opacity="{{ s.o }}"/>{% endfor %}
+  </g>
+  <g opacity=".5" stroke="#6E96D2" stroke-width="1" fill="none">
+    <path d="M30,282 h18 M30,282 v18 M418,282 h-18 M418,282 v18 M30,1166 h18 M30,1166 v-18 M418,1166 h-18 M418,1166 v-18"/>
+    <path d="M250,276 V262 M250,1164 V1180" stroke-dasharray="3 4"/>
+  </g>
+
+  {# ---------- launch effects behind the stack (motion only) ---------- #}
+  <g id="column" class="mo">
+    <rect class="col" x="335" y="1012" width="74" height="250" rx="30" fill="url(#gColumn)" filter="url(#fBlur6)"/>
+    <rect class="col" x="96" y="1012" width="66" height="250" rx="28" fill="url(#gColumn)" filter="url(#fBlur6)"/>
+  </g>
+
+  {# ---------- the stack ---------- #}
+  <g id="stack">
+    <g id="plumes" class="mo">
+      <path class="plume" d="M352,1150 C349,1200 361,1268 372,1318 C383,1268 395,1200 392,1150 Z" fill="url(#gFlame)"/>
+      <path class="plume" d="M101,1146 C100,1178 108,1214 115,1244 C122,1214 130,1178 129,1146 Z" fill="url(#gBlue)"/>
+      <path class="plume" d="M128,1150 C127,1182 136,1218 144,1248 C152,1218 161,1182 160,1150 Z" fill="url(#gBlue)"/>
+    </g>
+
+    {# Orbiter #}
+    <g id="pOrb">
+      <g class="inner" clip-path="url(#cOrb)">
+        <rect x="80" y="460" width="96" height="660" fill="#101A28"/>
+        <rect x="92" y="520" width="70" height="118" fill="#172537"/>
+        <path d="M94,566 H162 M94,604 H162" stroke="#2F4766" stroke-width="2"/>
+        {% for y in [540, 578, 616] %}<rect x="{{ 112 if y != 578 else 128 }}" y="{{ y }}" width="14" height="16" rx="3" fill="#3B5A82"/>{% endfor %}
+        <rect x="94" y="656" width="66" height="370" fill="#0E1826"/>
+        <path d="M96,656 V1026 M158,656 V1026" stroke="#25384F" stroke-width="2"/>
+        {% for box in [[100, 676, 80], [100, 770, 104], [100, 888, 120]] %}
+        <rect x="{{ box[0] }}" y="{{ box[1] }}" width="54" height="{{ box[2] }}" rx="6" fill="#203A5C" stroke="#4E7DB4" stroke-width="1.4"/>
+        <path d="M108,{{ box[1] + 14 }} h26 M108,{{ box[1] + 24 }} h36 M108,{{ box[1] + 34 }} h18" stroke="#6E9BD0" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>
+        {% endfor %}
+      </g>
+      <g class="skin" mask="url(#mCut)">
+        <path d="M168,1108 L168,610 C168,548 152,488 130,472 C112,476 98,500 94,530 C90,548 86,570 86,600 L86,1040 C86,1060 84,1090 88,1108 Z" fill="url(#gWhite)"/>
+        <path d="M168,600 C168,548 152,488 130,472 C150,488 160,522 161,600 L161,1108 L168,1108 Z" fill="#1C1E22"/>
+        <path d="M120,474 C126,471 134,471 140,476 C136,484 128,486 120,474 Z" fill="#1C1E22"/>
+        <path d="M95,528 L103,520 L104,548 L95,552 Z M106,518 L114,514 L114,544 L106,547 Z" fill="#1B2533"/>
+        <path d="M92,640 V1036" stroke="#B9B5AD" stroke-width="1.2"/>
+      </g>
+      <g class="skin">
+        <path d="M86,940 L44,1046 L42,1100 L86,1100 Z" fill="url(#gWhite)"/>
+        <path d="M60,1010 L52,1098" stroke="#9C988F" stroke-width="1.2"/>
+        <path d="M86,1040 C76,1046 73,1080 77,1108 L88,1108 Z" fill="#D7D3CB"/>
+        <rect x="98" y="1104" width="64" height="8" rx="2" fill="#26282C"/>
+        <path d="M103,1110 L127,1110 L132,1146 L98,1146 Z" fill="#3A3F47" stroke="#8B939D" stroke-width="1.2"/>
+        <path d="M130,1112 L158,1112 L163,1150 L125,1150 Z" fill="#3A3F47" stroke="#8B939D" stroke-width="1.2"/>
+      </g>
+      <g class="skinFull mo" mask="url(#mScan)">
+        <path d="M168,1108 L168,610 C168,548 152,488 130,472 C112,476 98,500 94,530 C90,548 86,570 86,600 L86,1040 C86,1060 84,1090 88,1108 Z" fill="url(#gWhite)"/>
+        <path d="M168,600 C168,548 152,488 130,472 C150,488 160,522 161,600 L161,1108 L168,1108 Z" fill="#1C1E22"/>
+        <path d="M95,528 L103,520 L104,548 L95,552 Z M106,518 L114,514 L114,544 L106,547 Z" fill="#1B2533"/>
+      </g>
+      <g class="edges" fill="none" stroke="#F3F0E8" stroke-width="1.4" opacity=".9">
+        <path d="M122,514 L100,560 L109,600 L97,650 L107,700 L95,750 L105,800 L95,850 L107,900 L96,948 L109,990 L101,1032 L164,1032"/>
+      </g>
+      <g fill="none" stroke="#9FD0FF" stroke-width="1.6" stroke-linejoin="round">
+        <path class="ol" pathLength="1" d="M168,1108 L168,610 C168,548 152,488 130,472 C112,476 98,500 94,530 C90,548 86,570 86,600 L86,1040 C86,1060 84,1090 88,1108 Z"/>
+        <path class="ol" pathLength="1" d="M86,940 L44,1046 L42,1100 L86,1100"/>
+        <path class="ol" pathLength="1" d="M103,1110 L127,1110 L132,1146 L98,1146 Z M130,1112 L158,1112 L163,1150 L125,1150 Z"/>
+      </g>
+    </g>
+
+    {# External tank #}
+    <g id="pEt">
+      <g class="inner" clip-path="url(#cEt)">
+        <rect x="170" y="286" width="160" height="276" fill="url(#gLox)"/>
+        <rect x="170" y="620" width="160" height="535" fill="url(#gLh2)"/>
+        <g clip-path="url(#cLox)"><g id="codeLox" data-h="{{ lox.height }}">
+          {% for line in lox.lines %}<text x="222" y="{{ line.y }}" class="code{{ ' hi' if loop.index % 5 == 0 }}" fill="#9CCBFF">{{ line.text }}</text>{% endfor %}
+        </g></g>
+        <g clip-path="url(#cLh2)"><g id="codeLh2" data-h="{{ lh2.height }}">
+          {% for line in lh2.lines %}<text x="222" y="{{ line.y }}" class="code{{ ' hi' if loop.index % 5 == 0 }}" fill="#FFC27E">{{ line.text }}</text>{% endfor %}
+        </g></g>
+        <rect x="170" y="560" width="160" height="62" fill="#3A4352"/>
+        {% for x in range(174, 330, 9) %}<line x1="{{ x }}" y1="561" x2="{{ x }}" y2="621" stroke="#566174" stroke-width="2"/>{% endfor %}
+        <path d="M172,561 H328 M172,621 H328" stroke="#7D8899" stroke-width="2"/>
+        <path d="M176,548 Q250,594 324,548" fill="none" stroke="#8796AB" stroke-width="2.2"/>
+        <path d="M176,640 Q250,598 324,640" fill="none" stroke="#B28A5E" stroke-width="2.2"/>
+        <path d="M250,290 C272,292 322,352 327,420 L327,1110 C327,1140 300,1150 250,1150 C200,1150 173,1140 173,1110 L173,420 C178,352 228,292 250,290 Z" fill="none" stroke="#B5561E" stroke-width="10"/>
+      </g>
+      <g class="skin" mask="url(#mCut)">
+        <path d="M250,290 C272,292 322,352 327,420 L327,1110 C327,1140 300,1150 250,1150 C200,1150 173,1140 173,1110 L173,420 C178,352 228,292 250,290 Z" fill="url(#gFoam)"/>
+        <path d="M174,560 H326 M174,622 H326" stroke="#9B4A16" stroke-width="2" opacity=".7"/>
+      </g>
+      <g class="skinFull mo" mask="url(#mScan)">
+        <path d="M250,290 C272,292 322,352 327,420 L327,1110 C327,1140 300,1150 250,1150 C200,1150 173,1140 173,1110 L173,420 C178,352 228,292 250,290 Z" fill="url(#gFoam)"/>
+        <path d="M174,560 H326 M174,622 H326" stroke="#9B4A16" stroke-width="2" opacity=".7"/>
+      </g>
+      <path class="edges" d="M208,356 L224,350 L214,398 L229,432 L211,478 L227,520 L212,570 L230,612 L213,660 L228,702 L210,758 L226,802 L212,858 L230,902 L214,958 L228,1002 L210,1060 L225,1100 L216,1132" fill="none" stroke="#F6A65E" stroke-width="1.6"/>
+      <ellipse id="etGlow" class="mo" cx="300" cy="930" rx="70" ry="120" fill="url(#gHeat)"/>
+      <path class="ol" pathLength="1" d="M250,290 C272,292 322,352 327,420 L327,1110 C327,1140 300,1150 250,1150 C200,1150 173,1140 173,1110 L173,420 C178,352 228,292 250,290 Z" fill="none" stroke="#9FD0FF" stroke-width="1.6"/>
+    </g>
+
+    {# Solid rocket booster #}
+    <g id="pSrb">
+      <g class="inner" clip-path="url(#cSrb)">
+        <rect x="338" y="402" width="68" height="680" fill="#1A120E"/>
+        <rect x="338" y="402" width="5" height="678" fill="url(#gSteel)"/>
+        <rect x="401" y="402" width="5" height="678" fill="url(#gSteel)"/>
+        <path d="M343,420 {% for k in range(14) %}L{{ 357 if k % 2 == 0 else 362 }},{{ 420 + k * 12 + 6 }} {% endfor %}L360,585 L360,1076 L343,1076 Z" fill="url(#gProp)"/>
+        <path d="M401,420 {% for k in range(14) %}L{{ 387 if k % 2 == 0 else 382 }},{{ 420 + k * 12 + 6 }} {% endfor %}L384,585 L384,1076 L401,1076 Z" fill="url(#gProp)"/>
+        <path d="M372,422 L366,442 L378,442 Z" fill="#FF7A2E"/>
+        <line x1="372" y1="446" x2="372" y2="1070" stroke="#3A2A20" stroke-width="1.2" stroke-dasharray="6 6"/>
+        {% for j in joints %}
+        <rect x="343" y="{{ j - 2 }}" width="58" height="4" fill="#120C09"/>
+        <rect x="335" y="{{ j - 6 }}" width="10" height="12" rx="1.5" fill="#6C7684"/>
+        <rect x="399" y="{{ j - 6 }}" width="10" height="12" rx="1.5" fill="#6C7684"/>
+        <circle cx="341" cy="{{ j - 2.4 }}" r="1.8" fill="#0B0B0B"/><circle cx="341" cy="{{ j + 2.4 }}" r="1.8" fill="#0B0B0B"/>
+        <circle cx="403" cy="{{ j - 2.4 }}" r="1.8" fill="#0B0B0B"/><circle cx="403" cy="{{ j + 2.4 }}" r="1.8" fill="#0B0B0B"/>
+        {% endfor %}
+        <rect id="bore" class="mo" x="362" y="444" width="20" height="634" fill="#FF9A45" opacity="0"/>
+      </g>
+      <g class="skin" mask="url(#mCut)">
+        <path d="M372,322 C388,326 404,362 406,402 L406,1080 L416,1112 L328,1112 L338,1080 L338,402 C340,362 356,326 372,322 Z" fill="url(#gWhite)"/>
+        <path d="M339,400 H405" stroke="#A9A49B" stroke-width="1.4"/>
+      </g>
+      <g class="skin">
+        <path d="M361,1112 L383,1112 L396,1152 L348,1152 Z" fill="#4A4F57" stroke="#8B939D" stroke-width="1.2"/>
+      </g>
+      <g class="skinFull mo" mask="url(#mScan)">
+        <path d="M372,322 C388,326 404,362 406,402 L406,1080 L416,1112 L328,1112 L338,1080 L338,402 C340,362 356,326 372,322 Z" fill="url(#gWhite)"/>
+        {% for j in joints %}<path d="M339,{{ j }} H405" stroke="#A9A49B" stroke-width="1.4"/>{% endfor %}
+      </g>
+      <path class="edges" d="M330,414 L345,405 L358,414 L372,405 L386,414 L400,405 L412,414 M330,1078 H412" fill="none" stroke="#F3F0E8" stroke-width="1.4"/>
+      <g fill="none" stroke="#9FD0FF" stroke-width="1.6" stroke-linejoin="round">
+        <path class="ol" pathLength="1" d="M372,322 C388,326 404,362 406,402 L406,1080 L416,1112 L328,1112 L338,1080 L338,402 C340,362 356,326 372,322 Z"/>
+        <path class="ol" pathLength="1" d="M361,1112 L383,1112 L396,1152 L348,1152 Z"/>
+      </g>
+
+      <g id="rings">
+        <ellipse cx="372" cy="915" rx="56" ry="26" fill="url(#gRedGlow)"/>
+        {% for j in joints %}
+        {% if not loop.last %}<ellipse id="j{{ loop.index }}a" cx="372" cy="{{ j }}" rx="41" ry="7.5" fill="none" stroke="#F2B53A" stroke-width="3.2" filter="url(#fGlow)"/>{% endif %}
+        <ellipse id="j{{ loop.index }}g" class="mo" cx="372" cy="{{ j }}" rx="41" ry="7.5" fill="none" stroke="#45D99C" stroke-width="3.2" filter="url(#fGlow)"/>
+        {% endfor %}
+        <ellipse id="j3a" class="mo" cx="372" cy="915" rx="41" ry="7.5" fill="none" stroke="#F2B53A" stroke-width="3.2" filter="url(#fGlow)"/>
+        <ellipse id="j3r" cx="372" cy="915" rx="42" ry="8" fill="none" stroke="#FF5A47" stroke-width="3.8" filter="url(#fGlow)"/>
+      </g>
+      <g id="puff" class="fb" filter="url(#fBlur2)">
+        <circle cx="334" cy="913" r="9" fill="#26262B"/>
+        <circle cx="325" cy="903" r="7" fill="#303036"/>
+        <circle cx="338" cy="900" r="6" fill="#26262B"/>
+        <circle cx="318" cy="892" r="5" fill="#3A3A40"/>
+      </g>
+      <g id="jet" class="mo">
+        <path class="jet-f" d="M340,915 C326,903 300,908 268,936 C298,932 322,934 340,923 Z" fill="url(#gJet)" filter="url(#fGlow)"/>
+      </g>
+    </g>
+  </g>
+
+  {# ---------- explosion (motion only) ---------- #}
+  <g id="ground" class="mo" filter="url(#fBlur6)"></g>
+  <g id="boom" class="mo">
+    <g id="trails" filter="url(#fBlur6)" fill="none" stroke-linecap="round">
+      <path id="trailL" pathLength="1" d="M262,612 C232,520 170,430 96,340" stroke="#ECE6DD" stroke-width="26"/>
+      <path id="trailR" pathLength="1" d="M318,612 C356,518 432,430 512,348" stroke="#ECE6DD" stroke-width="26"/>
+    </g>
+    <g id="streaks" fill="none" stroke-linecap="round"></g>
+    <g id="smokeX" filter="url(#fBlur6)"></g>
+    <g id="fire"></g>
+    <g id="debris"></g>
+    {% for side in ["L", "R"] %}
+    <g id="head{{ side }}">
+      <path d="M0,22 C-3,34 -2,46 0,60 C2,46 3,34 0,22 Z" fill="url(#gFlame)" transform="scale(1.6)"/>
+      <path d="M-6,-24 C-5,-30 -2,-34 0,-35 C2,-34 5,-30 6,-24 L6,22 L-6,22 Z" fill="#EEEAE2" stroke="#9A958C" stroke-width="1"/>
+    </g>
+    {% endfor %}
+  </g>
+
+  {# ---------- leaders to the labels ---------- #}
+  <g id="leaders" fill="none" stroke="#C9D6EA" stroke-width="1.5" opacity=".9">
+    <path id="ldTank" class="ld" pathLength="1" d="M290,380 L330,300 H446"/>
+    <path id="ldS1" class="ld" pathLength="1" d="M406,502 H446"/>
+    <path id="ldS2" class="ld" pathLength="1" d="M406,667 H446"/>
+    <path id="ldS3" class="ld" pathLength="1" d="M406,832 H424 V775 H446"/>
+    <path id="ldS4" class="ld" pathLength="1" d="M406,997 H424 V1052 H446"/>
+    <path id="ldOrb" class="ld" pathLength="1" d="M130,1100 V1190 H446"/>
+  </g>
+  <g id="anchors" fill="#0B1019" stroke="#FFFFFF" stroke-width="2.4">
+    <circle id="anTank" class="fb" cx="290" cy="380" r="5"/>
+    <circle id="anS1" class="fb" cx="406" cy="502" r="5"/>
+    <circle id="anS2" class="fb" cx="406" cy="667" r="5"/>
+    <circle id="anS3" class="fb" cx="406" cy="832" r="5"/>
+    <circle id="anS4" class="fb" cx="406" cy="997" r="5"/>
+    <circle id="anOrb" class="fb" cx="130" cy="1100" r="5"/>
+  </g>
+
+  {# ---------- the small lens beside the 'joint' label ---------- #}
+  <g id="lensS">
+    {% for tone, color, cls in [("A", "#F2B53A", "mo"), ("R", "#FF5A47", ""), ("G", "#45D99C", "mo")] %}
+    <g id="frame{{ tone }}" class="{{ cls }}" fill="none" stroke="{{ color }}">
+      <path d="M409,915 L{{ tangents[0][0] }},{{ tangents[0][1] }} M409,915 L{{ tangents[1][0] }},{{ tangents[1][1] }}" stroke-width="1.6" opacity=".85"/>
+    </g>
+    {% endfor %}
+    <g transform="translate(536 920)">
+      <circle r="80" fill="#0A111D"/>
+      <g clip-path="url(#cLens)" transform="scale(.8)">{{ xsection() }}</g>
+      <circle id="ringR" r="80" fill="none" stroke="#FF5A47" stroke-width="3.5"/>
+      <circle id="ringA" class="mo" r="80" fill="none" stroke="#F2B53A" stroke-width="3.5"/>
+      <circle id="ringG" class="mo" r="80" fill="none" stroke="#45D99C" stroke-width="3.5"/>
+    </g>
+  </g>
+
+  {# ---------- the zoom scene (motion only) ---------- #}
+  <ellipse id="j3hl" class="mo fb" cx="372" cy="915" rx="50" ry="12" fill="none" stroke="#FF5A47" stroke-width="3"/>
+  <g id="bigLines" class="mo" stroke="#F2B53A" stroke-width="1.8" fill="none" opacity=".9">
+    <path d="M409,915 L{{ big_tangents[0][0] }},{{ big_tangents[0][1] }} M409,915 L{{ big_tangents[1][0] }},{{ big_tangents[1][1] }}"/>
+  </g>
+  <g id="bigLens" class="mo">
+    <g transform="translate(650 640)">
+      <circle r="244" fill="#060A12" opacity=".9"/>
+      <g clip-path="url(#cLens)" transform="scale(2.4)">{{ xsection(true) }}</g>
+      <circle r="240" fill="none" stroke="#F2B53A" stroke-width="4"/>
+      <circle r="250" fill="none" stroke="#F2B53A" stroke-width="1" opacity=".35"/>
+      <text x="-216" y="56" class="lens-cap dark">INSIDE</text>
+      <text x="96" y="150" class="lens-cap">OUTSIDE</text>
+    </g>
+    {% set badges = [[-58, -40, -16.6, -26], [-58, 6, -16.6, -8], [62, -96, 46, -54], [-80, 64, -72, 40]] %}
+    {% for b in badges %}
+    <g id="bd{{ loop.index }}" class="fb">
+      <line x1="{{ 650 + 2.4 * b[0] }}" y1="{{ 640 + 2.4 * b[1] }}" x2="{{ 650 + 2.4 * b[2] }}" y2="{{ 640 + 2.4 * b[3] }}" stroke="#F2B53A" stroke-width="2"/>
+      <circle cx="{{ 650 + 2.4 * b[0] }}" cy="{{ 640 + 2.4 * b[1] }}" r="19" fill="#F2B53A" stroke="#0A111D" stroke-width="3"/>
+      <text x="{{ 650 + 2.4 * b[0] }}" y="{{ 640 + 2.4 * b[1] + 7 }}" text-anchor="middle" class="bdt">{{ loop.index }}</text>
+    </g>
+    {% endfor %}
+  </g>
+</svg>
+
+<div id="ui">
+  {{ header("hdA", data.kicker, data.title) }}
+  <div class="mo">
+    {{ header("hdC", data.lens.kicker, data.lens.quote, "fail", data.lens.by) }}
+    {{ header("hdD", data.failure.kicker, data.failure.title, "fail") }}
+    {{ header("hdE", data.signals.kicker, data.signals.title, "warm") }}
+    {{ header("hdF", data.rebuild.kicker, data.rebuild.title) }}
+    {{ header("hdG", data.scorecard.kicker, data.scorecard.title) }}
+  </div>
+
+  {{ label(data.tank, "labTank", 270) }}
+  {{ label(seg[0], "labS1", 472, checkable=true) }}
+  {{ label(seg[1], "labS2", 637, checkable=true) }}
+  {{ label(seg[2], "labS3", 745, checkable=true) }}
+  {{ label(seg[3], "labS4", 1022, checkable=true) }}
+  {{ label(data.orbiter, "labOrb", 1160, "green") }}
+  {% if data.source %}<div class="source" id="source">{{ data.source | rich }}</div>{% endif %}
+
+  <div class="hero" id="heroNow" data-guard="hero">
+    <div class="hero-in" data-fit="hero" data-fit-min=".7" data-fit-max="1"><div>
+      <div class="lab-k">{{ data.joint.part | rich }}</div>
+      <div class="hero-t">{{ data.joint.title | rich }}</div>
+      <div class="lab-s">{{ data.joint.sub | rich }}</div>
+      {% if data.joint.chip %}<span class="tag red">{{ data.joint.chip | rich }}</span>{% endif %}
+    </div></div>
+  </div>
+  <div class="hero mo" id="heroAfter">
+    <div class="hero-in" data-fit="hero-after" data-fit-min=".7" data-fit-max="1"><div>
+      <div class="lab-k">{{ data.joint.part | rich }}</div>
+      <div class="hero-t">{{ data.joint.title | rich }}</div>
+      <div class="lab-s">{{ (data.joint.sub_after or data.joint.sub) | rich }}</div>
+      {% if data.joint.chip_after %}<span class="tag green">{{ data.joint.chip_after | rich }}</span>{% endif %}
+    </div></div>
+  </div>
+
+  <div class="mo">
+    <div class="legend" id="legend">
+      {% for item in data.lens.legend[:4] %}
+      <div class="lg" id="lg{{ loop.index }}"><span class="bd">{{ loop.index }}</span><b>{{ item.part | rich }}</b><span>=</span><i>{{ item.means | rich }}</i></div>
+      {% endfor %}
+    </div>
+
+    <div class="ticker" id="ticker">
+      {% for moment in data.failure.timeline[:3] %}
+      <div class="tk" id="tk{{ loop.index }}"><span class="tt">{{ moment.t | rich }}</span><span>{{ moment.text | rich }}</span></div>
+      {% endfor %}
+    </div>
+
+    {% set tops = [300, 530, 800] %}
+    {% for item in signal_items[:3] %}
+    {% set si = loop.index %}
+    <div class="sig" id="sig{{ loop.index }}" style="top:{{ tops[loop.index0] }}px">
+      <div class="sig-h"><span class="num">{{ loop.index }}</span><span>{{ item.label | rich }}</span></div>
+      {% if item.bars %}
+      <div class="bars">
+        {% for bar in item.bars[:2] %}
+        <div class="bar-row">
+          <span class="bar-l">{{ bar.label | rich }}</span>
+          <span class="bar {{ bar.tone }}" id="bar{{ si }}{{ loop.index }}" style="width:{{ bar.width }}px"></span>
+          <span class="bar-v {{ bar.tone }}" id="barv{{ si }}{{ loop.index }}">{{ bar.display | rich }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% if item.note %}<div class="note under">{{ item.note | rich }}</div>{% endif %}
+      {% else %}
+      <div class="big-row"><span class="big" id="big{{ loop.index }}">{{ item.value | rich }}</span>{% if item.note %}<span class="note">{{ item.note | rich }}</span>{% endif %}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if data.signals.quote %}<div class="quote" id="sigQuote">“{{ data.signals.quote | rich }}”{% if data.signals.quote_by %}<span>{{ data.signals.quote_by | rich }}</span>{% endif %}</div>{% endif %}
+
+    <div class="score" id="score">
+      <div class="score-in" data-fit="scorecard" data-fit-min=".7" data-fit-max="1.3"><div>
+        <div class="sc-k old">{{ data.scorecard.old_label | rich }}</div>
+        {% for item in data.scorecard.old[:3] %}<div class="sc-li old" id="old{{ loop.index }}"><span>{{ item | rich }}<span class="strike" id="strike{{ loop.index }}" style="width:calc(100% + .2em)"></span></span></div>{% endfor %}
+        <div class="sc-k new">{{ data.scorecard.new_label | rich }}</div>
+        {% for item in data.scorecard.new[:3] %}<div class="sc-li new" id="new{{ loop.index }}">{{ check() }}<span>{{ item | rich }}</span></div>{% endfor %}
+        {% if data.scorecard.ps %}<div class="ps" id="ps"><b>PS</b> · {{ data.scorecard.ps | rich }}</div>{% endif %}
+      </div></div>
+    </div>
+  </div>
+</div>
+<div id="flash"></div>
+{% endblock %}
+
+{% block script %}
+<style>
+#art text.code { font-family: "JetBrains Mono", monospace; font-size: 9.6px; opacity: .55; }
+#art text.code.hi { opacity: .95; font-weight: 700; }
+#art text.lens-cap { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 15px; letter-spacing: .12em; fill: #C9D6EA; }
+#art text.lens-cap.dark { fill: #3A2414; }
+#art text.bdt { font-family: "JetBrains Mono", monospace; font-weight: 800; font-size: 20px; fill: #1B1204; }
+.sc-li.old > span { position: relative; }
+</style>
+<script>
+window.__layout = function () {
+  if (!document.documentElement.classList.contains("motion")) return;
+  const TOTAL = {{ total }};
+  const NS = "http://www.w3.org/2000/svg";
+  const EO = "cubic-bezier(.22,.8,.26,1)", LIN = "linear", EI = "cubic-bezier(.55,0,.85,.35)", IO = "cubic-bezier(.65,0,.35,1)",
+        BK = "cubic-bezier(.34,1.45,.64,1)";
+  const $ = (s) => document.querySelector(s);
+  const list = (t) => (typeof t === "string" ? Array.from(document.querySelectorAll(t)) : Array.isArray(t) ? t : t ? [t] : []);
+  let seed = 1986;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+  // One animation per element and property, spanning the whole video: frames are [seconds, {css}, easing to the next].
+  function track(target, frames, ease) {
+    const els = list(target);
+    if (!els.length || !frames.length) return;
+    const kf = [];
+    if (frames[0][0] > 0) kf.push({ offset: 0, ...frames[0][1] });
+    for (const [t, css, e] of frames) kf.push({ offset: Math.max(0, Math.min(1, t / TOTAL)), ...css, easing: e || ease || EO });
+    const last = frames[frames.length - 1];
+    if (last[0] < TOTAL) kf.push({ offset: 1, ...last[1] });
+    els.forEach((el) => el.animate(kf, { duration: TOTAL * 1000, fill: "both" }));
+  }
+  // Visible during each [in, out] window (out = null: stays). Optional entrance transform.
+  function vis(target, wins, o = {}) {
+    const d = o.d ?? 0.5, dOut = o.out ?? 0.4, from = o.from;
+    const op = [[0, { opacity: 0 }]], tf = from ? [[0, { transform: from }]] : null;
+    for (const [a, b] of wins) {
+      op.push([a, { opacity: 0 }], [a + d, { opacity: o.to ?? 1 }]);
+      if (tf) tf.push([a, { transform: from }, o.ease], [a + d, { transform: "none" }]);
+      if (b != null) {
+        op.push([b, { opacity: o.to ?? 1 }], [b + dOut, { opacity: 0 }]);
+        if (tf) tf.push([b + dOut, { transform: "none" }], [b + dOut + 0.01, { transform: from }]);
+      }
+    }
+    track(target, op, o.ease);
+    if (tf) track(target, tf, o.ease);
+  }
+  function loop(target, kf, dur, phase = 0, dir = "alternate") {
+    list(target).forEach((el, i) => el.animate(kf, { duration: dur * 1000, iterations: Infinity, direction: dir, easing: "ease-in-out",
+      delay: -((typeof phase === "function" ? phase(i) : phase) * 1000) }));
+  }
+  function mk(tag, attrs, parent) {
+    const el = document.createElementNS(NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    parent.appendChild(el);
+    return el;
+  }
+
+  // ---------- ambient ----------
+  loop(".star", [{ opacity: 0.15 }, { opacity: 0.95 }], 1.6, (i) => (i * 0.37) % 1.6);
+  ["#codeLox", "#codeLh2"].forEach((id) => {
+    const el = $(id), h = parseFloat(el.dataset.h);
+    el.animate([{ transform: "translateY(0px)" }, { transform: `translateY(${h}px)` }], { duration: (h / 26) * 1000, iterations: Infinity, easing: LIN });
+  });
+
+  // ---------- A: blueprint ----------
+  vis("#hdA", [[0.25, 10.3]], { from: "translateY(18px)", d: 0.7 });
+  [["#pOrb .ol", 0.3], ["#pEt .ol", 0.55], ["#pSrb .ol", 0.8]].forEach(([sel, t]) =>
+    track(sel, [[t, { strokeDashoffset: 1 }], [t + 1.9, { strokeDashoffset: 0 }]], IO));
+  track(".skinFull", [[2.2, { opacity: 0 }], [2.9, { opacity: 1 }]]);
+  track("#stack .inner, #stack .skin, #stack .edges", [[2.85, { opacity: 0 }], [2.95, { opacity: 1 }]], LIN);
+  track("#stack .ol", [[0, { opacity: 1 }], [5.2, { opacity: 1 }], [6, { opacity: 0.55 }]]);
+
+  // ---------- B: X-ray scan and labels ----------
+  track("#scanRect", [[3.3, { transform: "translateY(250px)" }], [5.5, { transform: "translateY(1235px)" }]], IO);
+  const scan = mk("g", { id: "scanLine" }, $("#stack"));
+  mk("rect", { x: 20, y: -14, width: 420, height: 28, fill: "#8FD3FF", opacity: 0.18, filter: "url(#fBlur6)" }, scan);
+  mk("line", { x1: 20, y1: 0, x2: 440, y2: 0, stroke: "#BFE6FF", "stroke-width": 2 }, scan);
+  track(scan, [[3.3, { transform: "translateY(250px)" }], [5.5, { transform: "translateY(1235px)" }]], IO);
+  track(scan, [[3.25, { opacity: 0 }], [3.4, { opacity: 1 }], [5.35, { opacity: 1 }], [5.55, { opacity: 0 }]], LIN);
+  track("#rings", [[3.0, { opacity: 0 }], [3.8, { opacity: 1 }], [10.4, { opacity: 1 }], [10.9, { opacity: 0.25 }], [16.3, { opacity: 0.25 }], [16.8, { opacity: 1 }]]);
+
+  const parts = [["Tank", 4.6], ["S1", 5.2], ["S2", 5.8], ["S3", 6.4], ["S4", 7.9], ["Orb", 8.5]];
+  const back = 33.2, gone = 36.35;
+  parts.forEach(([k, t], i) => {
+    track("#ld" + k, [[t, { strokeDashoffset: 1 }], [t + 0.45, { strokeDashoffset: 0 }]], IO);
+    vis("#ld" + k, [[t, 10.3], [back + i * 0.1, gone]], { d: 0.05 });
+    vis("#an" + k, [[t - 0.05, 10.3], [back + i * 0.1, gone]], { from: "scale(0)", d: 0.35, ease: BK });
+    vis("#lab" + k, [[t + 0.2, 10.3], [back + i * 0.1, gone]], { from: "translateX(-18px)", d: 0.5 });
+  });
+  vis("#source", [[8.9, 10.3], [back + 0.7, gone]]);
+  // the joint and its lens
+  vis("#lensS", [[7.0, 10.3], [back, gone]], { d: 0.45 });
+  track("#lensS > g:last-child", [[7.0, { transform: "translate(536px, 920px) scale(.4)" }, BK], [7.5, { transform: "translate(536px, 920px) scale(1)" }]]);
+  track("#frameA, #ringA", [[0, { opacity: 1 }], [32.9, { opacity: 1 }], [33.0, { opacity: 0 }]], LIN);
+  track("#frameR, #ringR, #lensS .xs-fail", [[0, { opacity: 0 }]], LIN);
+  track("#frameG, #ringG, #lensS .xs-seal", [[33.4, { opacity: 0 }], [33.9, { opacity: 1 }]]);
+  vis("#heroNow", [[7.2, 10.3]], { from: "translateX(-18px)" });
+  vis("#heroAfter", [[back + 0.4, gone]], { from: "translateX(-18px)" });
+
+  // ---------- C: the lens on the O-ring ----------
+  const jx = 406, jy = 915, bx = 650, by = 640, s0 = 0.06;
+  const small = `translate(${jx - bx * s0}px, ${jy - by * s0}px) scale(${s0})`;
+  track("#bigLens", [[10.7, { transform: small }, IO], [11.55, { transform: "translate(0px, 0px) scale(1)" }],
+                     [16.0, { transform: "translate(0px, 0px) scale(1)" }, IO], [16.6, { transform: small }]]);
+  track("#bigLens", [[10.7, { opacity: 0 }], [10.85, { opacity: 1 }], [16.4, { opacity: 1 }], [16.6, { opacity: 0 }]], LIN);
+  vis("#bigLines", [[11.35, 15.95]], { d: 0.3, out: 0.25 });
+  vis("#j3hl", [[10.6, 16.3]], { d: 0.3 });
+  loop("#j3hl", [{ transform: "scale(1)" }, { transform: "scale(1.25)" }], 0.55);
+  vis("#hdC", [[11.0, 16.35]], { from: "translateY(16px)", d: 0.6 });
+  [1, 2, 3, 4].forEach((n, i) => {
+    vis("#bd" + n, [[12.0 + i * 0.45, null]], { from: "scale(0)", d: 0.4, ease: BK });
+    vis("#lg" + n, [[12.0 + i * 0.45, 16.3]], { from: "translateX(16px)" });
+  });
+  track("#bigLens .press", [[13.4, { opacity: 0 }], [13.7, { opacity: 1 }]]);
+  loop("#bigLens .press-a", [{ transform: "translateX(-4px)" }, { transform: "translateX(6px)" }], 0.35, (i) => i * 0.09);
+  track("#bigLens .tang", [[14.3, { transform: "translateX(0px)" }, IO], [14.9, { transform: "translateX(3.5px)" }]]);
+  track("#bigLens .xs-fail", [[14.75, { opacity: 0 }], [14.85, { opacity: 1 }]], LIN);
+  track("#bigLens .gas", [[14.8, { strokeDashoffset: 1 }], [15.7, { strokeDashoffset: 0 }]], LIN);
+  track("#bigLens .xs-seal", [[0, { opacity: 0 }]], LIN);
+  track("#bigLens .oring-f", [[15.0, { opacity: 0 }], [15.25, { opacity: 1 }]]);
+  track("#bigLens .xs-smoke", [[15.45, { opacity: 0 }], [15.9, { opacity: 1 }]]);
+  track("#bigLens .xs-smoke", [[15.45, { transform: "translate(-10px, 8px) scale(.6)" }], [16.0, { transform: "none" }]]);
+  track("#j1a, #j2a", [[0, { opacity: 1 }], [32.9, { opacity: 1 }], [33.3, { opacity: 0 }]]);
+  track("#j3a", [[0, { opacity: 1 }], [14.95, { opacity: 1 }], [15.2, { opacity: 0 }]]);
+  track("#j3r", [[0, { opacity: 0 }], [14.95, { opacity: 0 }], [15.2, { opacity: 1 }], [32.9, { opacity: 1 }], [33.3, { opacity: 0 }]]);
+  track("#rings > ellipse:first-child", [[0, { opacity: 0 }], [14.95, { opacity: 0 }], [15.3, { opacity: 1 }], [32.9, { opacity: 1 }], [33.3, { opacity: 0 }]]);
+  track("#j1g, #j2g, #j3g", [[0, { opacity: 0 }], [33.0, { opacity: 0 }], [33.45, { opacity: 1 }]]);
+
+  // ---------- D: launch and failure ----------
+  const T0 = 17.1, TB = 20.2, RISE = 140;
+  const rise = [[0, { transform: "translate(0px, 0px)" }], [T0, { transform: "translate(0px, 0px)" }, LIN]];
+  for (let t = T0 + 0.06; t < TB; t += 0.06) {
+    const p = (t - T0) / (TB - T0);
+    rise.push([t, { transform: `translate(${((rnd() - 0.5) * 3.4).toFixed(2)}px, ${(-RISE * p * p).toFixed(2)}px)` }, LIN]);
+  }
+  rise.push([TB, { transform: `translate(0px, ${-RISE}px)` }, LIN], [31.8, { transform: `translate(0px, ${-RISE}px)` }, LIN],
+            [31.82, { transform: "translate(0px, 0px)" }]);
+  track("#stack", rise, LIN);
+  track("#stack", [[0, { opacity: 1 }], [10.4, { opacity: 1 }], [10.9, { opacity: 0.32 }], [16.3, { opacity: 0.32 }], [16.8, { opacity: 1 }],
+                   [TB, { opacity: 1 }, LIN], [TB + 0.16, { opacity: 0 }], [31.9, { opacity: 0 }, LIN], [31.95, { opacity: 1 }]]);
+  vis("#plumes", [[T0, TB]], { d: 0.25, out: 0.1 });
+  loop("#plumes .plume", [{ transform: "scaleY(.9) scaleX(1.04)" }, { transform: "scaleY(1.08) scaleX(.96)" }], 0.07, (i) => i * 0.03);
+  list("#plumes .plume").forEach((el) => { el.style.transformBox = "fill-box"; el.style.transformOrigin = "50% 0%"; });
+  track("#bore", [[T0, { opacity: 0 }], [T0 + 0.4, { opacity: 0.55 }], [TB, { opacity: 0.7 }], [TB + 0.1, { opacity: 0 }]]);
+  // exhaust columns stretch from the pad up to the rising stack
+  list("#column .col").forEach((el) => { el.style.transformBox = "fill-box"; el.style.transformOrigin = "50% 100%"; });
+  const col = [[T0, { transform: "scaleY(0.05)" }, LIN]];
+  for (let t = T0 + 0.1; t <= TB + 0.001; t += 0.1) {
+    const p = (t - T0) / (TB - T0);
+    col.push([t, { transform: `scaleY(${(0.5 + 0.5 * p * p).toFixed(3)})` }, LIN]);
+  }
+  track("#column .col", col, LIN);
+  track("#column", [[T0, { opacity: 0 }], [T0 + 0.5, { opacity: 0.9 }], [TB + 0.2, { opacity: 0.9 }], [TB + 1.1, { opacity: 0 }]]);
+  // ground smoke
+  const ground = $("#ground");
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1, x = 250 + side * (10 + rnd() * 60), y = 1168 + rnd() * 26, r = 24 + rnd() * 22;
+    const c = mk("circle", { cx: x, cy: y, r, fill: "url(#gSmoke)", class: "fb" }, ground);
+    const t = T0 + 0.1 + rnd() * 0.9, dx = side * (60 + rnd() * 170);
+    track(c, [[t, { transform: "translate(0px, 0px) scale(.2)", opacity: 0 }], [t + 0.5, { transform: `translate(${dx * 0.4}px, -6px) scale(1)`, opacity: 0.95 }],
+              [TB + 1.5, { transform: `translate(${dx}px, -46px) scale(1.5)`, opacity: 0.55 }], [TB + 3, { transform: `translate(${dx * 1.2}px, -70px) scale(1.6)`, opacity: 0 }]], LIN);
+  }
+  ["#tk1", "#tk2", "#tk3"].forEach((id, i) => vis(id, [[17.5 + i * 1.1, 20.95]], { from: "translateY(10px)", d: 0.35, out: 0.35 }));
+  track("#puff", [[0, { opacity: 0 }], [17.6, { opacity: 0 }], [17.8, { opacity: 1 }], [TB, { opacity: 1 }], [TB + 0.1, { opacity: 0 }]]);
+  track("#puff", [[17.6, { transform: "scale(.2)" }], [18.3, { transform: "scale(1.2)" }], [TB, { transform: "translate(6px, 18px) scale(1.6)" }]], EO);
+  vis("#jet", [[18.6, TB]], { d: 0.2, out: 0.1 });
+  list("#jet .jet-f").forEach((el) => { el.style.transformBox = "fill-box"; el.style.transformOrigin = "100% 40%"; });
+  track("#jet .jet-f", [[18.6, { transform: "scale(.15)" }], [19.8, { transform: "scale(1.15)" }]], EI);
+  loop("#jet .jet-f", [{ opacity: 0.75 }, { opacity: 1 }], 0.06);
+  track("#etGlow", [[0, { opacity: 0 }], [19.2, { opacity: 0 }], [20.1, { opacity: 1 }], [TB + 0.1, { opacity: 0 }]]);
+  track("#flash", [[TB - 0.02, { opacity: 0 }, LIN], [TB + 0.05, { opacity: 0.92 }], [TB + 0.6, { opacity: 0 }]]);
+
+  // explosion
+  const FX = 287, FY = 640 - 10;
+  const smoke = $("#smokeX"), fire = $("#fire"), debris = $("#debris"), streaks = $("#streaks");
+  for (let i = 0; i < 20; i++) {
+    const a = rnd() * Math.PI * 2, d = 20 + rnd() * 105, r = 48 + rnd() * 52;
+    const c = mk("circle", { cx: (FX + Math.cos(a) * d).toFixed(1), cy: (FY + Math.sin(a) * d * 0.9).toFixed(1), r: r.toFixed(1), fill: "url(#gSmoke)", class: "fb" }, smoke);
+    const t = TB + 0.08 + rnd() * 0.4;
+    track(c, [[t, { transform: "scale(.15)", opacity: 0 }], [t + 0.35, { transform: "scale(.8)", opacity: 1 }],
+              [TB + 2.4, { transform: "scale(1.45)", opacity: 0.95 }], [TB + 5, { transform: `translate(${((rnd() - 0.5) * 40).toFixed(1)}px, -30px) scale(1.7)`, opacity: 0.9 }]], EO);
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = rnd() * Math.PI * 2, d = rnd() * 70, r = 46 + rnd() * 58;
+    const c = mk("circle", { cx: (FX + Math.cos(a) * d).toFixed(1), cy: (FY + Math.sin(a) * d).toFixed(1), r: r.toFixed(1), fill: "url(#gFire)", class: "fb" }, fire);
+    const t = TB + rnd() * 0.18;
+    track(c, [[t, { transform: "scale(.1)", opacity: 0 }], [t + 0.12, { transform: "scale(.55)", opacity: 1 }],
+              [t + 0.9, { transform: "scale(1.2)", opacity: 0.85 }], [t + 1.9, { transform: "scale(1.35)", opacity: 0 }]], EO);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = -Math.PI / 2 + (rnd() - 0.5) * Math.PI * 1.9, len = 170 + rnd() * 230, bend = (rnd() - 0.5) * 120;
+    const ex = FX + Math.cos(a) * len, ey = FY + Math.sin(a) * len + len * 0.25;
+    const mx = FX + Math.cos(a) * len * 0.5 - Math.sin(a) * bend, my = FY + Math.sin(a) * len * 0.5 + Math.cos(a) * bend;
+    const p = mk("path", { d: `M${FX},${FY} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`, pathLength: 1,
+      stroke: i % 3 ? "#EDE8E0" : "#FFC27A", "stroke-width": (1.6 + rnd() * 2.6).toFixed(1), "stroke-dasharray": 1, opacity: 0.85 }, streaks);
+    const t = TB + 0.15 + rnd() * 0.3;
+    track(p, [[t, { strokeDashoffset: 1 }], [t + 1.1 + rnd() * 0.6, { strokeDashoffset: 0 }]], EO);
+    track(p, [[t, { opacity: 0 }], [t + 0.1, { opacity: 0.9 }], [TB + 2.6, { opacity: 0.6 }], [TB + 4, { opacity: 0.25 }]], LIN);
+  }
+  for (let i = 0; i < 46; i++) {
+    const a = rnd() * Math.PI * 2, dist = 130 + rnd() * 330, size = 2 + rnd() * 6;
+    const colors = ["#F5F1EA", "#FFC27A", "#9AA3AE", "#FF7A2E", "#D8D2C8"];
+    const shard = mk("rect", { x: FX - size / 2, y: FY - size / 2, width: size.toFixed(1), height: (size * (0.5 + rnd())).toFixed(1), fill: colors[i % 5], class: "fb" }, debris);
+    const t = TB + 0.05 + rnd() * 0.2, dur = 1.6 + rnd() * 1.2, spin = (rnd() - 0.5) * 900, frames = [[t, { transform: "translate(0px, 0px) rotate(0deg)", opacity: 0 }, LIN]];
+    for (let k = 1; k <= 6; k++) {
+      const u = k / 6, e = 1 - Math.pow(1 - u, 2.2);
+      const x = Math.cos(a) * dist * e, y = Math.sin(a) * dist * e + 160 * u * u;
+      frames.push([t + dur * u, { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(spin * u).toFixed(0)}deg)`, opacity: k === 6 ? 0 : 1 }, LIN]);
+    }
+    track(shard, frames, LIN);
+  }
+  ["L", "R"].forEach((side, s) => {
+    const path = $("#trail" + side), len = path.getTotalLength(), t0 = TB + 0.3, t1 = TB + 2.3;
+    track(path, [[t0, { strokeDashoffset: 1 }], [t1, { strokeDashoffset: 0 }]], "cubic-bezier(.3,.7,.4,1)");
+    path.setAttribute("stroke-dasharray", "1");
+    track(path, [[t0, { opacity: 0 }], [t0 + 0.15, { opacity: 0.92 }]], LIN);
+    const head = $("#head" + side), frames = [];
+    for (let k = 0; k <= 10; k++) {
+      const u = k / 10, eased = 1 - Math.pow(1 - u, 2.4);
+      const pt = path.getPointAtLength(len * eased), pt2 = path.getPointAtLength(Math.min(len, len * eased + 2));
+      const ang = (Math.atan2(pt2.y - pt.y, pt2.x - pt.x) * 180) / Math.PI + 90 + (s ? 1 : -1) * 900 * u * u * 0.04;
+      frames.push([t0 + (t1 - t0) * u, { transform: `translate(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px) rotate(${ang.toFixed(1)}deg)` }, LIN]);
+    }
+    track(head, frames, LIN);
+    track(head, [[t0, { opacity: 0 }], [t0 + 0.1, { opacity: 1 }], [t1 + 0.6, { opacity: 1 }], [t1 + 1.2, { opacity: 0 }]], LIN);
+  });
+  vis("#hdD", [[20.75, 22.45]], { from: "scale(.97)", d: 0.45 });
+  track("#boom", [[TB - 0.1, { opacity: 0 }, LIN], [TB, { opacity: 1 }], [22.3, { opacity: 1 }], [23.3, { opacity: 0.07 }], [31.4, { opacity: 0.07 }], [31.9, { opacity: 0 }]]);
+  vis("#ground", [[T0, null]], { d: 0.1 });
+
+  // ---------- E: the numbers ----------
+  vis("#hdE", [[22.9, 31.4]], { from: "translateY(16px)", d: 0.6 });
+  vis("#sig1", [[23.5, 31.4]], { from: "translateY(16px)" });
+  vis("#big1", [[23.75, null]], { from: "scale(.7)", d: 0.5, ease: BK });
+  vis("#sig2", [[25.0, 31.4]], { from: "translateY(16px)" });
+  vis("#sig3", [[27.1, 31.4]], { from: "translateY(16px)" });
+  [["#bar21", 25.35], ["#bar22", 25.85], ["#bar31", 27.45], ["#bar32", 27.95]].forEach(([id, t]) => {
+    track(id, [[t, { transform: "scaleX(0)" }], [t + 0.8, { transform: "scaleX(1)" }]], IO);
+    vis(id.replace("bar", "barv"), [[t + 0.6, null]], { from: "translateX(-10px)", d: 0.35 });
+  });
+  vis("#sigQuote", [[29.0, 31.4]], { from: "translateY(12px)", d: 0.6 });
+
+  // ---------- F: rebuild ----------
+  vis("#hdF", [[32.2, 36.35]], { from: "translateY(16px)", d: 0.6 });
+  [["#pOrb", "translate(-260px, 120px) rotate(-14deg)"], ["#pEt", "translate(0px, 360px)"], ["#pSrb", "translate(260px, -140px) rotate(12deg)"]].forEach(([id, from], i) => {
+    list(id).forEach((el) => { el.style.transformBox = "fill-box"; el.style.transformOrigin = "50% 50%"; });
+    track(id, [[0, { transform: "none" }], [31.85, { transform: "none" }, LIN], [31.9, { transform: from }, BK], [32.85 + i * 0.08, { transform: "none" }]]);
+    track(id, [[0, { opacity: 1 }], [31.85, { opacity: 1 }, LIN], [31.9, { opacity: 0 }], [32.4 + i * 0.08, { opacity: 1 }]]);
+  });
+  ["S1", "S2", "S3", "S4"].forEach((k, i) => vis(`#lab${k} .ck`, [[34.0 + i * 0.3, null]], { from: "scale(0)", d: 0.4, ease: BK }));
+
+  // ---------- G: the scorecard ----------
+  vis("#hdG", [[36.6, null]], { from: "translateY(16px)", d: 0.6 });
+  vis("#score", [[36.55, null]], { from: "translateX(46px)", d: 0.6 });
+  [1, 2, 3].forEach((n, i) => {
+    vis("#old" + n, [[37.0 + i * 0.12, null]], { from: "translateX(14px)" });
+    track("#strike" + n, [[37.6 + i * 0.28, { transform: "scaleX(0)" }], [37.95 + i * 0.28, { transform: "scaleX(1)" }]], IO);
+    vis("#new" + n, [[38.6 + i * 0.32, null]], { from: "translateX(14px)" });
+  });
+  vis("#ps", [[39.9, null]], { from: "translateY(10px)", d: 0.6 });
+};
+</script>
+{% endblock %}

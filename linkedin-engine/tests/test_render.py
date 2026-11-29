@@ -63,7 +63,8 @@ def _moved_share(still, last) -> float:
     return sum(diff.point(lambda v: 255 if v > 48 else 0).histogram()[255:]) / (diff.width * diff.height)
 
 
-MOTION_CASES = [(n, TEMPLATES[n].sample) for n in TEMPLATES if n != "kinetic"]  # kinetic is scenes, not a build-up
+SCENE_TEMPLATES = {"kinetic", "shuttle_cutaway"}  # told in scenes: the video does not end on the still image
+MOTION_CASES = [(n, TEMPLATES[n].sample) for n in TEMPLATES if n not in SCENE_TEMPLATES]
 if TEMPLATES["mindmap"].sample.get("style") != "whiteboard":
     MOTION_CASES.append(("mindmap", {**TEMPLATES["mindmap"].sample, "style": "whiteboard"}))
 
