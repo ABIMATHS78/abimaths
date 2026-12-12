@@ -37,7 +37,7 @@ def subscription(sid, customer, user_id, tier, interval="monthly", status="activ
             "metadata": {"aiet_user_id": str(user_id), "aiet_tier": tier, "aiet_interval": interval},
             "items": {"data": [{"id": f"si_{sid}", "quantity": 1, "current_period_start": 1790000000,
                                 "current_period_end": 1792592000, "price": {
-                                    "id": f"price_{tier}_{interval}", "lookup_key": f"aiet_{tier}_{interval}",
+                                    "id": f"price_{tier}_{interval}", "lookup_key": f"aiet_{tier}_{interval}_v2",
                                     "unit_amount": plans.plan(tier).price(interval) if amount is None else amount,
                                     "recurring": {"interval": "year" if interval == "yearly" else "month"}}}]}}
 
@@ -74,10 +74,14 @@ class FakeStripe:
         )
         from app import plans
 
-        # The prices in this Stripe account, by lookup key: to begin with, one for every plan and period.
-        self.prices = {f"aiet_{p.slug}_{i}": {"id": f"price_aiet_{p.slug}_{i}", "lookup_key": f"aiet_{p.slug}_{i}",
-                                              "unit_amount": p.price(i)} for p in plans.PLANS.values() if p.paid
-                       for i in plans.INTERVALS}
+        # The prices in this Stripe account, by lookup key: to begin with, one for every plan and period, at today's
+        # amounts (aiet_plus_monthly_v2) and at those from before the rise (aiet_plus_monthly).
+        self.prices = {f"aiet_{p.slug}_{i}_v2": {"id": f"price_aiet_{p.slug}_{i}_v2", "lookup_key": f"aiet_{p.slug}_{i}_v2",
+                                                 "unit_amount": p.price(i), "product": f"prod_{p.slug}"}
+                       for p in plans.PLANS.values() if p.paid for i in plans.INTERVALS}
+        self.prices |= {f"aiet_{p.slug}_{i}": {"id": f"price_aiet_{p.slug}_{i}", "lookup_key": f"aiet_{p.slug}_{i}",
+                                               "unit_amount": plans.legacy_price(p.slug, i), "product": f"prod_{p.slug}"}
+                        for p in plans.PLANS.values() if p.paid for i in plans.INTERVALS}
 
     def _prices_list(self, params):
         return {"data": [self.prices[k] for k in params["lookup_keys"] if k in self.prices][:params.get("limit", 10)]}
@@ -87,7 +91,7 @@ class FakeStripe:
 
     def _price_create(self, params):
         self.prices[params["lookup_key"]] = {"id": f"price_{params['lookup_key']}", "lookup_key": params["lookup_key"],
-                                             "unit_amount": params["unit_amount"]}
+                                             "unit_amount": params["unit_amount"], "product": params["product"]}
         return self.prices[params["lookup_key"]]
 
     def _retrieve(self, sid, params=None):
@@ -98,8 +102,8 @@ class FakeStripe:
     def _update(self, sid, params):
         sub = self.subs[sid]
         if "items" in params:
-            tier, interval = params["items"][0]["price"].removeprefix("price_aiet_").rsplit("_", 1)
-            sub["items"]["data"][0]["price"] = subscription(sid, "", 0, tier, interval)["items"]["data"][0]["price"]
+            sub["items"]["data"][0]["price"] = dict(self._price(params["items"][0]["price"]),
+                                                    recurring={"interval": "year" if "yearly" in params["items"][0]["price"] else "month"})
         if "cancel_at_period_end" in params:
             sub["cancel_at_period_end"] = params["cancel_at_period_end"]
         if "cancel_at" in params:
@@ -171,7 +175,7 @@ def test_the_plans_are_public_and_match_the_pricing_page(client):
     d = client.get("/api/plans").json()
     assert [p["slug"] for p in d["plans"]] == ["free", "digital", "plus", "pro", "insider", "teams"]
     by = {p["slug"]: p for p in d["plans"]}
-    assert [by[s]["monthly"] for s in ("digital", "plus", "pro", "insider", "teams")] == [199, 299, 699, 999, 899]
+    assert [by[s]["monthly"] for s in ("digital", "plus", "pro", "insider", "teams")] == [1990, 2990, 6990, 9990, 8990]
     assert by["plus"]["badge"] == "Most popular" and by["insider"]["badge"] == "Premium"
     assert by["teams"]["per_seat"] and not by["teams"]["self_serve"] and by["teams"]["trial_days"] == 0
     assert all(by[s]["trial_days"] == 7 and 0 < by[s]["yearly_saving"] < 30 for s in ("digital", "plus", "pro", "insider"))
@@ -326,7 +330,7 @@ def test_checkout_starts_with_a_trial_and_remembers_the_plan_chosen(client, stri
     (_, _, s), = stripe_fake.named("sessions.create")
     p = s["params"]
     assert p["mode"] == "subscription" and p["customer"] == "cus_new" and p["client_reference_id"] == str(uid)
-    assert p["line_items"] == [{"price": "price_aiet_plus_yearly", "quantity": 1}] and p["allow_promotion_codes"] is True
+    assert p["line_items"] == [{"price": "price_aiet_plus_yearly_v2", "quantity": 1}] and p["allow_promotion_codes"] is True
     assert p["subscription_data"]["trial_period_days"] == 7 and p["subscription_data"]["metadata"]["aiet_tier"] == "plus"
     assert p["success_url"] == "https://aieverytime.example/billing?checkout={CHECKOUT_SESSION_ID}"
     assert p["cancel_url"].startswith("https://aieverytime.example/pricing?")
@@ -467,7 +471,7 @@ def test_moving_plans_up_is_charged_now_and_down_is_credited(client, stripe_fake
     p = client.post("/api/billing/change", json={"tier": "pro", "interval": "monthly"}).json()
     assert p["tier"] == "pro"
     (_, args, kw), = stripe_fake.named("subscriptions.update")
-    assert args[0] == "sub_1" and kw["params"]["items"] == [{"id": "si_sub_1", "price": "price_aiet_pro_monthly"}]
+    assert args[0] == "sub_1" and kw["params"]["items"] == [{"id": "si_sub_1", "price": "price_aiet_pro_monthly_v2"}]
     assert kw["params"]["proration_behavior"] == "always_invoice" and kw["params"]["payment_behavior"] == "pending_if_incomplete"
     client.post("/api/billing/change", json={"tier": "digital", "interval": "monthly"})
     assert stripe_fake.named("subscriptions.update")[-1][2]["params"]["proration_behavior"] == "create_prorations"
@@ -611,11 +615,11 @@ def test_admins_set_up_stripe_from_the_setup_page(client, stripe_fake, admin_ema
     made = client.post("/api/staff/stripe/setup").json()
     assert len(made["made"]) == 10 and all(r["ok"] for r in made["prices"]) and len(stripe_fake.named("products.create")) == 5
     created = {c[2]["params"]["lookup_key"]: c[2]["params"] for c in stripe_fake.named("prices.create")}
-    assert created["aiet_plus_yearly"]["unit_amount"] == 2999 and created["aiet_plus_yearly"]["recurring"] == {"interval": "year"}
+    assert created["aiet_plus_yearly_v2"]["unit_amount"] == 29990 and created["aiet_plus_yearly_v2"]["recurring"] == {"interval": "year"}
     assert client.post("/api/staff/stripe/setup").json()["made"] == []  # again: nothing new
-    stripe_fake.prices["aiet_pro_monthly"]["unit_amount"] = 799  # changed in Stripe's dashboard
+    stripe_fake.prices["aiet_pro_monthly_v2"]["unit_amount"] = 7990  # changed in Stripe's dashboard
     wrong = [r for r in client.get("/api/staff/stripe").json()["prices"] if not r["ok"]]
-    assert [(r["tier"], r["interval"], r["amount"], r["expected"]) for r in wrong] == [("pro", "monthly", 799, 699)]
+    assert [(r["tier"], r["interval"], r["amount"], r["expected"]) for r in wrong] == [("pro", "monthly", 7990, 6990)]
     assert client.post("/api/staff/stripe/reconcile", json={"dry_run": True}).json()["checked"] == 0
     client.post("/api/auth/logout")
     signup(client, email="kofi@example.com", name="Kofi")
@@ -822,7 +826,7 @@ def test_recent_upgrades_counts_only_real_upgrades_this_week(client, stripe_fake
     body = client.get("/api/upgrades/recent").json()
     assert body["payments"] is True and body["days"] == 7
     assert {p["slug"]: p["count"] for p in body["plans"]} == {"digital": 0, "plus": 2, "pro": 1, "insider": 1}
-    assert {p["slug"]: p["monthly"] for p in body["plans"]}["plus"] == 299
+    assert {p["slug"]: p["monthly"] for p in body["plans"]}["plus"] == 2990
 
 
 def test_recent_upgrades_says_nothing_is_for_sale_without_payments(client, monkeypatch):
@@ -900,3 +904,50 @@ def test_reconcile_labels_its_corrections_so_they_arent_counted_as_upgrades(clie
     billing.reconcile()
     assert sql("SELECT source, event_type FROM subscription_events WHERE user_id = ?", uid) == [
         {"source": "reconcile", "event_type": "new"}]
+
+
+def test_the_price_rise_makes_new_prices_beside_the_old_ones(client, stripe_fake, admin_email):
+    """An account set up before the rise: setup adds today's prices on the plans' products and leaves the old ones."""
+    signup(client, email=admin_email, name="Boss")
+    for key in [k for k in stripe_fake.prices if k.endswith("_v2")]:
+        del stripe_fake.prices[key]
+    made = client.post("/api/staff/stripe/setup").json()
+    assert len(made["made"]) == 10 and all(r["ok"] for r in made["prices"])
+    assert not stripe_fake.named("products.create")  # on the products the old prices are on
+    created = {c[2]["params"]["lookup_key"]: c[2]["params"] for c in stripe_fake.named("prices.create")}
+    assert created["aiet_digital_monthly_v2"]["unit_amount"] == 1990 and created["aiet_digital_monthly_v2"]["product"] == "prod_digital"
+    assert stripe_fake.prices["aiet_digital_monthly"]["unit_amount"] == 199  # still there for those who keep it
+
+
+def test_learners_subscribed_before_the_rise_keep_their_prices(client, stripe_fake):
+    signup(client)
+    uid = me_id(client)
+    assert client.get("/api/plans").json()["legacy_prices"] is False
+    plus = {p["slug"]: p for p in client.get("/api/plans").json()["plans"]}["plus"]
+    assert (plus["monthly"], plus["yearly"]) == (2990, 29990)
+    # Subscribed (on a trial) at the old Plus price.
+    old = subscription("sub_1", "cus_1", uid, "plus", status="trialing", trial_end=1792592000, amount=299)
+    old["items"]["data"][0]["price"] |= {"id": "price_aiet_plus_monthly", "lookup_key": "aiet_plus_monthly"}
+    stripe_fake.subs["sub_1"] = old
+    send_event(client, "customer.subscription.created", old)
+    body = client.get("/api/plans").json()
+    assert body["legacy_prices"] is True
+    by = {p["slug"]: p for p in body["plans"]}
+    assert (by["plus"]["monthly"], by["pro"]["monthly"], by["pro"]["yearly"]) == (299, 699, 6999)
+    # Moving to Pro is at Pro's old price, and still counts as before the rise afterwards.
+    client.post("/api/billing/change", json={"tier": "pro", "interval": "monthly"})
+    (_, args, kw), = stripe_fake.named("subscriptions.update")
+    assert kw["params"]["items"] == [{"id": "si_sub_1", "price": "price_aiet_pro_monthly"}]
+    assert client.get("/api/plans").json()["legacy_prices"] is True
+
+
+def test_new_subscribers_pay_todays_prices(client, stripe_fake):
+    signup(client)
+    uid = me_id(client)
+    new = subscription("sub_2", "cus_2", uid, "plus")
+    stripe_fake.subs["sub_2"] = new
+    send_event(client, "customer.subscription.created", new)
+    assert client.get("/api/plans").json()["legacy_prices"] is False
+    client.post("/api/billing/change", json={"tier": "pro", "interval": "yearly"})
+    (_, args, kw), = stripe_fake.named("subscriptions.update")
+    assert kw["params"]["items"] == [{"id": "si_sub_2", "price": "price_aiet_pro_yearly_v2"}]

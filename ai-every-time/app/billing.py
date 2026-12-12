@@ -262,26 +262,41 @@ def grant(conn, user_id: int, new_tier: str | None, until: str | None, note: str
 _price_ids: dict[str, tuple[float, str]] = {}
 
 
-def lookup_key(tier_slug: str, interval: str) -> str:
-    return f"aiet_{tier_slug}_{interval}"
+def lookup_key(tier_slug: str, interval: str, version: int = plans.PRICE_VERSION) -> str:
+    """aiet_plus_monthly for the plans' first prices (plans.LEGACY), aiet_plus_monthly_v2 for today's."""
+    return f"aiet_{tier_slug}_{interval}" + (f"_v{version}" if version > 1 else "")
 
 
-def price_id(tier_slug: str, interval: str) -> str:
-    """The Stripe price for a plan and billing period: AIET_STRIPE_PRICES's, or the one with the plan's lookup key."""
-    key = f"{tier_slug}_{interval}"
+def price_id(tier_slug: str, interval: str, legacy: bool = False) -> str:
+    """The Stripe price for a plan and billing period: AIET_STRIPE_PRICES's, or the one with the plan's lookup key.
+    `legacy` gives the price from before the rise (plans.LEGACY), which grandfathered learners keep."""
+    version = 1 if legacy else plans.PRICE_VERSION
+    key = f"{tier_slug}_{interval}" + ("_v1" if legacy else "")
     if configured := settings.stripe_prices.get(key):
         return configured
     cached = _price_ids.get(key)
     if cached and cached[0] > time.time():
         return cached[1]
     with _stripe("find the plan's price"):
-        found = _plain(_client().v1.prices.list(params={"lookup_keys": [lookup_key(tier_slug, interval)], "active": True,
-                                                        "limit": 1}))
+        found = _plain(_client().v1.prices.list(params={"lookup_keys": [lookup_key(tier_slug, interval, version)],
+                                                        "active": True, "limit": 1}))
     if not found.get("data"):
-        log.error("No Stripe price has the lookup key %s: run `python -m app.billing setup`", lookup_key(tier_slug, interval))
+        log.error("No Stripe price has the lookup key %s: run `python -m app.billing setup`",
+                  lookup_key(tier_slug, interval, version))
         raise HTTPException(503, "This plan can't be bought just yet. Please try again later.")
     _price_ids[key] = (time.time() + PRICE_CACHE_SECONDS, found["data"][0]["id"])
     return _price_ids[key][1]
+
+
+def grandfathered(sub: dict) -> bool:
+    """Whether a learner keeps the plans' prices from before the rise (plans.LEGACY): one subscribed then, trial
+    included, for as long as that subscription lasts. Told by what it costs, so no Stripe call is needed."""
+    if not (sub.get("stripe_subscription_id") and sub.get("status") in LIVE):
+        return False
+    if sub.get("amount_cents") is None:
+        return True  # no amount on record: only rows from before amounts were kept, so from before the rise
+    old = plans.legacy_price(sub["tier"], sub["billing_interval"] or "monthly")
+    return old is not None and sub["amount_cents"] <= old * (sub.get("seats") or 1)
 
 
 def price_plan(price: dict | None, metadata: dict | None = None) -> tuple[str, str] | None:
@@ -290,11 +305,11 @@ def price_plan(price: dict | None, metadata: dict | None = None) -> tuple[str, s
     price = price if isinstance(price, dict) else {"id": price}
     recurring = price.get("recurring") or {}
     interval = "yearly" if recurring.get("interval") == "year" else "monthly"
-    if m := re.fullmatch(r"aiet_([a-z]+)_(monthly|yearly)", price.get("lookup_key") or ""):
+    if m := re.fullmatch(r"aiet_([a-z]+)_(monthly|yearly)(?:_v\d+)?", price.get("lookup_key") or ""):
         if m[1] in plans.TIERS:
             return m[1], m[2]
     for key, pid in settings.stripe_prices.items():
-        name, _, period = key.rpartition("_")
+        name, _, period = key.removesuffix("_v1").rpartition("_")
         if pid == price.get("id") and name in plans.TIERS and period in plans.INTERVALS:
             return name, period
     def named(meta: dict) -> tuple[str, str] | None:
@@ -309,7 +324,7 @@ def price_plan(price: dict | None, metadata: dict | None = None) -> tuple[str, s
     amount = price.get("unit_amount")
     if recurring and amount:
         for p in plans.PLANS.values():
-            if p.paid and p.price(interval) == amount:
+            if p.paid and amount in (p.price(interval), plans.legacy_price(p.slug, interval)):
                 return p.slug, interval
     # Last, what the subscription was bought as: it stays the same when the plan changes later.
     return named(metadata or {})
@@ -592,9 +607,14 @@ def view(user: dict) -> dict:
 
 
 @router.get("/plans")
-def list_plans():
-    """The plans, for the pricing page, which anyone can see."""
-    return {"plans": plans.public(len(catalog.data().courses)), "currency": "usd", "payments": payments(),
+def list_plans(user: dict | None = Depends(auth.optional_user)):
+    """The plans, for the pricing page, which anyone can see: at the prices from before the rise for a learner who
+    keeps them."""
+    legacy = False
+    if user:
+        with db.connect() as conn:
+            legacy = grandfathered(row(conn, user["id"]))
+    return {"plans": plans.public(len(catalog.data().courses), legacy), "legacy_prices": legacy, "currency": "usd", "payments": payments(),
             "paywall": paywall(), "trial_days": settings.trial_days, "teams_email": settings.teams_email,
             "free_guides": settings.free_guides, "free_modules": FREE_MODULES}
 
@@ -744,7 +764,7 @@ def change_plan(body: PlanChoice, user: dict = User):
     if (sub["tier"], sub["billing_interval"]) == (body.tier, body.interval):
         return view(user)
     throttle(user)
-    price = price_id(body.tier, body.interval)
+    price = price_id(body.tier, body.interval, legacy=grandfathered(sub))  # they keep the prices they joined at
     up = (plans.rank(body.tier), body.interval == "yearly") > (plans.rank(sub["tier"]), sub["billing_interval"] == "yearly")
     client = _client()
     with _stripe("change your plan"):
@@ -901,24 +921,32 @@ WEBHOOK_EVENTS = ("checkout.session.completed", "customer.subscription.created",
 
 
 def setup() -> list[str]:
-    """Make a product for each paid plan and a price for each billing period, with lookup keys this app finds them by.
-    Prices that exist already are left alone, so it can run again. Returns the lookup keys of the prices it made."""
+    """Make a price for each paid plan and billing period at today's amounts, with the lookup keys this app finds them
+    by, on the plan's product (made if there isn't one yet). Prices that exist already are left alone, so it can run
+    again, and so are the ones from before the rise, which grandfathered learners keep. Returns the lookup keys made."""
     client, made = _client(), []
-    keys = [lookup_key(p.slug, i) for p in plans.PLANS.values() if p.paid for i in plans.INTERVALS]
+    paid = [p for p in plans.PLANS.values() if p.paid]
+    keys = [lookup_key(p.slug, i) for p in paid for i in plans.INTERVALS]
+    old_keys = [lookup_key(p.slug, i, 1) for p in paid for i in plans.INTERVALS]
     existing = {pr["lookup_key"] for pr in _plain(client.v1.prices.list(params={"lookup_keys": keys, "limit": 100}))["data"]}
-    for p in plans.PLANS.values():
-        if not p.paid or all(lookup_key(p.slug, i) in existing for i in plans.INTERVALS):
+    products = {}  # the products the old prices are on, to put today's beside them
+    for pr in _plain(client.v1.prices.list(params={"lookup_keys": old_keys, "limit": 100}))["data"]:
+        if m := re.fullmatch(r"aiet_([a-z]+)_(?:monthly|yearly)", pr.get("lookup_key") or ""):
+            if product := _id(pr.get("product")):
+                products[m[1]] = product
+    for p in paid:
+        if all(lookup_key(p.slug, i) in existing for i in plans.INTERVALS):
             continue
-        product = _plain(client.v1.products.create(params={
-            "name": f"AI Every Time {p.name}", "description": p.tagline, "metadata": {"aiet_tier": p.slug}}))
+        product = products.get(p.slug) or _plain(client.v1.products.create(params={
+            "name": f"AI Every Time {p.name}", "description": p.tagline, "metadata": {"aiet_tier": p.slug}}))["id"]
         for interval in plans.INTERVALS:
             if lookup_key(p.slug, interval) in existing:
                 continue
             client.v1.prices.create(params={
-                "product": product["id"], "currency": "usd", "unit_amount": p.price(interval),
+                "product": product, "currency": "usd", "unit_amount": p.price(interval),
                 "recurring": {"interval": "year" if interval == "yearly" else "month"},
                 "lookup_key": lookup_key(p.slug, interval), "nickname": f"{p.name} {interval}",
-                "metadata": {"aiet_tier": p.slug, "aiet_interval": interval}})
+                "metadata": {"aiet_tier": p.slug, "aiet_interval": interval, "aiet_price_version": str(plans.PRICE_VERSION)}})
             made.append(lookup_key(p.slug, interval))
     _price_ids.clear()
     return made

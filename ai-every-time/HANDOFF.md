@@ -83,6 +83,7 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
   - The agenda PDF and Excel are the CST versions.
   - Hand-made changes to the copy are listed in `CORRECTIONS` in `scripts/events/build.py`.
 - **Payments:** Stripe checkout with a free trial on the first paid plan, plan changes, the billing portal and webhooks (`app/billing.py`).
+- **Price rise (December 2026):** prices went up tenfold for new subscribers; anyone subscribed before keeps the old prices (`plans.LEGACY`, `billing.grandfathered()`). See the README's Plans and payments.
 
 **Open items, roughly in priority order:**
 1. **Events page after the conference:** the conference was 20–22 Nov. Decide with the owner what `/events` should say now (recordings, next year's dates), and update or archive the countdown page.
