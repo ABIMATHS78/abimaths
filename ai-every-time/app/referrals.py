@@ -136,7 +136,10 @@ def mine(user: dict = User):
     }
 
 
-def _plus_price() -> int:
+def _plus_price(sub: dict) -> int:
+    """A month of Plus, at the price the learner would pay for it: from before the rise if they kept those."""
+    if billing.grandfathered(sub):
+        return plans.legacy_price(REWARD_TIER, "monthly") or plans.plan(REWARD_TIER).monthly
     return plans.plan(REWARD_TIER).monthly
 
 
@@ -166,14 +169,14 @@ def claim(user: dict = User):
     if credit:
         try:
             billing._client().v1.customers.balance_transactions.create(sub["stripe_customer_id"], params={
-                "amount": -_plus_price(), "currency": "usd", "description": "Referral reward: a month of Plus"},
+                "amount": -_plus_price(sub), "currency": "usd", "description": "Referral reward: a month of Plus"},
                 options={"idempotency_key": f"aiet-referral-reward-{reward['id']}"})
         except stripe.StripeError:
             log.exception("referral credit for user %s failed", user["id"])
             with db.connect() as conn:  # the reward waits to be claimed again
                 conn.execute("UPDATE referral_rewards SET claimed_at = NULL, applied_as = NULL WHERE id = ?", (reward["id"],))
             raise HTTPException(502, "Your reward couldn't be added to your bill just now. Try again in a minute.")
-        return mine(user) | {"message": f"{plans.money(_plus_price())} comes off your next bill."}
+        return mine(user) | {"message": f"{plans.money(_plus_price(sub))} comes off your next bill."}
     return mine(user) | {"message": "Enjoy a month of Plus! It's on your Billing page."}
 
 

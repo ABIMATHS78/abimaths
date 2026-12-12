@@ -5020,6 +5020,7 @@ async function viewPricing(m, q) {
         <button type="button" class="${interval === "yearly" ? "on" : ""}" data-interval="yearly" aria-pressed="${interval === "yearly"}">Yearly <span class="save">save up to ${best}%</span></button>
       </div>
       ${d.paywall ? "" : `<p class="small">While plans are being set up, everything on AI Every Time is free.</p>`}
+      ${d.legacy_prices ? `<p class="small">As a member since before our prices changed, you keep the prices you joined at, shown here, whichever plan you switch to.</p>` : ""}
     </section>
     <section class="plan-grid">${d.plans.map((p) => `
       <article class="card tier-card ${p.badge ? `badged ${p.slug}` : ""} ${p.slug === current ? "current" : ""}">

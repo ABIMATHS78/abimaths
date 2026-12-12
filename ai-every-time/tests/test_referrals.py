@@ -105,9 +105,9 @@ def test_members_already_paying_for_plus_get_it_off_their_bill(client, stripe_fa
     assert client.get("/api/referrals").json()["to_claim"] == 1  # still there to claim
     stripe_fake.fail.clear()
     r = client.post("/api/referrals/claim").json()
-    assert "$2.99 comes off your next bill" in r["message"]
+    assert "$29.90 comes off your next bill" in r["message"]
     (_, args, kw) = stripe_fake.named("balance.create")[-1]
-    assert args[0] == "cus_1" and kw["params"]["amount"] == -299 and kw["options"]["idempotency_key"].endswith(
+    assert args[0] == "cus_1" and kw["params"]["amount"] == -2990 and kw["options"]["idempotency_key"].endswith(
         str(sql("SELECT id FROM referral_rewards")[0]["id"]))
     assert sql("SELECT applied_as FROM referral_rewards")[0]["applied_as"] == "credit"
     assert plan(client)["grant"] is None
