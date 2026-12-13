@@ -594,6 +594,7 @@ async function router() {
   $("#banner").textContent = state.me?.ai_problem
     || "Demo mode: companions use templated replies. Set ANTHROPIC_API_KEY on the server for real AI conversations and content.";
   upgradePop();
+  partnerOffers();
   if (!found) { viewNotFound(); return; }
   const { m, view, needsAuth, members } = found;
   if (members && !state.me) {
@@ -4957,6 +4958,184 @@ async function upgradePop() {
       line.classList.add("fading");
       setTimeout(() => { st.i = (st.i + 1) % lines.length; line.textContent = lines[st.i]; line.classList.remove("fading"); }, 250);
     }, 7000);
+  }
+}
+
+/* ---------------------------------------------------------- partner offers */
+
+/* Sponsored offers from AI Every Time's partners, one at a time, picked at random: a card that slides up in the bottom
+   corner (a sheet along the foot on phones), with the partner's logo, its current deal and coupon code, the offer's
+   end date when it's near, and a button to the partner through its CJ referral link. Partners and their offers are in
+   static/partners/partners.json, built from the CJ partner sheet by scripts/partners/build.py; an offer past its end
+   date drops out by itself, leaving the partner's pitch. Partners closer to what learners here are learning (software,
+   hosting, security, professional training) come up more often, and current deals more than plain links; the last
+   dozen shown aren't picked again.
+
+   It asks for little attention: the first comes after 25 seconds of the visit with the page in view (sooner if the
+   pointer leaves the window, or most of a page has been read), the next not until 4 minutes after one closes (15 after
+   its button is used), at most 3 a visit and 8 a day, and none for the rest of the day after "No offers today". Never
+   while typing or a dialog is open, never on pages for signing in, paying, setting up, quizzes, practice, flashcards,
+   certificates, the conference or staff, never in the iPhone app, on paper or on very short screens, and never for
+   learners on a paid plan. Its × or Escape closes it. Add ?partner_offer=1 to an address to see one now (or
+   ?partner_offer=<id> for a partner's), whatever the plan, time or limits. */
+const PAD = { first: 25, early: 15, gap: 240, afterClick: 900, perVisit: 3, perDay: 8, recent: 12, soon: 14 * 86400000 };
+const PAD_DAY = "aiet-partner-offers", PAD_VISIT = "aiet-partner-offers-visit";
+const padState = { data: null, loading: null, timer: 0, early: false, showing: null, preview: null };
+const padStore = (store, key, fallback) => { try { return JSON.parse(store.getItem(key)) || fallback; } catch { return fallback; } };
+const padSave = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch {} };
+const padToday = () => new Date().toLocaleDateString("en-CA");  // the learner's own date, YYYY-MM-DD
+const padDay = () => { const d = padStore(localStorage, PAD_DAY, {}); return d.day === padToday() ? d : { day: padToday(), shown: 0, off: false, recent: d.recent || [] }; };
+const padVisit = () => padStore(sessionStorage, PAD_VISIT, { seen: 0, next: PAD.first, shown: 0 });
+const padPaid = () => { const t = state.me?.plan?.tier; return Boolean(t && t !== "free"); };
+const padPage = () => !(location.pathname === "/"
+  || /^\/(signin|signup|reset-password|get-started|pricing|billing|certificates|staff|quizzes|practice|flashcards|events)\b/.test(location.pathname)
+  || /^\/courses\/[^/]+\/(module-\d+\/quiz|project|grades)$/.test(location.pathname));
+const padBusy = () => document.hidden || $("#dialog")?.open || matchMedia("print, (max-height: 480px)").matches
+  || document.activeElement?.matches?.("input, textarea, select, [contenteditable]:not([contenteditable=false])");
+
+/* Whether an offer is on now (its dates, in CJ's time, are in partners.json). */
+const padOn = (o) => Boolean(o) && (!o.starts || Date.parse(o.starts) <= Date.now()) && (!o.ends || Date.parse(o.ends) > Date.now());
+function padEnds(o) {
+  if (!padOn(o) || !o.ends) return "";
+  const left = Date.parse(o.ends) - Date.now();
+  if (left > PAD.soon) return "";
+  const m = Math.max(1, Math.floor(left / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return d >= 2 ? `Ends in ${d} days` : d === 1 ? `Ends in 1 day ${h % 24}h` : h >= 1 ? `Ends in ${h}h ${m % 60}m` : `Ends in ${m} min`;
+}
+
+function padPick(list, wanted) {
+  if (wanted) return list.find((p) => p.id === wanted) || null;
+  const keep = Math.min(PAD.recent, list.length - 1), recent = new Set(keep > 0 ? padDay().recent.slice(-keep) : []);
+  const pool = list.filter((p) => !recent.has(p.id));
+  const weight = (p) => (p.weight || 1) * (padOn(p.offer) ? (p.offer.code ? 1.6 : 1.3) : 1);
+  let roll = Math.random() * pool.reduce((sum, p) => sum + weight(p), 0);
+  return pool.find((p) => (roll -= weight(p)) < 0) || pool[pool.length - 1] || null;
+}
+
+const PAD_ARROW = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 10h11m-4.5-5L15 10l-4.5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const PAD_X = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+
+async function padShow(wanted) {
+  if (padState.showing || $("#partnerAd")) return;
+  padState.showing = "loading";  // one at a time, though the clock ticks on while the offers and logo load
+  if (!padState.data) {
+    padState.loading ||= fetch("/static/partners/partners.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((d) => { padState.data = d?.partners || []; padState.loading = null; });
+    await padState.loading;
+  }
+  const p = padPick(padState.data, wanted);
+  if (!p || $("#partnerAd")) { padState.showing = null; if (!p) padState.preview = null; return; }
+  padState.showing = p;
+  if (p.logo) { const img = new Image(); img.src = p.logo; await img.decode().catch(() => {}); }  // in with its logo, not after
+  const offer = padOn(p.offer) ? p.offer : null, code = offer?.code || "";
+  const cta = code ? "Copy code & shop" : offer ? "Get the deal" : `Visit ${p.name.length <= 16 ? p.name : "the site"}`;
+  const link = (cls, inner, extra = "") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="sponsored noopener"${extra}>${inner}</a>`;
+  const el = document.createElement("aside");
+  el.id = "partnerAd";
+  el.className = `pad g-${p.group || "life"}`;
+  el.setAttribute("aria-label", `Sponsored offer from ${p.name}`);
+  el.innerHTML = `<div class="pad-card">
+    <div class="pad-hero">
+      <span class="pad-orb one" aria-hidden="true"></span><span class="pad-orb two" aria-hidden="true"></span>
+      <span class="pad-tag">Sponsored</span>
+      <button type="button" class="pad-x" data-close aria-label="Close this offer" title="Close">${PAD_X}</button>
+      ${link("pad-logo", p.logo ? `<img src="${esc(p.logo)}" alt="${esc(p.name)}" width="150" height="40">` : `<b>${esc(p.name)}</b>`,
+        ` style="--logo-bg:${esc(p.logo_bg || "#fff")}" tabindex="-1" aria-hidden="true"`)}
+    </div>
+    <div class="pad-body">
+      <div class="pad-meta"><span class="pad-cat">${esc(p.category)}</span><span class="pad-ends" ${padEnds(offer) ? "" : "hidden"}>${esc(padEnds(offer))}</span></div>
+      <h3 class="pad-title">${esc(offer?.headline || p.pitch)}</h3>
+      <p class="pad-about"><b>${esc(p.name)}</b> · ${esc(p.about)}</p>
+      ${code ? `<div class="pad-code"><span class="pad-code-k">Code</span><b class="pad-code-v">${esc(code)}</b><button type="button" class="pad-copy" data-copy>Copy</button></div>` : ""}
+      ${link("pad-cta", `<span>${esc(cta)}</span>${PAD_ARROW}`, " data-go")}
+      <div class="pad-foot"><button type="button" class="pad-link" data-close>Not now</button><span aria-hidden="true">·</span>
+        <button type="button" class="pad-link" data-mute>No offers today</button>${p.region ? `<span class="pad-region">${esc(p.region)}</span>` : ""}</div>
+    </div></div>`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); } catch { return false; }
+    const b = $("[data-copy]", el);
+    if (b) { b.textContent = "Copied ✓"; b.classList.add("done"); }
+    return true;
+  };
+  el.addEventListener("click", (e) => {
+    if (e.target.closest("[data-copy]")) copy();
+    else if (e.target.closest("[data-close]")) padClose(PAD.gap);
+    else if (e.target.closest("[data-mute]")) { padSave(localStorage, PAD_DAY, { ...padDay(), off: true }); padClose(PAD.gap); }
+    else if (e.target.closest("[data-go], .pad-logo")) {
+      const said = $(".pad-cta span", el);
+      el.classList.add("used");
+      said.textContent = `Opening ${p.name}…`;
+      // The code is ready to paste at the partner's checkout, or at least in view where the browser won't copy it.
+      if (code) copy().then((done) => { said.textContent = done ? "Code copied. Paste it at checkout" : `Use code ${code} at checkout`; });
+      setTimeout(() => padClose(PAD.afterClick), 1800);
+    }
+  });
+  document.body.appendChild(el);
+  const day = padDay(), visit = padVisit();
+  if (!padState.preview) {
+    padSave(localStorage, PAD_DAY, { ...day, shown: day.shown + 1, recent: [...day.recent.filter((id) => id !== p.id), p.id].slice(-30) });
+    padSave(sessionStorage, PAD_VISIT, { ...visit, shown: visit.shown + 1, next: 1e9 });  // the next waits until this one closes
+  }
+}
+
+/* Close the offer showing, and wait `gap` seconds of the visit before the next. */
+function padClose(gap) {
+  const el = $("#partnerAd");
+  padState.showing = null;
+  padState.early = false;
+  const v = padVisit();
+  padSave(sessionStorage, PAD_VISIT, { ...v, next: v.seen + gap });
+  padState.preview = null;
+  if (!el) return;
+  el.classList.add("leaving");
+  setTimeout(() => el.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260);
+}
+
+/* Once a second: count the visit's time in view, keep the end date's countdown current, and bring an offer when one
+   is due. */
+function padTick() {
+  if (document.hidden) return;
+  const v = padVisit();
+  v.seen++;
+  padSave(sessionStorage, PAD_VISIT, v);
+  const el = $("#partnerAd");
+  if (el && padState.showing?.id) {
+    const ends = padEnds(padState.showing.offer), tag = $(".pad-ends", el);
+    if (tag && tag.textContent !== ends) { tag.textContent = ends; tag.hidden = !ends; }
+    return;
+  }
+  const day = padDay();
+  if (inApp || padPaid() || !padPage() || padBusy() || day.off || day.shown >= PAD.perDay || v.shown >= PAD.perVisit) return;
+  if (v.seen >= v.next || (padState.early && v.seen >= v.next - PAD.early)) padShow();
+}
+
+/* On each page: start the clock once, show an offer asked for in the address, and take the card away from pages it
+   doesn't belong on. */
+function partnerOffers() {
+  if (inApp) return;
+  if (!padState.timer) {
+    padState.timer = setInterval(padTick, 1000);
+    // The pointer leaving through the top of the window, or most of a page read, can bring the next one sooner.
+    document.addEventListener("mouseout", (e) => { if (!e.relatedTarget && e.clientY <= 0) padState.early = true; });
+    addEventListener("scroll", () => {
+      const doc = document.documentElement;
+      if (doc.scrollHeight > innerHeight * 1.5 && scrollY + innerHeight > doc.scrollHeight * 0.6) padState.early = true;
+    }, { passive: true });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && $("#partnerAd") && !$("#dialog")?.open && !e.defaultPrevented) padClose(PAD.gap);
+    });
+  }
+  const asked = new URLSearchParams(location.search).get("partner_offer");
+  if (asked) {
+    $("#partnerAd")?.remove();
+    padState.showing = null;
+    padState.preview = asked;
+    padShow(asked === "1" ? null : asked);
+  } else if ($("#partnerAd") && !padState.preview && (!padPage() || padPaid())) {
+    $("#partnerAd").remove();
+    padState.showing = null;
+    const v = padVisit();
+    padSave(sessionStorage, PAD_VISIT, { ...v, next: v.seen + 60 });
   }
 }
 
