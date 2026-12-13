@@ -4968,8 +4968,8 @@ async function upgradePop() {
    end date when it's near, and a button to the partner through its CJ referral link. Partners and their offers are in
    static/partners/partners.json, built from the CJ partner sheet by scripts/partners/build.py; an offer past its end
    date drops out by itself, leaving the partner's pitch. Partners closer to what learners here are learning (software,
-   hosting, security, professional training) come up more often, and current deals more than plain links; the last
-   dozen shown aren't picked again.
+   hosting, security, professional training) come up more often, and live deals about twice as often as partners
+   without one, whose cards point to their latest deals instead; the last dozen shown aren't picked again.
 
    One comes 3 seconds after each page opens, on every page of the site and for everyone, unless one is still up. Its
    ×, "Not now" or Escape closes it; "No offers today" stops them until tomorrow. It waits while the visitor is typing
@@ -4999,12 +4999,13 @@ function padPick(list, wanted) {
   if (wanted) return list.find((p) => p.id === wanted) || null;
   const keep = Math.min(PAD.recent, list.length - 1), recent = new Set(keep > 0 ? padDay().recent.slice(-keep) : []);
   const pool = list.filter((p) => !recent.has(p.id));
-  const weight = (p) => (p.weight || 1) * (padOn(p.offer) ? (p.offer.code ? 1.6 : 1.3) : 1);
+  const weight = (p) => (p.weight || 1) * (padOn(p.offer) ? (p.offer.code ? 2.5 : 2) : 1);  // live deals come up most
   let roll = Math.random() * pool.reduce((sum, p) => sum + weight(p), 0);
   return pool.find((p) => (roll -= weight(p)) < 0) || pool[pool.length - 1] || null;
 }
 
 const PAD_ARROW = `<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 10h11m-4.5-5L15 10l-4.5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const PAD_TAG = `<svg viewBox="0 0 20 20" width="18" height="18"><path d="M10.6 2.5H16a1.5 1.5 0 0 1 1.5 1.5v5.4a1.5 1.5 0 0 1-.44 1.06l-6.6 6.6a1.5 1.5 0 0 1-2.12 0l-5.3-5.3a1.5 1.5 0 0 1 0-2.12l6.6-6.6a1.5 1.5 0 0 1 1.06-.44Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="13.6" cy="6.4" r="1.4" fill="currentColor"/></svg>`;
 const PAD_X = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
 async function padShow(wanted) {
@@ -5020,7 +5021,11 @@ async function padShow(wanted) {
   padState.showing = p;
   if (p.logo) { const img = new Image(); img.src = p.logo; await img.decode().catch(() => {}); }  // in with its logo, not after
   const offer = padOn(p.offer) ? p.offer : null, code = offer?.code || "";
-  const cta = code ? "Copy code & shop" : offer ? "Get the deal" : `Visit ${p.name.length <= 16 ? p.name : "the site"}`;
+  // Every card leads with a deal: the coupon code; else the deal, which needs no code; else the partner's latest deals.
+  const cta = code ? "Copy code & shop" : offer ? "Claim the deal" : "Show me the deals";
+  const title = offer?.headline || `Latest deals at ${p.name}`, about = offer ? p.about : `${p.pitch}.`;
+  const box = code ? `<div class="pad-code"><span class="pad-code-k">Code</span><b class="pad-code-v">${esc(code)}</b><button type="button" class="pad-copy" data-copy>Copy</button></div>`
+    : `<div class="pad-code pad-deal"><span class="pad-code-k">${offer ? "Deal" : "Deals"}</span><b class="pad-deal-v">${offer ? "No code needed" : "See what's on sale now"}</b><span class="pad-deal-i" aria-hidden="true">${PAD_TAG}</span></div>`;
   const link = (cls, inner, extra = "") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="sponsored noopener"${extra}>${inner}</a>`;
   const el = document.createElement("aside");
   el.id = "partnerAd";
@@ -5036,9 +5041,9 @@ async function padShow(wanted) {
     </div>
     <div class="pad-body">
       <div class="pad-meta"><span class="pad-cat">${esc(p.category)}</span><span class="pad-ends" ${padEnds(offer) ? "" : "hidden"}>${esc(padEnds(offer))}</span></div>
-      <h3 class="pad-title">${esc(offer?.headline || p.pitch)}</h3>
-      <p class="pad-about"><b>${esc(p.name)}</b> · ${esc(p.about)}</p>
-      ${code ? `<div class="pad-code"><span class="pad-code-k">Code</span><b class="pad-code-v">${esc(code)}</b><button type="button" class="pad-copy" data-copy>Copy</button></div>` : ""}
+      <h3 class="pad-title">${esc(title)}</h3>
+      <p class="pad-about"><b>${esc(p.name)}</b> · ${esc(about)}</p>
+      ${box}
       ${link("pad-cta", `<span>${esc(cta)}</span>${PAD_ARROW}`, " data-go")}
       <div class="pad-foot"><button type="button" class="pad-link" data-close>Not now</button><span aria-hidden="true">·</span>
         <button type="button" class="pad-link" data-mute>No offers today</button>${p.region ? `<span class="pad-region">${esc(p.region)}</span>` : ""}</div>

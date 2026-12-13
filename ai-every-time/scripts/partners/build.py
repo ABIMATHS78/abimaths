@@ -163,7 +163,7 @@ OFFERS = {
     17013595: "Extra $40 off business class flights",     # Arangrant, USA40
     15727036: "15% off custom packaging",                 # Arka, ARKA15
     17408020: "New Year sale: $200 off your getaway",     # BeachBound, 200SAVINGS
-    17379884: None,                                       # Best Vet Care: title says 35% off, description 25%
+    17379884: "Holiday special: 25% off + free shipping",  # Best Vet Care (the description's; its title says 35%)
     16981946: "Extra 5% off sitewide",                    # BLUETTI, AFF5OFF
     17407236: "New Year sale: $200 off your getaway",     # CheapCaribbean, 200SAVINGS
     17293335: "20% off VPS hosting",                      # Contabo
