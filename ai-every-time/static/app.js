@@ -4971,25 +4971,17 @@ async function upgradePop() {
    hosting, security, professional training) come up more often, and current deals more than plain links; the last
    dozen shown aren't picked again.
 
-   It asks for little attention: the first comes after 25 seconds of the visit with the page in view (sooner if the
-   pointer leaves the window, or most of a page has been read), the next not until 4 minutes after one closes (15 after
-   its button is used), at most 3 a visit and 8 a day, and none for the rest of the day after "No offers today". Never
-   while typing or a dialog is open, never on pages for signing in, paying, setting up, quizzes, practice, flashcards,
-   certificates, the conference or staff, never in the iPhone app, on paper or on very short screens, and never for
-   learners on a paid plan. Its × or Escape closes it. Add ?partner_offer=1 to an address to see one now (or
-   ?partner_offer=<id> for a partner's), whatever the plan, time or limits. */
-const PAD = { first: 25, early: 15, gap: 240, afterClick: 900, perVisit: 3, perDay: 8, recent: 12, soon: 14 * 86400000 };
-const PAD_DAY = "aiet-partner-offers", PAD_VISIT = "aiet-partner-offers-visit";
-const padState = { data: null, loading: null, timer: 0, early: false, showing: null, preview: null };
+   One comes 3 seconds after each page opens, on every page of the site and for everyone, unless one is still up. Its
+   ×, "Not now" or Escape closes it; "No offers today" stops them until tomorrow. It waits while the visitor is typing
+   or a dialog is open, and isn't in the iPhone app, on paper or on very short screens. Add ?partner_offer=<id> to an
+   address to see a particular partner's (?partner_offer=1 for any), straight away. */
+const PAD = { delay: 3000, recent: 12, soon: 14 * 86400000 };
+const PAD_DAY = "aiet-partner-offers";
+const padState = { data: null, loading: null, wait: 0, ticker: 0, nav: 0, showing: null, keys: false };
 const padStore = (store, key, fallback) => { try { return JSON.parse(store.getItem(key)) || fallback; } catch { return fallback; } };
 const padSave = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch {} };
-const padToday = () => new Date().toLocaleDateString("en-CA");  // the learner's own date, YYYY-MM-DD
-const padDay = () => { const d = padStore(localStorage, PAD_DAY, {}); return d.day === padToday() ? d : { day: padToday(), shown: 0, off: false, recent: d.recent || [] }; };
-const padVisit = () => padStore(sessionStorage, PAD_VISIT, { seen: 0, next: PAD.first, shown: 0 });
-const padPaid = () => { const t = state.me?.plan?.tier; return Boolean(t && t !== "free"); };
-const padPage = () => !(location.pathname === "/"
-  || /^\/(signin|signup|reset-password|get-started|pricing|billing|certificates|staff|quizzes|practice|flashcards|events)\b/.test(location.pathname)
-  || /^\/courses\/[^/]+\/(module-\d+\/quiz|project|grades)$/.test(location.pathname));
+const padToday = () => new Date().toLocaleDateString("en-CA");  // the visitor's own date, YYYY-MM-DD
+const padDay = () => { const d = padStore(localStorage, PAD_DAY, {}); return d.day === padToday() ? { recent: [], ...d } : { day: padToday(), off: false, recent: d.recent || [] }; };
 const padBusy = () => document.hidden || $("#dialog")?.open || matchMedia("print, (max-height: 480px)").matches
   || document.activeElement?.matches?.("input, textarea, select, [contenteditable]:not([contenteditable=false])");
 
@@ -5017,14 +5009,14 @@ const PAD_X = `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true
 
 async function padShow(wanted) {
   if (padState.showing || $("#partnerAd")) return;
-  padState.showing = "loading";  // one at a time, though the clock ticks on while the offers and logo load
+  padState.showing = "loading";  // one at a time, while the offers and the logo load
   if (!padState.data) {
     padState.loading ||= fetch("/static/partners/partners.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
       .then((d) => { padState.data = d?.partners || []; padState.loading = null; });
     await padState.loading;
   }
   const p = padPick(padState.data, wanted);
-  if (!p || $("#partnerAd")) { padState.showing = null; if (!p) padState.preview = null; return; }
+  if (!p || $("#partnerAd")) { padState.showing = null; return; }
   padState.showing = p;
   if (p.logo) { const img = new Image(); img.src = p.logo; await img.decode().catch(() => {}); }  // in with its logo, not after
   const offer = padOn(p.offer) ? p.offer : null, code = offer?.code || "";
@@ -5059,84 +5051,59 @@ async function padShow(wanted) {
   };
   el.addEventListener("click", (e) => {
     if (e.target.closest("[data-copy]")) copy();
-    else if (e.target.closest("[data-close]")) padClose(PAD.gap);
-    else if (e.target.closest("[data-mute]")) { padSave(localStorage, PAD_DAY, { ...padDay(), off: true }); padClose(PAD.gap); }
+    else if (e.target.closest("[data-close]")) padClose();
+    else if (e.target.closest("[data-mute]")) { padSave(localStorage, PAD_DAY, { ...padDay(), off: true }); padClose(); }
     else if (e.target.closest("[data-go], .pad-logo")) {
       const said = $(".pad-cta span", el);
       el.classList.add("used");
       said.textContent = `Opening ${p.name}…`;
       // The code is ready to paste at the partner's checkout, or at least in view where the browser won't copy it.
       if (code) copy().then((done) => { said.textContent = done ? "Code copied. Paste it at checkout" : `Use code ${code} at checkout`; });
-      setTimeout(() => padClose(PAD.afterClick), 1800);
+      setTimeout(padClose, 1800);
     }
   });
   document.body.appendChild(el);
-  const day = padDay(), visit = padVisit();
-  if (!padState.preview) {
-    padSave(localStorage, PAD_DAY, { ...day, shown: day.shown + 1, recent: [...day.recent.filter((id) => id !== p.id), p.id].slice(-30) });
-    padSave(sessionStorage, PAD_VISIT, { ...visit, shown: visit.shown + 1, next: 1e9 });  // the next waits until this one closes
+  const day = padDay();
+  padSave(localStorage, PAD_DAY, { ...day, recent: [...day.recent.filter((id) => id !== p.id), p.id].slice(-30) });
+  // The end date's countdown, kept current while the card is up.
+  clearInterval(padState.ticker);
+  if (offer?.ends) {
+    padState.ticker = setInterval(() => {
+      const ends = padEnds(offer), tag = $(".pad-ends", el);
+      if (tag && tag.textContent !== ends) { tag.textContent = ends; tag.hidden = !ends; }
+    }, 1000);
   }
 }
 
-/* Close the offer showing, and wait `gap` seconds of the visit before the next. */
-function padClose(gap) {
+/* Close the offer showing. The next comes with the next page. */
+function padClose() {
   const el = $("#partnerAd");
   padState.showing = null;
-  padState.early = false;
-  const v = padVisit();
-  padSave(sessionStorage, PAD_VISIT, { ...v, next: v.seen + gap });
-  padState.preview = null;
+  clearInterval(padState.ticker);
   if (!el) return;
   el.classList.add("leaving");
   setTimeout(() => el.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260);
 }
 
-/* Once a second: count the visit's time in view, keep the end date's countdown current, and bring an offer when one
-   is due. */
-function padTick() {
-  if (document.hidden) return;
-  const v = padVisit();
-  v.seen++;
-  padSave(sessionStorage, PAD_VISIT, v);
-  const el = $("#partnerAd");
-  if (el && padState.showing?.id) {
-    const ends = padEnds(padState.showing.offer), tag = $(".pad-ends", el);
-    if (tag && tag.textContent !== ends) { tag.textContent = ends; tag.hidden = !ends; }
-    return;
-  }
-  const day = padDay();
-  if (inApp || padPaid() || !padPage() || padBusy() || day.off || day.shown >= PAD.perDay || v.shown >= PAD.perVisit) return;
-  if (v.seen >= v.next || (padState.early && v.seen >= v.next - PAD.early)) padShow();
-}
-
-/* On each page: start the clock once, show an offer asked for in the address, and take the card away from pages it
-   doesn't belong on. */
+/* On each page: an offer 3 seconds after it opens, unless one is up already (or straight away, the one asked for in
+   the address). */
 function partnerOffers() {
   if (inApp) return;
-  if (!padState.timer) {
-    padState.timer = setInterval(padTick, 1000);
-    // The pointer leaving through the top of the window, or most of a page read, can bring the next one sooner.
-    document.addEventListener("mouseout", (e) => { if (!e.relatedTarget && e.clientY <= 0) padState.early = true; });
-    addEventListener("scroll", () => {
-      const doc = document.documentElement;
-      if (doc.scrollHeight > innerHeight * 1.5 && scrollY + innerHeight > doc.scrollHeight * 0.6) padState.early = true;
-    }, { passive: true });
+  if (!padState.keys) {
+    padState.keys = true;
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && $("#partnerAd") && !$("#dialog")?.open && !e.defaultPrevented) padClose(PAD.gap);
+      if (e.key === "Escape" && $("#partnerAd") && !$("#dialog")?.open && !e.defaultPrevented) padClose();
     });
   }
-  const asked = new URLSearchParams(location.search).get("partner_offer");
-  if (asked) {
-    $("#partnerAd")?.remove();
-    padState.showing = null;
-    padState.preview = asked;
-    padShow(asked === "1" ? null : asked);
-  } else if ($("#partnerAd") && !padState.preview && (!padPage() || padPaid())) {
-    $("#partnerAd").remove();
-    padState.showing = null;
-    const v = padVisit();
-    padSave(sessionStorage, PAD_VISIT, { ...v, next: v.seen + 60 });
-  }
+  clearTimeout(padState.wait);
+  const nav = ++padState.nav, asked = new URLSearchParams(location.search).get("partner_offer");
+  if (asked && $("#partnerAd")) { $("#partnerAd").remove(); padState.showing = null; }
+  const due = () => {
+    if (nav !== padState.nav || padState.showing || $("#partnerAd") || (!asked && padDay().off)) return;
+    if (padBusy()) { padState.wait = setTimeout(due, 1000); return; }  // once they've finished typing, or closed the dialog
+    padShow(asked && asked !== "1" ? asked : null);
+  };
+  padState.wait = setTimeout(due, asked ? 0 : PAD.delay);
 }
 
 /* ------------------------------------------------------------------ pricing */
