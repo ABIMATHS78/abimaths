@@ -72,11 +72,14 @@ lesson's id. 80–110 seconds: **5 to 8 scenes**, about **220–270 words** of n
 
 1. The voice: `app/course_visuals/voices.json` gives each instructor's ElevenLabs `voice_id` (the module's
    `instructor`, else the course's first instructor).
+   `python scripts/visuals/narrate.py plan <course-slug>` lists what's left to narrate, with the voice and each
+   scene's text (scenes whose clip is already downloaded are left out, so a stopped run carries on without paying twice).
 2. For each scene in order, generate speech of exactly its `say` with the ElevenLabs connector
    (`creative_generate_speech`: `model_id` `eleven_v4`, `generations_count` 1, the instructor's `voice_id`; one flow
    per course). Never call it twice for the same scene to retry: each call is charged.
 3. When they're done (`creative_get_flow_run_status`), download each `content_url` to
-   `scripts/visuals/clips/<course-slug>/<lesson id>/s1.mp3`, `s2.mp3`, … (scene order). The clips aren't kept in git.
+   `scripts/visuals/clips/<course-slug>/<lesson id>/s1.mp3`, `s2.mp3`, … (scene order) with
+   `python scripts/visuals/narrate.py fetch <course-slug> <lesson id> 1=<url> 2=<url> …`. The clips aren't kept in git.
 4. `python scripts/visuals/build_audio.py <course-slug>` writes `static/explainers/<course-slug>/<lesson id>.m4a`,
    its captions (`.vtt`) and the timings into the course's visuals file. Then check the file again.
 
