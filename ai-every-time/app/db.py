@@ -443,6 +443,20 @@ CREATE TABLE IF NOT EXISTS referral_rewards (
 );
 CREATE INDEX IF NOT EXISTS idx_referral_rewards_user ON referral_rewards(user_id);
 -- Emails about billing and from campaigns (app/campaigns.py), each sent at most once: `key` tells them apart.
+-- What a learner's companion wrote to them unasked (app/outreach.py): the note that pops up when they come back
+-- (kind 'note': its two messages and three replies) and emails (kind 'email': the chat version of it). Accepted when
+-- they reply, which puts the companion's words into their chat first.
+CREATE TABLE IF NOT EXISTS companion_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    companion_id INTEGER NOT NULL REFERENCES companions(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('note', 'email')),
+    day TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    accepted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_companion_notes_user ON companion_notes(user_id, kind, day);
 CREATE TABLE IF NOT EXISTS email_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

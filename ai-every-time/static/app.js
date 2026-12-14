@@ -594,6 +594,7 @@ async function router() {
   $("#banner").textContent = state.me?.ai_problem
     || "Demo mode: companions use templated replies. Set ANTHROPIC_API_KEY on the server for real AI conversations and content.";
   upgradePop();
+  companionNote();  // before partner offers, which wait for it
   partnerOffers();
   if (!found) { viewNotFound(); return; }
   const { m, view, needsAuth, members } = found;
@@ -1822,6 +1823,8 @@ async function viewCompanions() {
    who isn't signed in, who the companion is, what they teach and write, and a way to chat that starts with an account. */
 async function viewCompanion(m, q = new URLSearchParams()) {
   const about = q.get("about") || q.get("post");  // ?post=<id> in links from before
+  // From a companion's email: its message goes into the chat first, so a reply follows on from it.
+  if (state.me && /^\d+$/.test(q.get("note") || "")) await api(`/api/companion-notes/${q.get("note")}/accept`, { method: "POST" }).catch(() => {});
   const c = await api(`/api/companions/${encodeURIComponent(m[1])}`);
   // Its address in words, whatever it was opened by (its id, in a link from before addresses had them).
   if (location.pathname !== to.companion(c)) history.replaceState(null, "", to.companion(c) + location.search);
@@ -2061,6 +2064,11 @@ async function viewCompanion(m, q = new URLSearchParams()) {
     }
   });
   if (contextPost) input.focus();
+  // A reply from the companion's note goes straight into the chat; one tapped in an email waits in the box, to send.
+  const said = takeSaid(id), draft = (q.get("draft") || "").slice(0, 400);
+  if (q.has("note") || q.has("draft")) history.replaceState(null, "", to.companion(c));
+  if (said) { input.value = said; $("#composer").requestSubmit(); }
+  else if (draft) { input.value = draft; input.focus(); }
 }
 
 /* A companion's page for a visitor who isn't signed in: who they are, what they teach and write, and a way to chat with
@@ -5105,10 +5113,111 @@ function partnerOffers() {
   if (asked && $("#partnerAd")) { $("#partnerAd").remove(); padState.showing = null; }
   const due = () => {
     if (nav !== padState.nav || padState.showing || $("#partnerAd") || (!asked && padDay().off)) return;
-    if (padBusy()) { padState.wait = setTimeout(due, 1000); return; }  // once they've finished typing, or closed the dialog
+    // Once they've finished typing or closed the dialog, and after the companion's note (app.js's companionNote).
+    if (padBusy() || (!asked && (cnState.pending || $("#companionNote")))) { padState.wait = setTimeout(due, 1000); return; }
     padShow(asked && asked !== "1" ? asked : null);
   };
   padState.wait = setTimeout(due, asked ? 0 : PAD.delay);
+}
+
+/* ---------------------------------------------------------- the companion's note */
+
+/* Once a visit, a few seconds after a signed-in learner opens the site, their companion pops up with a note (GET
+   /api/companion-note, written by app/outreach.py): its photo and name, two short messages that pick up where they left
+   off, three replies to tap and a box to answer in their own words. Answering opens the chat, with the note saved
+   into it first (so the companion's answer follows on) and their reply sent. "Not now" or × closes it for the visit,
+   "Pause for today" until tomorrow. Not on pages for signing in or setting up, the companion's own chat or staff
+   pages, while typing or a dialog is open, or before the learner has set up. While it's on its way or up, partner
+   offers wait; they start again with the next page. */
+const CN_DELAY = 4000, CN_VISIT = "aiet-companion-note", CN_PAUSE = "aiet-companion-note-paused";
+const cnState = { pending: false, wait: 0 };
+const cnSeen = () => { try { return sessionStorage.getItem(CN_VISIT) === "1"; } catch { return false; } };
+const cnPaused = () => { try { return localStorage.getItem(CN_PAUSE) === new Date().toLocaleDateString("en-CA"); } catch { return false; } };
+const cnPage = () => !/^\/($|signin|signup|reset-password|get-started|staff|companions\/[^/]+$)/.test(location.pathname);
+
+function companionNote() {
+  clearTimeout(cnState.wait);
+  if (!state.me?.onboarded || cnSeen() || cnPaused() || !cnPage() || $("#companionNote")) { cnState.pending = false; return; }
+  cnState.pending = true;  // partner offers wait for it
+  const nav = state.nav;
+  const due = async () => {
+    if (nav !== state.nav) return;
+    if (padBusy()) { cnState.wait = setTimeout(due, 1000); return; }  // once they've finished typing, or closed the dialog
+    try { sessionStorage.setItem(CN_VISIT, "1"); } catch {}
+    const note = await fetch("/api/companion-note", { credentials: "same-origin" }).then((r) => (r.status === 200 ? r.json() : null)).catch(() => null);
+    if (!note || nav !== state.nav || $("#companionNote")) { cnState.pending = false; return; }
+    cnShow(note);
+  };
+  cnState.wait = setTimeout(due, CN_DELAY);
+}
+
+function cnShow(note) {
+  const c = note.companion, first = esc(c.persona.name.split(" ")[0]);
+  const el = document.createElement("aside");
+  el.id = "companionNote";
+  el.className = "cn";
+  el.setAttribute("aria-label", `A note from ${c.persona.name}`);
+  el.innerHTML = `<div class="cn-head">
+      <span class="cn-face">${avatarImg(c, 48)}<i aria-hidden="true"></i></span>
+      <span class="cn-who"><b>${esc(c.persona.name)}</b><span>Your AI Learning Companion</span></span>
+      <button type="button" class="cn-x" data-close aria-label="Close" title="Close">${PAD_X}</button></div>
+    <div class="cn-msgs" aria-live="polite"><div class="cn-typing" aria-label="${first} is writing"><i></i><i></i><i></i></div></div>
+    <div class="cn-chips" hidden>${note.replies.map((r) => `<button type="button" data-reply>${esc(r)}</button>`).join("")}</div>
+    <form class="cn-in" hidden><input name="reply" maxlength="400" autocomplete="off" placeholder="Reply to ${first}…" aria-label="Reply to ${first}">
+      <button aria-label="Send">${PAD_ARROW}</button></form>
+    <div class="cn-foot"><button type="button" class="pad-link" data-close>Not now</button><span aria-hidden="true">·</span>
+      <button type="button" class="pad-link" data-pause>Pause for today</button></div>`;
+  document.body.appendChild(el);
+  // A moment of writing, then the messages, one after the other.
+  const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const msgs = $(".cn-msgs", el);
+  setTimeout(() => {
+    msgs.innerHTML = "";
+    note.bubbles.forEach((b, i) => setTimeout(() => {
+      msgs.insertAdjacentHTML("beforeend", `<div class="cn-b">${esc(b)}</div>`);
+      if (i === note.bubbles.length - 1) { $(".cn-chips", el).hidden = false; $(".cn-in", el).hidden = false; }
+    }, quick ? 0 : i * 700));
+  }, quick ? 0 : 1200);
+  const answer = async (text) => {
+    text = text.trim();
+    if (!text) return;
+    el.classList.add("sending");
+    try {
+      await api(`/api/companion-notes/${note.id}/accept`, { method: "POST" });
+      sessionStorage.setItem("aiet-say", JSON.stringify({ id: c.id, text }));
+    } catch {}
+    cnClose();
+    navigate(to.companion(c));
+  };
+  el.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) cnClose();
+    else if (e.target.closest("[data-pause]")) { try { localStorage.setItem(CN_PAUSE, new Date().toLocaleDateString("en-CA")); } catch {} cnClose(); }
+    else if (e.target.closest("[data-reply]")) answer(e.target.closest("[data-reply]").textContent);
+  });
+  $(".cn-in", el).addEventListener("submit", (e) => { e.preventDefault(); answer(e.target.reply.value); });
+}
+
+function cnClose() {
+  const el = $("#companionNote");
+  cnState.pending = false;
+  // Partner offers start again with the next page, not straight after.
+  padState.nav++;
+  clearTimeout(padState.wait);
+  if (!el) return;
+  el.classList.add("leaving");
+  setTimeout(() => el.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("#companionNote") && !$("#dialog")?.open && !e.defaultPrevented) cnClose();
+});
+
+/* A reply from the companion's note waiting for its chat: taken once. */
+function takeSaid(companionId) {
+  try {
+    const said = JSON.parse(sessionStorage.getItem("aiet-say") || "null");
+    sessionStorage.removeItem("aiet-say");
+    return said && said.id === companionId ? String(said.text || "").slice(0, 400) : "";
+  } catch { return ""; }
 }
 
 /* ------------------------------------------------------------------ pricing */
