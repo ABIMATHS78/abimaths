@@ -20,7 +20,7 @@ from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
 from app import (about, account, analytics, auth, billing, campaigns, catalog, companions, content, course_guide,
                  courses, db, digest, guides, insights, learning, legacy, llm, outreach, pages, photos, push,
-                 reactions, referrals, reminders, staff, tokens, usage)
+                 reactions, referrals, reminders, staff, tokens, usage, visuals)
 from app import plans, seo
 from app.avatar import render_initials, render_svg
 from app.config import settings
@@ -42,6 +42,7 @@ def _spawn(coro) -> None:
 async def lifespan(_: FastAPI):
     db.init_db()
     catalog.data()  # read the courses now, so a course file that doesn't fit stops the app here, saying which
+    visuals.all_visuals()  # and their infographics and explainers
     courses.forget_changed_lessons()
     companions.seed_starters()
     guides.seed()  # before first posts: a starter with guides has posted already

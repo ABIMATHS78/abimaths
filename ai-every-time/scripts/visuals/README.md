@@ -1,0 +1,83 @@
+# Course visuals: infographics and explainer videos
+
+Every lesson gets an **infographic**, and every module gets an **explainer video** narrated by its instructor. Both
+live in `app/course_visuals/<course-slug>.json` and are drawn by the site (`static/visuals.js`, `static/visuals.css`);
+the format and its limits are in `app/visuals.py`. Check a file with
+`python -m app.visuals check <course-slug>`; the app won't start with a file that doesn't fit.
+
+```json
+{"infographics": {"<lesson id>": {...}}, "explainers": {"<lesson id>": {...}}}
+```
+
+Lesson ids are `course-<course-slug>-<module>-<lesson>`, e.g. `course-feature-engineering-model-evaluation-3-1`.
+`app/course_visuals/feature-engineering-model-evaluation.json` is the approved example: copy its standard.
+
+## Ground rules
+
+- **Teach what the lesson teaches.** Take facts, numbers, names and code from the lesson's `objectives`,
+  `key_points`, walkthrough and the module's lab in `app/course_data/<course-slug>.json`. Don't invent statistics,
+  results or claims. Numbers made up to illustrate (scores of a toy example) are fine when they're plainly an
+  example and consistent with the lesson.
+- **Be correct.** Code must run as written for the library the lesson uses; API names must be real. When unsure,
+  leave it out.
+- **One idea per panel or scene,** concrete and specific to this lesson. No filler ("AI is changing the world").
+- **Plain, warm English**, in the instructor's voice for explainers (their persona is in
+  `app/starter_companions.py`: country, interests, teaching style, signature phrase).
+- No emoji; no markdown in text fields.
+
+## Infographics (one per lesson)
+
+- `title`: the lesson's title. `subtitle`: what the learner gets from it, one line. `takeaway`: one sentence.
+- 4 or 5 `panels` (3 to 6 allowed). Mix kinds: at least one that *shows* the idea (`blocks`, `bars`, `steps`,
+  `compare`, `stats`, `table`) and one that's practical (`code`, `list`, `definition`). Give each a short `title`.
+  A `note` under a panel says what to notice.
+- Panel kinds (limits are in `app/visuals.py`):
+  - `steps`: 2–6 numbered steps `{title, text}`, for a process or workflow.
+  - `compare`: `left`/`right` `{label, tone, points[]}`, for two approaches, before/after, do/don't.
+  - `stats`: 1–4 big `{value, label, tone}`; `value` is short ("0.82", "± 0.02", "10×", "O(n log n)").
+  - `blocks`: rows of coloured cells, for folds, splits, layers, time windows, pipelines or matrices: a `legend`
+    of keys `{label, tone}` and `rows` `{label, cells: [keys], value}`. `show_text` writes each cell's label on it.
+  - `bars`: 2–8 `{label, value, display, tone}`, for a comparison of magnitudes; `max` sets the full length.
+  - `code`: up to 14 lines of 72 characters; `highlight` up to 3 exact snippets of it.
+  - `list`: 2–6 `{text, icon}` with icon `check`, `cross`, `warn`, `tip` or `dot`: rules, pitfalls, a checklist.
+  - `definition`: `{term, text, example}`.
+  - `table`: 2–4 `columns`, 2–6 `rows`.
+- Tones: `brand` (violet, the main thing), `accent` (coral, the highlighted or tested part), `good` (green), `bad`
+  (red), `warn` (amber), `info` (sky), `muted` (grey). Use them consistently: good is good, bad is bad.
+
+## Explainer videos (one per module)
+
+Attach each to the lesson that introduces the module's central idea (usually its first lesson), keyed by that
+lesson's id. 80–110 seconds: **5 to 8 scenes**, about **220–270 words** of narration in all, at most 45 words a scene.
+
+- `title`: the concept (2–5 words). `subtitle`: the module's angle, one line.
+- Each scene: `heading` (the chapter name, shown on screen), `say` (the narration), `visual` (one panel), and
+  optional `captions` (the written form of each sentence, one per sentence of `say`, for when spoken and written
+  forms differ, as with code).
+- **The arc**, as in the example:
+  1. *Hook*: a question, a surprising number or a short story from the instructor's world (`hook` or
+     `statement`). Make the learner want the answer.
+  2. *Why it matters / the problem* (`compare`, `bars`, `statement`).
+  3. *The mechanism* (`steps`, `blocks`, `compare`): how it works, one step at a time.
+  4. *A concrete example* with numbers (`stats`, `bars`, `blocks`, `table`).
+  5. *In practice*: the code or tool from the lesson (`code`, `steps`), or the pitfalls (`list`).
+  6. *Recap* (`list` of 3–4 checks). The instructor may end with their signature phrase.
+- **`say` is written to be read aloud**: no code, brackets, underscores or symbols. Say "cross val score", "cv equal
+  to five", "ninety-five percent", "Stratified K Fold"; put the written form in `captions` and the code in the
+  visual. Short sentences. Contractions are fine. Each sentence ends with `.`, `?` or `!`.
+- The visual shows exactly what's being said, appearing part by part as the scene plays (so put a scene's parts
+  in the order they're mentioned).
+
+## Narrating and building an explainer
+
+1. The voice: `app/course_visuals/voices.json` gives each instructor's ElevenLabs `voice_id` (the module's
+   `instructor`, else the course's first instructor).
+2. For each scene in order, generate speech of exactly its `say` with the ElevenLabs connector
+   (`creative_generate_speech`: `model_id` `eleven_v4`, `generations_count` 1, the instructor's `voice_id`; one flow
+   per course). Never call it twice for the same scene to retry: each call is charged.
+3. When they're done (`creative_get_flow_run_status`), download each `content_url` to
+   `scripts/visuals/clips/<course-slug>/<lesson id>/s1.mp3`, `s2.mp3`, … (scene order). The clips aren't kept in git.
+4. `python scripts/visuals/build_audio.py <course-slug>` writes `static/explainers/<course-slug>/<lesson id>.m4a`,
+   its captions (`.vtt`) and the timings into the course's visuals file. Then check the file again.
+
+To render an explainer as an MP4 (for YouTube), see `render_mp4.js`.

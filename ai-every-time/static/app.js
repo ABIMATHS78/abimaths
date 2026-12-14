@@ -4336,6 +4336,42 @@ async function playerLesson({ c, slug, item, next, nav, box, go }) {
     $("#playWalk", walk).addEventListener("click", (e) => playWalkthrough(walk, lesson.walkthrough, t.id, e.currentTarget));
   }
   wireTutor(box, t, item.id);
+  if (lesson.infographic || lesson.explainer) lessonVisuals(box, lesson, t);
+}
+
+/* A lesson's infographic and explainer video (app/visuals.py), drawn by static/visuals.js, which loads with its styles
+   the first time a lesson has them. The explainer plays under the instructor's name; the infographic follows the
+   lesson's key ideas, or ends the lesson where it has no such section. */
+const loadVisuals = (() => {
+  let ready = null;
+  return () => ready ||= new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "/static/visuals.css";
+    const js = document.createElement("script");
+    js.src = "/static/visuals.js"; js.onload = resolve; js.onerror = () => { ready = null; reject(new Error("The lesson's visuals didn't load")); };
+    document.head.append(css, js);
+  });
+})();
+async function lessonVisuals(box, lesson, t) {
+  try { await loadVisuals(); } catch { return; }
+  if (!box.isConnected) return;
+  const V = window.AIETVisuals;
+  const ctx = { course: lesson.course.title, module: lesson.course.module, lesson: lesson.course.lesson, next: lesson.next_title,
+    signature: t.signature, teacher: { name: t.name, flag: t.flag, avatar: avatarUrl({ id: t.id, updated_at: t.updated_at }) } };
+  const art = $(".lesson-item", box);
+  if (lesson.explainer) {
+    const holder = document.createElement("div");
+    const after = $(".video", art) || $(".row.spread", art);
+    after.insertAdjacentElement("afterend", holder);
+    V.explainer(holder, lesson.explainer, ctx);
+  }
+  if (lesson.infographic) {
+    const body = $("#lessonBody", art), heads = [...body.querySelectorAll("h2, h3")];
+    const key = heads.findIndex((h) => /key ideas|key points/i.test(h.textContent));
+    const html = V.infographic(lesson.infographic, ctx);
+    if (key >= 0 && heads[key + 1]) heads[key + 1].insertAdjacentHTML("beforebegin", html);
+    else body.insertAdjacentHTML("beforeend", html);
+  }
 }
 
 async function playerLab({ slug, item, nav, box }) {

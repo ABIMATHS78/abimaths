@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app import auth, billing, catalog, companions, content, db, tutor, usage
+from app import auth, billing, catalog, companions, content, db, tutor, usage, visuals
 from app.curriculum import PATHS, PATHS_BY_ID, LearningPath, Lesson, find_lesson, lesson_brief, path_from_dict
 
 router = APIRouter(prefix="/api")
@@ -348,15 +348,17 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
     course = {"course": {"slug": place.course.slug, "title": place.course.title, "module": place.m, "lesson": place.n,
                          "module_title": place.module.title},
               "walkthrough": place.lesson.walkthrough.model_dump() if place.lesson.walkthrough else None,
-              "video": place.lesson.video} if place and place.lesson else {}
+              "video": place.lesson.video} | visuals.for_lesson(lesson_id) if place and place.lesson else {}
     return course | {
         "id": lesson.id, "title": lesson.title, "minutes": lesson.minutes, "objectives": list(lesson.objectives),
         "body": body, "status": stats.get("status", "started"), "best_score": stats.get("best"),
         "path": {"id": path.id, "title": path.title},
         "prev": path.lessons[idx - 1].id if idx > 0 else None,
         "next": path.lessons[idx + 1].id if idx + 1 < len(path.lessons) else None,
+        "next_title": path.lessons[idx + 1].title if idx + 1 < len(path.lessons) else None,
         "teacher": {"id": teacher["id"], "name": teacher["persona"]["name"], "flag": teacher["persona"]["flag"],
-                    "updated_at": teacher["updated_at"]},
+                    "updated_at": teacher["updated_at"],
+                    "signature": (teacher["persona"].get("writing_style") or {}).get("signature_phrase", "")},
     }
 
 
