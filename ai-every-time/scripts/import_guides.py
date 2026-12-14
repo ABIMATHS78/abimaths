@@ -15,6 +15,7 @@ On the way the text is repaired. The site's pipeline had damaged it in three way
 - Hyphens became spaces: "multi agent", "pre trained", "real time data", "end to end".
 - A guide's last paragraph could end in a stray bold marker: "today.**."
 
+Companions' names lose their accents, as the site now writes them ("Fatimà Diallò" becomes "Fatima Diallo").
 Spelling slips are corrected from a reviewed list, and scripts/guide_edits.json holds editorial changes to
 titles, summaries and topics, by article id. Each guide keeps the address of its graphic on the site; the app
 shows the corrected copy of it in static/guides/ (see scripts/graphics/README.md).
@@ -28,6 +29,7 @@ import gzip
 import json
 import re
 import sys
+import unicodedata
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -619,6 +621,25 @@ def starter_slugs() -> set[str]:
         return {row["slug"] for row in csv.DictReader(f)}
 
 
+def without_accents(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text.replace("ð", "d").replace("Ð", "D"))
+                   if not unicodedata.combining(c))
+
+
+def _name_words() -> frozenset:
+    with (APP / "starter_companions.csv").open(encoding="utf-8", newline="") as f:
+        return frozenset(w for row in csv.DictReader(f) for w in row["name"].split())
+
+
+def plain_names(text: str, words: frozenset | None = None) -> str:
+    """The companions' names as the site writes them now, without accents: the guides on the old site had them with
+    ("My name is Fatimà Diallò" becomes "My name is Fatima Diallo"). Only words that are part of a companion's name
+    change; other accented words ("café", "Thiès") stay as they are."""
+    words = _name_words() if words is None else words
+    return re.sub(r"[^\W\d_]+", lambda m: plain if (plain := without_accents(m.group(0))) != m.group(0) and plain in words
+                  else m.group(0), text)
+
+
 def minutes(body: str) -> int:
     words = len(re.findall(r"\w+", _FENCE.sub(lambda m: m.group(3), body)))
     return max(1, round(words / WORDS_PER_MINUTE))
@@ -640,6 +661,8 @@ def convert(row: dict, slug: str, edits: dict) -> dict:
     }
     for old, new in edit.get("body", {}).items():
         guide["body"] = guide["body"].replace(old, new)
+    for key in ("title", "summary", "body"):
+        guide[key] = plain_names(guide[key])
     guide["minutes"] = minutes(guide["body"])
     guide["image"] = row.get("imageUrl") or None
     return guide
