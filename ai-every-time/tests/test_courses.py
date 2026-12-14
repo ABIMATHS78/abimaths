@@ -121,11 +121,11 @@ def test_course_lessons_are_taught_by_their_module_instructor_with_the_walkthrou
     from app import catalog, db
 
     lesson = client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 4, 1)}").json()
-    assert lesson["teacher"]["name"] == "Dontè Jacksoneè"
+    assert lesson["teacher"]["name"] == "Donte Jacksonee"
     assert lesson["course"] == {"slug": SLUG, "title": "Python Programming with PyCharm", "module": 4, "lesson": 1,
                                 "module_title": "Debugging like a professional"}
     assert lesson["walkthrough"]["tool"] == "PyCharm" and lesson["walkthrough"]["steps"][0]["keys"]["win"] == "Ctrl+F8"
-    assert client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 2, 1)}").json()["teacher"]["name"] == "Vladimìr Novàk"
+    assert client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 2, 1)}").json()["teacher"]["name"] == "Vladimir Novak"
     with db.connect() as conn:  # cached for the instructor, like any lesson
         assert conn.execute("SELECT COUNT(*) FROM lesson_content WHERE lesson_id LIKE 'course-%'").fetchone()[0] == 2
 

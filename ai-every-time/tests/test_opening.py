@@ -32,7 +32,7 @@ def test_a_companion_starts_a_new_chat_from_the_learner_s_interests(client):
     r = opening(client, amahle["id"])
     assert r.status_code == 200
     first = r.text
-    assert first.startswith("Hi Ada! I'm Amahlé Ndlovù from South Africa.") and "you're into football" in first
+    assert first.startswith("Hi Ada! I'm Amahle Ndlovu from South Africa.") and "you're into football" in first
     assert conversation(client, amahle["id"]) == [("assistant", first)]  # kept as the chat's first message
     assert opening(client, amahle["id"]).status_code == 204  # only once
     assert client.post(f"/api/companions/{amahle['id']}/chat", json={"message": "Yes please!"}).status_code == 200
@@ -83,7 +83,7 @@ def test_claude_writes_the_opening_and_it_stays_in_the_conversation(claude, clie
     asked = claude.streamed
     assert asked["messages"] == [{"role": "user", "content": "(Ada has opened a chat with you.)"}]
     shared, stable, learner = asked["system"]
-    assert stable["cache_control"] == {"type": "ephemeral"} and "Amahlé" in stable["text"]  # the prefix chat caches
+    assert stable["cache_control"] == {"type": "ephemeral"} and "Amahle" in stable["text"]  # the prefix chat caches
     assert shared["cache_control"] == {"type": "ephemeral"} and "# Every course, by subject" in shared["text"]
     assert "Interests (draw examples from them when it helps): football, cooking" in learner["text"]
     assert "# Start the conversation" in learner["text"] and "Start from their interests" in learner["text"]

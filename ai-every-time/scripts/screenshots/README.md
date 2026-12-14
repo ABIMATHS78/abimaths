@@ -32,13 +32,13 @@ window with the phone beside them. The screenshots are left exactly as they were
 | `01-welcome` | The welcome page, with the companions' faces | |
 | `02-signup` | The sign-up form filled in: level, goals and interests (football, cooking, Afrobeats) | |
 | `03-choose` | Choosing a companion: all 103, by region | |
-| `04-chat-opener` | Amahlé Ndlovù starting the chat from Amara's interests | yes |
-| `05-chat-reply` | Amara's reply and Amahlé's answer | yes |
-| `06-customise` | Customising Agnieszka Kowalskà, with her photo | |
+| `04-chat-opener` | Amahle Ndlovu starting the chat from Amara's interests | yes |
+| `05-chat-reply` | Amara's reply and Amahle's answer | yes |
+| `06-customise` | Customising Agnieszka Kowalska, with her photo | |
 | `07-customise-face` | The face controls, and the choice between the photo and a drawn face | |
 | `08-guide` | A guide (Mastering DuckDB), with its corrected graphic | |
 | `09-learn` | The learning paths | |
-| `10-lesson` | A lesson in Amahlé's voice | yes |
+| `10-lesson` | A lesson in Amahle's voice | yes |
 | `11-quiz` | A quiz on it | yes |
 | `12-quiz-results` | The results, with explanations | yes |
 | `13-feed` | The feed | yes |

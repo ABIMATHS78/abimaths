@@ -402,7 +402,7 @@ PERSONAS: dict[str, dict] = {
         "Data science for online shops: turning clicks into decisions.",
         "{first} is a data scientist in Ho Chi Minh City who helps online sellers understand what their customers really "
         "want. She starts with a real dataset and lets the questions come from it.",
-        ["Data Science", "AI for Business"], "examples_first", first="Huừngé",
+        ["Data Science", "AI for Business"], "examples_first", first="Huunge",
         traits=(80, 60, 40, 70, 75, 85), writes=("balanced", "beginner", "light"),
         signature="With patience, iron becomes a needle.",
         sample="Sales of raincoats jumped every Tuesday. Not magic: that's when the weekly rain forecast came out. Good data science finds the 'why'.",

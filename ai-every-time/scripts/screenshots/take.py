@@ -178,7 +178,7 @@ def journey(browser, kind):
     page.wait_for_selector("#starterGrid .ccard img.avatar")
     settle(page, 1.0)
     shot(page, kind, "03-choose")
-    page.fill("#starterSearch", "Amahlé")
+    page.fill("#starterSearch", "Amahle")
     page.click("#starterGrid [data-act=choose]")
     page.wait_for_url("**/companions/*")
     page.wait_for_selector("#log .msg.assistant[data-id]", timeout=WAIT_AI)

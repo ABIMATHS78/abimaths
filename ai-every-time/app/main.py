@@ -18,9 +18,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
-from app import (about, account, analytics, auth, billing, campaigns, catalog, companions, content, course_guide, courses, db,
-                 digest, guides, insights, learning, legacy, llm, pages, photos, push, reactions, referrals, reminders,
-                 staff, tokens, usage)
+from app import (about, account, analytics, auth, billing, campaigns, catalog, companions, content, course_guide,
+                 courses, db, digest, guides, insights, learning, legacy, llm, outreach, pages, photos, push,
+                 reactions, referrals, reminders, staff, tokens, usage)
 from app import plans, seo
 from app.avatar import render_initials, render_svg
 from app.config import settings
@@ -51,6 +51,7 @@ async def lifespan(_: FastAPI):
         _spawn(content.autogen_loop())
     if digest.email_available():
         _spawn(digest.digest_loop())
+        _spawn(outreach.loop())
     if push.available():
         _spawn(push.push_loop())
     if digest.email_available() or billing.payments():
@@ -80,6 +81,7 @@ app.include_router(billing.router)
 app.include_router(referrals.router)
 app.include_router(referrals.links)
 app.include_router(campaigns.router)
+app.include_router(outreach.router)
 app.include_router(analytics.router)
 app.include_router(legacy.router)
 app.include_router(tokens.router)

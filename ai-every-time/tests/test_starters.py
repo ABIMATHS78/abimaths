@@ -3,6 +3,7 @@
 import asyncio
 import csv
 import io
+import json
 import time
 
 import httpx
@@ -68,9 +69,9 @@ def test_names_and_counts_come_from_the_csv(tmp_path):
 
     text = CSV_PATH.read_text(encoding="utf-8")
     renamed = tmp_path / "renamed.csv"
-    renamed.write_text(text.replace("Amahlé Ndlovù,", "Amahle Ndlovu,").replace(",31498\n", ',"40,000"\n'), encoding="utf-8")
+    renamed.write_text(text.replace("Amahle Ndlovu,", "Amahle Nkosi,").replace(",31498\n", ',"40,000"\n'), encoding="utf-8")
     s = load(renamed)["amahle-ndlovu"]
-    assert s.persona.name == "Amahle Ndlovu" and s.persona.bio.startswith("Amahle is a data scientist")
+    assert s.persona.name == "Amahle Nkosi" and s.persona.bio.startswith("Amahle is a data scientist")
     assert s.followers == 40000  # thousands separators are fine
 
     # A row the site can't read stops it from starting, rather than its companion being removed.
@@ -125,7 +126,7 @@ def test_starters_are_listed_most_followed_first(client):
 def test_welcome_faces_are_public(client):
     faces = client.get("/api/starters/faces").json()  # signed out
     assert len(faces) == 8 and faces[0]["name"] == "Mojeed Abisiga"
-    assert {f["name"] for f in faces[:7]} >= {"Agnieszka Kowalskà", "Arohà Ngàta", "Aleksandrà Sorokinà"}
+    assert {f["name"] for f in faces[:7]} >= {"Agnieszka Kowalska", "Aroha Ngata", "Aleksandra Sorokina"}
 
 
 def test_upgrading_retires_the_old_starters(client, monkeypatch):
@@ -424,7 +425,7 @@ def test_first_posts_are_capped(client, monkeypatch):
         client.delete(f"/api/companions/{amahle['id']}/follow")
         client.post(f"/api/companions/{amahle['id']}/follow")
     time.sleep(0.2)
-    assert asked == ["Amahlé Ndlovù"]  # once, not once per follow
+    assert asked == ["Amahle Ndlovu"]  # once, not once per follow
 
     others = [c for c in starters(client) if not c["following"] and c["id"] != amahle["id"]][:30]
     for c in others:
@@ -436,7 +437,7 @@ def test_first_posts_are_capped(client, monkeypatch):
     with db.connect() as conn:
         conn.execute("UPDATE companions SET retired = 1 WHERE id = ?", (amahle["id"],))
     assert asyncio.run(content.first_post(content.companions.get(amahle["id"]))) is None
-    assert asked.count("Amahlé Ndlovù") == 1
+    assert asked.count("Amahle Ndlovu") == 1
 
 
 def test_scheduled_posts_go_to_followed_starters_a_few_at_a_time(client):
@@ -458,3 +459,30 @@ def test_scheduled_posts_go_to_followed_starters_a_few_at_a_time(client):
         new = [r[0] for r in conn.execute("SELECT companion_id FROM posts ORDER BY id DESC LIMIT 3")]
         assert conn.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == before + 3
     assert set(new) <= followed
+
+
+def test_companion_names_have_no_accents():
+    import unicodedata
+
+    from app.starter_companions import STARTERS
+
+    for s in STARTERS.values():
+        assert not any(unicodedata.combining(c) for c in unicodedata.normalize("NFKD", s.persona.name)), s.persona.name
+        assert "ð" not in s.persona.name.lower()
+
+
+def test_a_starter_renamed_takes_its_new_name_into_its_posts(client):
+    """Its own posts (which name it) follow it to the new spelling; chats and other companions' posts don't change."""
+    from app import companions, db
+
+    amahle = companions.starter("amahle-ndlovu")
+    with db.connect() as conn:
+        old = amahle["persona"] | {"name": "Amahlé Ndlovù"}
+        conn.execute("UPDATE companions SET persona = ? WHERE id = ?", (json.dumps(old), amahle["id"]))
+        conn.execute("INSERT INTO posts (companion_id, title, body, topic, created_at) VALUES (?, ?, ?, 'AI', ?)",
+                     (amahle["id"], "Amahlé's fairness check", "Hi, I'm Amahlé Ndlovù. Amahlé here again.", db.now()))
+    companions.seed_starters()
+    with db.connect() as conn:
+        post = conn.execute("SELECT title, body FROM posts WHERE companion_id = ? ORDER BY id DESC LIMIT 1", (amahle["id"],)).fetchone()
+    assert companions.starter("amahle-ndlovu")["persona"]["name"] == "Amahle Ndlovu"
+    assert (post["title"], post["body"]) == ("Amahle's fairness check", "Hi, I'm Amahle Ndlovu. Amahle here again.")

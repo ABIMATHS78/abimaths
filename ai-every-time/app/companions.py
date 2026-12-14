@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import secrets
+import unicodedata
 
 from fastapi import HTTPException
 
@@ -38,6 +39,23 @@ def _forget_lessons(conn, companion_id: int) -> None:
     conn.execute("DELETE FROM lesson_content WHERE companion_id = ?", (companion_id,))
 
 
+def _without_accents(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text.replace("ð", "d").replace("Ð", "D"))
+                   if not unicodedata.combining(c))
+
+
+def _rename_in_posts(conn, companion_id: int, old: str, new: str) -> None:
+    """A starter renamed in the CSV takes its new name into its own posts, which often name it. When only the accents
+    went ("Amahlé Ndlovù" to "Amahle Ndlovu"), each word of the name does too ("Amahlé here"). Chats keep what was
+    said, and the posts' addresses stay the same."""
+    pairs = [(old, new)]
+    if _without_accents(old) == new:
+        pairs += [(w, _without_accents(w)) for w in old.split() if _without_accents(w) != w]
+    for was, now in pairs:
+        conn.execute("UPDATE posts SET title = REPLACE(title, :was, :now), body = REPLACE(body, :was, :now), "
+                     "summary = REPLACE(summary, :was, :now) WHERE companion_id = :id", {"was": was, "now": now, "id": companion_id})
+
+
 def seed_starters() -> None:
     """Make the starter companions match app/starter_companions.csv: add new ones, update the ones that changed,
     and retire the ones it no longer lists. A retired starter is kept, with its chats, memories and posts, for the
@@ -60,6 +78,8 @@ def seed_starters() -> None:
                     conn.execute("DELETE FROM companion_photos WHERE companion_id = ?", (row["id"],))
                 if _teaching(json.loads(row["persona"])) != _teaching(s.persona):
                     _forget_lessons(conn, row["id"])
+                if (was := json.loads(row["persona"]).get("name", "")) and was != s.persona.name:
+                    _rename_in_posts(conn, row["id"], was, s.persona.name)
                 conn.execute(f"UPDATE companions SET {', '.join(f'{k} = ?' for k in STARTER_FIELDS)}, updated_at = ? "
                              "WHERE id = ?", (*values, ts, row["id"]))
         for slug, row in existing.items():
