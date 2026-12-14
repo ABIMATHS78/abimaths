@@ -85,6 +85,7 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 - **Payments:** Stripe checkout with a free trial on the first paid plan, plan changes, the billing portal and webhooks (`app/billing.py`).
 - **Companions reaching out:** a note from the learner's companion once a visit, and up to 2 emails a week after 2 days away (`app/outreach.py`; the note's pop-up is `companionNote` in `static/app.js`). See the README's Companions reaching out.
 - **Partner offers:** sponsored pop-ups for the CJ affiliate partners (`static/partners/`, built by `scripts/partners/build.py` from CJ's partner sheet; shown by `partnerOffers` in `static/app.js`). See the README's Partner offers.
+- **Course visuals (December 2026, in progress):** an infographic for every lesson and a narrated explainer video for every module, in the instructor's voice (`app/course_visuals/`, `static/visuals.js`; see the README's Course visuals). Being written and narrated course by course; `python -m app.visuals check` shows how far each course has got.
 - **Price rise (December 2026):** prices went up tenfold for new subscribers; anyone subscribed before keeps the old prices (`plans.LEGACY`, `billing.grandfathered()`). See the README's Plans and payments.
 
 **Open items, roughly in priority order:**
@@ -94,8 +95,9 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 4. **Course intro videos for the other courses:**
    - Six JetBrains courses are ready to render but were blocked when the ElevenLabs credit ran out: pandas, Statistics, Machine Learning Foundations, and the three guided projects. That's about 520,000 credits.
    - The other ~89 courses have no video yet. That's about 85,000 to 90,000 credits per 15–16 s video at 720p, so agree the budget with the owner first.
-5. **TestFlight build:** make a new one (Actions → iOS release) if it hasn't been done since 9 Nov, so testers get the "updating" screen.
-6. **Search Console:** check the Page indexing report every week or two. The old `/article/…` news stories answer 410 and will drop out over time; anything else that grows needs a look.
+5. **Course visuals:** finish writing and narrating the rest of the courses (scripts/visuals/README.md), then, when the owner says so, render the explainers to MP4 and upload them to YouTube.
+6. **TestFlight build:** make a new one (Actions → iOS release) if it hasn't been done since 9 Nov, so testers get the "updating" screen.
+7. **Search Console:** check the Page indexing report every week or two. The old `/article/…` news stories answer 410 and will drop out over time; anything else that grows needs a look.
 
 ## 7. Useful places in the code
 
@@ -107,5 +109,6 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 | `app/billing.py`, `app/plans.py` | Stripe, plans, trials, the paywall |
 | `app/courses.py`, `app/catalog.py`, `app/course_data/` | Courses (one JSON file each) |
 | `app/about.py`, `app/events.py` | About page and Events data |
+| `app/visuals.py`, `app/course_visuals/`, `scripts/visuals/` | Lesson infographics and explainer videos, their narration and MP4 export |
 | `static/app.js`, `static/styles.css` | The whole front end |
 | `tests/` | Tests; `test_seo.py`, `test_pages.py` and `test_courses.py` cover most of the above |

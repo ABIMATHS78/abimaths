@@ -189,6 +189,14 @@ Each course is a JSON file in `app/course_data/`, named after its slug, and `tra
 - **Progress follows positions**: a lesson's id is `course-{slug}-{module}-{lesson}`, so add lessons at the end of a module and modules at the end of a course, rather than reordering or removing those learners have started.
 - **Products and exams.** A course that uses a JetBrains IDE or Cisco's tools says on its page that it's independent of them. Courses aligned with an exam follow its published topics; they don't give that certification.
 
+### Course visuals: infographics and explainer videos
+
+Lessons come with an **infographic** (the lesson's ideas as 3 to 6 panels: steps, comparisons, numbers, bars, block diagrams, tables, code, definitions, and a takeaway), placed before the lesson's key ideas, with a Full screen button. The lesson that introduces each module's central idea also has an **explainer video** (about a minute and a half): the module's instructor talks it through in their own voice while panels build up on screen in step with what they say. It has captions (CC), a transcript to read or click through, speed and full screen. It plays in the page from the narration and the script, so it's sharp at any size and costs no video storage, and the same player renders it to an MP4 for YouTube (`scripts/visuals/render_mp4.js`).
+
+- They're written per course in `app/course_visuals/{slug}.json` (`app/visuals.py` is the format; `python -m app.visuals check` checks them all, and the app won't start with one that doesn't fit). [scripts/visuals/README.md](scripts/visuals/README.md) is the guide to writing and narrating them.
+- The narration is made with ElevenLabs in each instructor's own voice (`app/course_visuals/voices.json`), and built into `static/explainers/{slug}/{lesson id}.m4a` with its captions by `scripts/visuals/build_audio.py`. An explainer shows only once its narration is built.
+- The page parts are `static/visuals.js` and `static/visuals.css`, loaded only on lessons that have visuals.
+
 ### Plans and payments
 
 What each plan costs and unlocks is in `app/plans.py`, which both the server and the pricing page read. A few things there are this version's choices, to confirm or change: the yearly prices (ten months' price: $199.90, $299.90, $699.90, $999.90, and $899.90 a member), the daily AI allowances, the event discounts, which plan unlocks what, Teams at $89.90 a member a month, and 5 free guides a month.
