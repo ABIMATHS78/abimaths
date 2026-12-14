@@ -22,11 +22,14 @@
 
   // rv: a part that appears in turn in an explainer (an infographic shows everything).
   function code(p) {
+    const plain = /^(text|plain|prompt|markdown|md|email)?$/i.test(p.lang || "");
     const marked = (line) => {
       // What's highlighted is marked before anything else, with characters no code has, and becomes <mark> last.
       let raw = line;
       for (const h of p.highlight || []) if (raw.includes(h)) raw = raw.replace(h, `\u0001${h}\u0002`);
       let html = esc(raw);
+      // Plain text (a prompt, an email) is shown as written: only its quotes are coloured.
+      if (plain) return html.replace(/(&quot;[^&]*?&quot;)/g, '<span class="c-str">$1</span>').replace(/\u0001/g, '<mark class="c-hl">').replace(/\u0002/g, "</mark>") || "&nbsp;";
       // Comments and strings first, then keywords outside them.
       html = html.replace(/(^|\s)(#.*|\/\/.*|--\s.*)$/, '$1<span class="c-com">$2</span>');
       html = html.replace(/(&quot;[^&]*?&quot;|&#39;[^&]*?&#39;)/g, '<span class="c-str">$1</span>');

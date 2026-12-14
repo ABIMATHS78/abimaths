@@ -251,7 +251,7 @@ class CourseVisuals(Part):
 
 def sentences(text: str) -> list[str]:
     """A narration's sentences, for its captions."""
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"“(])", text.strip()) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"“(¡¿])", text.strip()) if s.strip()]
 
 
 def audio_path(course: str, lesson_id: str) -> Path:
