@@ -1,0 +1,2450 @@
+{
+ "infographics": {
+  "course-airflow-data-pipelines-1-1": {
+   "title": "What Airflow does, and how it's built",
+   "subtitle": "The parts that decide what runs when, and where the real work happens",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "From DAG file to finished run",
+     "items": [
+      {
+       "title": "The scheduler reads DAG files",
+       "text": "It parses the dags folder and creates a DAG run when one is due."
+      },
+      {
+       "title": "It queues task instances",
+       "text": "A task instance is queued once its dependencies are met."
+      },
+      {
+       "title": "The executor runs them",
+       "text": "Locally, or on workers, depending on the executor."
+      },
+      {
+       "title": "The metadata database records it",
+       "text": "Every run, every task state and every setting."
+      },
+      {
+       "title": "The webserver shows it",
+       "text": "The UI for watching runs, reading logs, clearing tasks and triggering DAGs."
+      }
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Orchestrate, don't process",
+     "left": {
+      "label": "Airflow's job",
+      "tone": "good",
+      "points": [
+       "Decide what runs when, and in which order",
+       "Retry, record and show every run",
+       "Batch workflows with a start and an end",
+       "Tasks that take seconds to hours"
+      ]
+     },
+     "right": {
+      "label": "Not Airflow's job",
+      "tone": "bad",
+      "points": [
+       "Streaming events as they arrive",
+       "Being a data-processing library",
+       "Heavy processing: that belongs in a warehouse or Spark"
+      ]
+     },
+     "note": "Airflow tells other systems what to do and when; they do the heavy lifting."
+    },
+    {
+     "type": "table",
+     "title": "Executors: where tasks run",
+     "columns": [
+      "Executor",
+      "How it runs tasks"
+     ],
+     "rows": [
+      [
+       "SequentialExecutor",
+       "One at a time; the only one that works with SQLite"
+      ],
+      [
+       "LocalExecutor",
+       "Parallel processes on one machine"
+      ],
+      [
+       "CeleryExecutor",
+       "On a pool of workers"
+      ],
+      [
+       "KubernetesExecutor",
+       "A pod for each task"
+      ]
+     ],
+     "note": "The scheduler decides what runs when; the executor decides where."
+    },
+    {
+     "type": "definition",
+     "title": "What an orchestrator is",
+     "term": "Orchestrator",
+     "text": "A system that decides what runs when and in what order, retries what fails and records what happened, while the work itself runs in the systems its tasks call.",
+     "example": "Airflow starts the warehouse load once the day's orders export has arrived; the warehouse does the loading."
+    },
+    {
+     "type": "list",
+     "title": "Two more things to know",
+     "items": [
+      {
+       "text": "The triggerer runs the waits of deferrable operators asynchronously, without holding a worker.",
+       "icon": "tip"
+      },
+      {
+       "text": "In Airflow 2 the scheduler also parses DAG files, unless a separate DAG processor is set up.",
+       "icon": "dot"
+      },
+      {
+       "text": "SQLite works only with the SequentialExecutor: fine for trying Airflow, not for real workloads.",
+       "icon": "warn"
+      }
+     ]
+    }
+   ],
+   "takeaway": "The scheduler decides, the executor runs, the database remembers and the webserver shows; heavy processing happens elsewhere."
+  },
+  "course-airflow-data-pipelines-1-2": {
+   "title": "DAGs, tasks and operators",
+   "subtitle": "Describe a workflow as tasks and dependencies, and keep the file quick to parse",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "Operator and task",
+     "term": "Operator",
+     "text": "A template for one kind of work. A task is an instance of an operator inside a DAG, with its own task_id.",
+     "example": "BashOperator runs a shell command, PythonOperator a Python callable, EmptyOperator nothing; provider packages add operators and hooks for databases and cloud services."
+    },
+    {
+     "type": "list",
+     "title": "Keep DAG files fast to parse",
+     "items": [
+      {
+       "text": "Airflow parses every DAG file again and again: by default each file at most every 30 seconds.",
+       "icon": "warn"
+      },
+      {
+       "text": "No database queries, API calls or Variable.get() at the top level of the file.",
+       "icon": "cross"
+      },
+      {
+       "text": "Put that work inside tasks, where it runs only when the task runs.",
+       "icon": "check"
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "A DAG with fan-out and fan-in",
+     "lang": "python",
+     "code": "import pendulum\nfrom airflow import DAG\nfrom airflow.operators.bash import BashOperator\nfrom airflow.operators.empty import EmptyOperator\n\nwith DAG(dag_id=\"shop_exports\", schedule=\"@daily\", catchup=False,\n         start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\")) as dag:\n    start = EmptyOperator(task_id=\"start\")\n    orders = BashOperator(task_id=\"orders\", bash_command=\"echo orders\")\n    stock = BashOperator(task_id=\"stock\", bash_command=\"echo stock\")\n    done = EmptyOperator(task_id=\"done\")\n    start >> [orders, stock] >> done",
+     "highlight": [
+      "start >> [orders, stock] >> done"
+     ],
+     "note": "dag_id, start_date and schedule tell Airflow what the DAG is and when it runs."
+    },
+    {
+     "type": "table",
+     "title": "Setting dependencies",
+     "columns": [
+      "You write",
+      "It means"
+     ],
+     "rows": [
+      [
+       "a >> b",
+       "b runs after a"
+      ],
+      [
+       "a >> [b, c]",
+       "Fan out: b and c both run after a"
+      ],
+      [
+       "[b, c] >> d",
+       "Fan in: d waits for both b and c"
+      ],
+      [
+       "chain(a, b, c, d)",
+       "A longer sequence in one call"
+      ]
+     ],
+     "note": "By default a task runs only when all of its upstream tasks have succeeded, and a DAG can't have cycles."
+    },
+    {
+     "type": "blocks",
+     "title": "Every run, every task: its own state",
+     "legend": {
+      "ok": {
+       "label": "success",
+       "tone": "good"
+      },
+      "fail": {
+       "label": "failed",
+       "tone": "bad"
+      },
+      "retry": {
+       "label": "up_for_retry",
+       "tone": "warn"
+      },
+      "upf": {
+       "label": "upstream_failed",
+       "tone": "accent"
+      },
+      "none": {
+       "label": "no status yet",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "Run for 1 June",
+       "cells": [
+        "ok",
+        "ok",
+        "ok"
+       ],
+       "value": "run: success"
+      },
+      {
+       "label": "Run for 2 June",
+       "cells": [
+        "ok",
+        "fail",
+        "upf"
+       ],
+       "value": "run: failed"
+      },
+      {
+       "label": "Run for 3 June",
+       "cells": [
+        "ok",
+        "retry",
+        "none"
+       ],
+       "value": "run: running"
+      }
+     ],
+     "note": "As in the UI's Grid view: a row per DAG run, a cell per task instance (extract, transform, load). On 2 June load is upstream_failed because transform failed."
+    }
+   ],
+   "takeaway": "A DAG is tasks plus dependencies without cycles: keep the file quick to parse and do the work inside tasks."
+  },
+  "course-airflow-data-pipelines-1-3": {
+   "title": "Run Airflow on your computer",
+   "subtitle": "Install Airflow 2.11.2 properly, start it, and run DAGs from the terminal",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "From nothing to the UI",
+     "items": [
+      {
+       "title": "Make a virtual environment",
+       "text": "Python 3.12 on Linux, macOS or WSL 2: Airflow doesn't run natively on Windows."
+      },
+      {
+       "title": "pip install with the constraints file",
+       "text": "It pins every dependency to a tested version."
+      },
+      {
+       "title": "Set AIRFLOW_HOME",
+       "text": "Where Airflow keeps its settings, database, logs and dags folder; hide the example DAGs too."
+      },
+      {
+       "title": "Run airflow standalone",
+       "text": "It sets up the database, creates an admin user, starts every component and prints the password."
+      },
+      {
+       "title": "Open localhost:8080",
+       "text": "Sign in as admin, and put DAG files in the dags folder."
+      }
+     ]
+    },
+    {
+     "type": "definition",
+     "title": "Settings from the environment",
+     "term": "AIRFLOW__SECTION__KEY",
+     "text": "Any setting in airflow.cfg can be overridden by an environment variable with this name: AIRFLOW, the section and the key, joined by double underscores.",
+     "example": "AIRFLOW__CORE__LOAD_EXAMPLES=False sets load_examples in the [core] section, so the example DAGs are hidden."
+    },
+    {
+     "type": "code",
+     "title": "Install Airflow 2.11.2 and start it",
+     "lang": "bash",
+     "code": "python3.12 -m venv airflow-venv && source airflow-venv/bin/activate\nAIRFLOW_VERSION=2.11.2\nPYTHON_VERSION=3.12\nCONSTRAINT_URL=\"https://raw.githubusercontent.com/apache/airflow/\\\nconstraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt\"\npip install \"apache-airflow==${AIRFLOW_VERSION}\" \\\n  --constraint \"${CONSTRAINT_URL}\"\n\nexport AIRFLOW_HOME=~/airflow\nexport AIRFLOW__CORE__LOAD_EXAMPLES=False\nairflow standalone",
+     "highlight": [
+      "--constraint \"${CONSTRAINT_URL}\""
+     ],
+     "note": "Without the constraints file, pip can choose incompatible versions. Airflow 2.11.2 has constraints for Python 3.9 to 3.12."
+    },
+    {
+     "type": "table",
+     "title": "Two ways to run it locally",
+     "columns": [
+      "Set-up",
+      "airflow standalone",
+      "Docker Compose quick start"
+     ],
+     "rows": [
+      [
+       "Database",
+       "SQLite in AIRFLOW_HOME",
+       "PostgreSQL, plus Redis"
+      ],
+      [
+       "Executor",
+       "SequentialExecutor",
+       "CeleryExecutor"
+      ],
+      [
+       "Start",
+       "airflow standalone",
+       "docker compose up airflow-init, then docker compose up"
+      ],
+      [
+       "Sign in",
+       "admin; password in standalone_admin_password.txt",
+       "airflow / airflow"
+      ],
+      [
+       "UI",
+       "localhost:8080",
+       "localhost:8080"
+      ]
+     ],
+     "note": "Both are for development. AIRFLOW_HOME (by default ~/airflow) holds airflow.cfg, the database, the logs and the dags folder."
+    },
+    {
+     "type": "compare",
+     "title": "Test from the terminal",
+     "left": {
+      "label": "airflow dags test DAG_ID DATE",
+      "tone": "brand",
+      "points": [
+       "Runs the whole DAG in one process",
+       "No scheduler needed",
+       "Prints every task's log in the terminal"
+      ]
+     },
+     "right": {
+      "label": "airflow tasks test DAG_ID TASK_ID DATE",
+      "tone": "accent",
+      "points": [
+       "Runs one task on its own",
+       "Doesn't record its state",
+       "Prints its log in the terminal"
+      ]
+     },
+     "note": "In the lab: airflow dags test hello_airflow 2024-06-01 runs say_date, then greet.",
+     "wide": true
+    }
+   ],
+   "takeaway": "Install with the constraints file, start with airflow standalone or Docker Compose, and test DAGs from the terminal."
+  },
+  "course-airflow-data-pipelines-2-1": {
+   "title": "TaskFlow: tasks as Python functions",
+   "subtitle": "Write tasks as plain functions and let their calls set the order and pass the values",
+   "panels": [
+    {
+     "type": "code",
+     "title": "A TaskFlow DAG",
+     "lang": "python",
+     "code": "import pendulum\nfrom airflow.decorators import dag, task\n\n@dag(schedule=\"@daily\", catchup=False,\n     start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\"))\ndef shop_etl():\n    @task\n    def extract(ds=None):\n        return f\"incoming/orders_{ds}.csv\"\n    @task\n    def load(path: str):\n        print(f\"Loading {path}\")\n    load(extract())\nshop_etl()",
+     "highlight": [
+      "load(extract())",
+      "ds=None"
+     ],
+     "note": "ds=None asks for a context value by name. Calling shop_etl() at the bottom registers the DAG."
+    },
+    {
+     "type": "steps",
+     "title": "What load(transform(extract())) does",
+     "items": [
+      {
+       "title": "At parse time",
+       "text": "Each call returns an XComArg, a reference to a value that doesn't exist yet."
+      },
+      {
+       "title": "Dependencies are set",
+       "text": "extract, then transform, then load: the nesting of the calls is the order."
+      },
+      {
+       "title": "At run time",
+       "text": "Each return value is pushed to XCom, and the next task receives the real value as its argument."
+      }
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Classic operator or TaskFlow",
+     "left": {
+      "label": "PythonOperator",
+      "tone": "muted",
+      "points": [
+       "task_id and python_callable by hand",
+       "Order set with >>",
+       "Values pulled with ti.xcom_pull()"
+      ]
+     },
+     "right": {
+      "label": "@task",
+      "tone": "brand",
+      "points": [
+       "The function's name is the task_id",
+       "Order comes from the calls",
+       "Return values are passed for you"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "Reading the run's context",
+     "columns": [
+      "How",
+      "Example"
+     ],
+     "rows": [
+      [
+       "Name it as a keyword argument, default None",
+       "def extract(ds=None, data_interval_start=None):"
+      ],
+      [
+       "Ask for the whole context inside the task",
+       "context = get_current_context()"
+      ]
+     ],
+     "note": "get_current_context comes from airflow.operators.python in Airflow 2."
+    },
+    {
+     "type": "list",
+     "title": "Good to know",
+     "items": [
+      {
+       "text": "@task takes the same arguments as any operator, such as retries, retry_delay and trigger_rule.",
+       "icon": "check"
+      },
+      {
+       "text": "multiple_outputs=True stores each key of a returned dictionary as its own XCom.",
+       "icon": "tip"
+      },
+      {
+       "text": "TaskFlow tasks and classic operators mix: set their order with >>, and read a TaskFlow result in a templated field with ti.xcom_pull().",
+       "icon": "dot"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Decorate functions with @task, call them inside a @dag function, and let the calls carry the order and the values."
+  },
+  "course-airflow-data-pipelines-2-2": {
+   "title": "XCom: passing small values between tasks",
+   "subtitle": "What XCom is for, what it isn't, and how to move real data between tasks",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "What XCom stores",
+     "term": "XCom",
+     "text": "Cross-communication: small values in the metadata database, keyed by DAG run, task and key. A task's return value is pushed under the key return_value, serialised as JSON by default.",
+     "example": "In the lab, extract returns {'path': '.../orders_2024-06-03.csv', 'rows': 50}: where the orders are and how many, not the orders."
+    },
+    {
+     "type": "stats",
+     "title": "What XCom held for 3 June",
+     "items": [
+      {
+       "value": "50",
+       "label": "orders in the day's CSV: they stay in the file",
+       "tone": "muted"
+      },
+      {
+       "value": "1 dict",
+       "label": "from extract: the file's path and its row count",
+       "tone": "brand"
+      },
+      {
+       "value": "1 path",
+       "label": "from transform: where revenue_2024-06-03.json is",
+       "tone": "brand"
+      }
+     ],
+     "note": "That's all XCom had to store for the whole run."
+    },
+    {
+     "type": "compare",
+     "title": "What belongs in XCom",
+     "left": {
+      "label": "Fine in XCom",
+      "tone": "good",
+      "points": [
+       "File paths and table names",
+       "Row counts and IDs",
+       "Small dictionaries"
+      ]
+     },
+     "right": {
+      "label": "Not in XCom",
+      "tone": "bad",
+      "points": [
+       "DataFrames and whole files",
+       "Thousands of rows",
+       "Anything big: it slows the database and can exceed its column limits"
+      ]
+     }
+    },
+    {
+     "type": "steps",
+     "title": "Pass the location, not the data",
+     "items": [
+      {
+       "title": "transform writes a file",
+       "text": "revenue_2024-06-03.json, in storage every task can reach."
+      },
+      {
+       "title": "It returns the file's path",
+       "text": "A short string, pushed to XCom."
+      },
+      {
+       "title": "load reads the file",
+       "text": "From the same storage, on whichever machine it runs."
+      }
+     ],
+     "note": "Tasks can run on different machines: never rely on a file or memory another task left on a worker, unless that storage is shared."
+    },
+    {
+     "type": "code",
+     "title": "Reading an XCom",
+     "lang": "python",
+     "code": "from airflow.decorators import task\nfrom airflow.operators.python import get_current_context\n\n@task\ndef report():\n    ti = get_current_context()[\"ti\"]\n    path = ti.xcom_pull(task_ids=\"transform\")\n    print(f\"Revenue file: {path}\")\n\n# the same value in a templated field, such as bash_command:\n# {{ ti.xcom_pull(task_ids='transform') }}",
+     "highlight": [
+      "ti.xcom_pull(task_ids=\"transform\")"
+     ],
+     "note": "XComs belong to a task instance: run transform again and its value is replaced. A custom XCom backend can keep values in object storage and only references in the database."
+    }
+   ],
+   "takeaway": "XCom carries the label, not the parcel: pass paths, counts and IDs, and keep the data itself in storage."
+  },
+  "course-airflow-data-pipelines-2-3": {
+   "title": "Templates and the run's context",
+   "subtitle": "Fill operator fields with each run's own dates and settings, and check what they render to",
+   "panels": [
+    {
+     "type": "table",
+     "title": "What the templates render for the scheduled run of 3 June",
+     "columns": [
+      "Template",
+      "Renders as"
+     ],
+     "rows": [
+      [
+       "{{ ds }}",
+       "2024-06-03"
+      ],
+      [
+       "{{ ds_nodash }}",
+       "20240603"
+      ],
+      [
+       "{{ data_interval_start }}",
+       "2024-06-03 00:00:00+00:00"
+      ],
+      [
+       "{{ macros.ds_add(ds, -1) }}",
+       "2024-06-02"
+      ],
+      [
+       "{{ params.shop }}",
+       "the param's value: its default, unless a trigger overrides it"
+      ]
+     ],
+     "note": "ds is the logical date as YYYY-MM-DD; data_interval_start and data_interval_end are timezone-aware pendulum datetimes."
+    },
+    {
+     "type": "compare",
+     "title": "Where Jinja is rendered",
+     "left": {
+      "label": "In a templated field, at run time",
+      "tone": "good",
+      "points": [
+       "Fields listed in template_fields, such as bash_command",
+       "Rendered for each task instance",
+       "Every run and retry gets its own values"
+      ]
+     },
+     "right": {
+      "label": "In ordinary top-level Python",
+      "tone": "bad",
+      "points": [
+       "Jinja stays a literal string",
+       "datetime.now() runs when the file is parsed, not when the task runs"
+      ]
+     }
+    },
+    {
+     "type": "steps",
+     "title": "Check what a template renders to",
+     "items": [
+      {
+       "title": "Before a run",
+       "text": "airflow tasks render DAG_ID TASK_ID DATE prints the rendered fields without running the task."
+      },
+      {
+       "title": "After a run",
+       "text": "The UI's Rendered Template tab shows what a task instance actually used."
+      },
+      {
+       "title": "Read params anywhere",
+       "text": "{{ params.name }} in a template, context['params'] in Python; a manual trigger can override them."
+      }
+     ],
+     "note": "Rendered for a date that has never run, xcom_pull gives None: that run has no XCom yet."
+    },
+    {
+     "type": "code",
+     "title": "A templated BashOperator with params",
+     "lang": "python",
+     "code": "import pendulum\nfrom airflow import DAG\nfrom airflow.operators.bash import BashOperator\n\nwith DAG(dag_id=\"templated_report\", schedule=\"@daily\", catchup=False,\n         start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\"),\n         params={\"shop\": \"main\"}) as dag:\n    BashOperator(\n        task_id=\"report\",\n        bash_command=\"echo {{ params.shop }}: {{ ds }}, \"\n                     \"day before {{ macros.ds_add(ds, -1) }}\",\n    )",
+     "highlight": [
+      "{{ macros.ds_add(ds, -1) }}"
+     ],
+     "note": "For the run of 3 June it prints: main: 2024-06-03, day before 2024-06-02."
+    }
+   ],
+   "takeaway": "Put Jinja in templated fields, let each run render its own dates, and check the result with airflow tasks render."
+  },
+  "course-airflow-data-pipelines-3-1": {
+   "title": "Schedules, logical dates and data intervals",
+   "subtitle": "Write schedules, and work out exactly which data each run covers",
+   "panels": [
+    {
+     "type": "table",
+     "title": "What schedule= takes",
+     "columns": [
+      "schedule=",
+      "The DAG runs"
+     ],
+     "rows": [
+      [
+       "\"0 6 * * *\"",
+       "Every day at 06:00 (a cron expression)"
+      ],
+      [
+       "\"@daily\"",
+       "Every day at midnight (a preset)"
+      ],
+      [
+       "timedelta(hours=6)",
+       "Every six hours"
+      ],
+      [
+       "[Dataset(uri)]",
+       "When the dataset is updated"
+      ],
+      [
+       "None",
+       "Only when triggered"
+      ]
+     ],
+     "note": "schedule arrived in Airflow 2.4; schedule_interval is its deprecated older name."
+    },
+    {
+     "type": "definition",
+     "title": "The key idea",
+     "term": "Data interval",
+     "text": "The span of time a scheduled run is responsible for. The run starts once its interval has ended, when the data is complete, and its logical date (ds, execution_date in older code) is the interval's start.",
+     "example": "The @daily run for 3 June covers 3 June 00:00 to 4 June 00:00 and starts just after midnight on the 4th."
+    },
+    {
+     "type": "compare",
+     "title": "Scheduled run or manual run?",
+     "left": {
+      "label": "Scheduled @daily run for 3 June",
+      "tone": "brand",
+      "points": [
+       "ds = 2024-06-03",
+       "Covers 3 June 00:00 to 4 June 00:00",
+       "Starts just after midnight on 4 June"
+      ]
+     },
+     "right": {
+      "label": "airflow dags test ... 2024-06-04",
+      "tone": "accent",
+      "points": [
+       "ds = 2024-06-04",
+       "Covers 3 June 00:00 to 4 June 00:00: the last complete interval",
+       "Runs when you start it"
+      ]
+     },
+     "note": "Same data, different ds: name outputs after data_interval_start when the two can differ."
+    },
+    {
+     "type": "blocks",
+     "title": "A week of @daily runs, day by day",
+     "legend": {
+      "iv": {
+       "label": "data interval",
+       "tone": "brand"
+      },
+      "go": {
+       "label": "run starts",
+       "tone": "accent"
+      },
+      "out": {
+       "label": "other days",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "Run for 1 June",
+       "cells": [
+        "iv",
+        "go",
+        "out",
+        "out"
+       ],
+       "value": "starts 2 June"
+      },
+      {
+       "label": "Run for 2 June",
+       "cells": [
+        "out",
+        "iv",
+        "go",
+        "out"
+       ],
+       "value": "starts 3 June"
+      },
+      {
+       "label": "Run for 3 June",
+       "cells": [
+        "out",
+        "out",
+        "iv",
+        "go"
+       ],
+       "value": "starts 4 June"
+      }
+     ],
+     "note": "Columns are the days 1 to 4 June. Each run covers one day and starts once that day is over; its logical date, ds, is the start of its interval."
+    },
+    {
+     "type": "code",
+     "title": "A fixed start date, and a task that reads its interval",
+     "lang": "python",
+     "code": "import pendulum\nfrom airflow.decorators import dag, task\n\n@dag(schedule=\"@daily\", catchup=False,\n     start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\"))\ndef orders_daily():\n    @task\n    def extract(data_interval_start=None, data_interval_end=None):\n        print(f\"From {data_interval_start} to {data_interval_end}\")\n\n    extract()\n\norders_daily()",
+     "highlight": [
+      "pendulum.datetime(2024, 6, 1, tz=\"UTC\")",
+      "data_interval_start=None, data_interval_end=None"
+     ],
+     "note": "Never start_date=datetime.now(). Schedules follow the DAG's time zone, and UTC avoids daylight-saving surprises. Process the interval, never 'now'."
+    }
+   ],
+   "takeaway": "A run processes its data interval, from data_interval_start to data_interval_end, and starts only once that interval is over."
+  },
+  "course-airflow-data-pipelines-3-2": {
+   "title": "Catchup and backfills",
+   "subtitle": "What happens when a DAG is unpaused, and how to run it again for past dates",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "Unpausing on 8 June a DAG that starts on 1 June",
+     "legend": {
+      "run": {
+       "label": "run",
+       "tone": "brand"
+      },
+      "skip": {
+       "label": "no run",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "catchup=True",
+       "cells": [
+        "run",
+        "run",
+        "run",
+        "run",
+        "run",
+        "run",
+        "run"
+       ],
+       "value": "7 runs"
+      },
+      {
+       "label": "catchup=False",
+       "cells": [
+        "skip",
+        "skip",
+        "skip",
+        "skip",
+        "skip",
+        "skip",
+        "run"
+       ],
+       "value": "1 run"
+      }
+     ],
+     "note": "Cells are the intervals 1 to 7 June. Airflow 2 defaults to catchup=True (the catchup_by_default setting), so set catchup in every DAG."
+    },
+    {
+     "type": "definition",
+     "title": "Redoing the past",
+     "term": "Backfill",
+     "text": "Running a DAG for a range of past dates on demand, after a bug fix or for a new DAG. In Airflow 2, airflow dags backfill runs one DAG run for each interval in the range.",
+     "example": "--start-date 2024-06-01 --end-date 2024-06-07 gives seven runs, one per day."
+    },
+    {
+     "type": "list",
+     "title": "Backfill gotchas",
+     "items": [
+      {
+       "text": "Dates that already have a successful run are left alone unless --reset-dagruns clears them.",
+       "icon": "warn"
+      },
+      {
+       "text": "An existing manual run keeps the interval it was created with: test with dates outside the range you'll backfill.",
+       "icon": "warn"
+      },
+      {
+       "text": "Backfill tasks log to files under AIRFLOW_HOME/logs, not to the terminal; the UI shows the same logs.",
+       "icon": "tip"
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Backfill a week, then run it all again",
+     "lang": "bash",
+     "code": "airflow dags backfill orders_daily \\\n    --start-date 2024-06-01 --end-date 2024-06-07\n\n# again, clearing the runs that already exist\nairflow dags backfill orders_daily \\\n    --start-date 2024-06-01 --end-date 2024-06-07 \\\n    --reset-dagruns --yes",
+     "highlight": [
+      "--reset-dagruns"
+     ],
+     "note": "Run twice, an idempotent DAG leaves the warehouse exactly as it was."
+    },
+    {
+     "type": "compare",
+     "title": "Keep a catchup or backfill under control",
+     "left": {
+      "label": "max_active_runs=1",
+      "tone": "info",
+      "points": [
+       "At most one run of the DAG at a time",
+       "A catchup doesn't overload the source"
+      ]
+     },
+     "right": {
+      "label": "depends_on_past=True",
+      "tone": "warn",
+      "points": [
+       "A task waits for its own previous run to succeed",
+       "If yesterday's load failed, today's waits"
+      ]
+     },
+     "wide": true
+    }
+   ],
+   "takeaway": "Set catchup on purpose, backfill with a date range, and rerun with --reset-dagruns when a fix needs the past redone."
+  },
+  "course-airflow-data-pipelines-3-3": {
+   "title": "Idempotent, deterministic tasks",
+   "subtitle": "Write tasks you can run again and again for the same interval and get the same result",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "The property everything relies on",
+     "term": "Idempotent",
+     "text": "Running a task again for the same interval gives the same result. Retries, reruns from the UI, catchup and backfills all depend on it.",
+     "example": "In the module 2 lab, running orders_taskflow twice for 2024-06-03 still leaves five category rows for the day, (5, 5397.17), not ten."
+    },
+    {
+     "type": "compare",
+     "title": "Append or replace?",
+     "left": {
+      "label": "Append: INSERT only",
+      "tone": "bad",
+      "points": [
+       "First run: 5 rows for 3 June",
+       "A retry: 10 rows",
+       "The day's totals double"
+      ]
+     },
+     "right": {
+      "label": "Replace: DELETE, then INSERT",
+      "tone": "good",
+      "points": [
+       "First run: 5 rows for 3 June",
+       "A retry: still 5 rows",
+       "Same result every time"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "Where does an order at 00:00:00 on 4 June go?",
+     "columns": [
+      "Filter",
+      "3 June run",
+      "4 June run"
+     ],
+     "rows": [
+      [
+       "start <= t < end (half-open)",
+       "No",
+       "Yes: counted once"
+      ],
+      [
+       "start <= t <= end (closed)",
+       "Yes",
+       "Yes: counted twice"
+      ]
+     ],
+     "note": "In the lab, the 4 June interval holds 66 orders, including the one at exactly midnight."
+    },
+    {
+     "type": "code",
+     "title": "Read the interval, replace the partition",
+     "lang": "python",
+     "code": "# extract: only this run's orders, start <= ordered_at < end\nrows = con.execute(\"SELECT category, amount, status FROM orders \"\n                   \"WHERE ordered_at >= ? AND ordered_at < ?\",\n                   (start, end)).fetchall()\n\n# load: replace the day's rows in one transaction\nwith wh:  # commits at the end, or rolls back on an error\n    wh.execute(\"DELETE FROM daily_orders WHERE day = ?\", (day,))\n    wh.executemany(\"INSERT INTO daily_orders VALUES (?, ?, ?, ?)\",\n                   [(day, c, n, round(p, 2))\n                    for c, (n, p) in summary.items()])",
+     "highlight": [
+      "WHERE ordered_at >= ? AND ordered_at < ?",
+      "DELETE FROM daily_orders WHERE day = ?"
+     ],
+     "note": "start and end come from data_interval_start and data_interval_end, never from the current time."
+    },
+    {
+     "type": "list",
+     "title": "Deterministic and atomic",
+     "items": [
+      {
+       "text": "Filter the source by the run's data interval, never by the current time.",
+       "icon": "check"
+      },
+      {
+       "text": "Write each run's output to a partition named after its interval: overwrite the file, or merge on a key.",
+       "icon": "check"
+      },
+      {
+       "text": "No randomness or unordered results in anything that is compared or used as a key.",
+       "icon": "cross"
+      },
+      {
+       "text": "Atomic: finish all of the output or leave nothing behind, so a retry never builds on half-written data.",
+       "icon": "warn"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Read only the run's interval, replace its partition in one transaction, and a rerun changes nothing."
+  },
+  "course-airflow-data-pipelines-4-1": {
+   "title": "Retries, timeouts and failure handling",
+   "subtitle": "Survive transient failures, stop at once on bad input, and tell a person when a task finally fails",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "What happens to a failing task",
+     "items": [
+      {
+       "title": "Try 1 fails",
+       "text": "payments API timed out: a transient error, so the task is marked up_for_retry."
+      },
+      {
+       "title": "It waits retry_delay",
+       "text": "retry_exponential_backoff=True lengthens each wait; on_retry_callback runs before each retry."
+      },
+      {
+       "title": "Try 2 succeeds",
+       "text": "The DAG carries on as if nothing happened."
+      },
+      {
+       "title": "Or the retries run out",
+       "text": "The task is failed, and on_failure_callback runs, with the task's context, to alert a person."
+      }
+     ],
+     "note": "Retries are safe only for idempotent tasks: a task can fail after doing part of its work."
+    },
+    {
+     "type": "compare",
+     "title": "Retry, or fail fast?",
+     "left": {
+      "label": "Retry: transient",
+      "tone": "good",
+      "points": [
+       "Timeouts",
+       "Brief outages",
+       "A flaky API"
+      ]
+     },
+     "right": {
+      "label": "Fail fast: AirflowFailException",
+      "tone": "bad",
+      "points": [
+       "Bad input, like a file with 12 orders",
+       "A retry would get the same answer",
+       "Fails at once, skipping its retries"
+      ]
+     },
+     "note": "AirflowSkipException marks a task skipped instead of failed."
+    },
+    {
+     "type": "code",
+     "title": "Retries, a timeout and an alert for every task",
+     "lang": "python",
+     "code": "from datetime import timedelta\n\ndef alert(context):\n    ti = context[\"ti\"]\n    print(f\"ALERT: {ti.task_id} failed for {context['ds']}\")\n\ndefault_args = {\n    \"retries\": 2,\n    \"retry_delay\": timedelta(minutes=1),\n    \"retry_exponential_backoff\": True,\n    \"execution_timeout\": timedelta(minutes=30),\n    \"on_failure_callback\": alert,\n}",
+     "highlight": [
+      "\"on_failure_callback\": alert"
+     ],
+     "note": "Pass it as @dag(default_args=default_args). execution_timeout fails a task that runs too long, and that failure can be retried. In production, alert would post to a chat channel or page whoever is on call."
+    },
+    {
+     "type": "table",
+     "title": "Trigger rules: when does a task run?",
+     "columns": [
+      "trigger_rule",
+      "Runs when its upstream tasks"
+     ],
+     "rows": [
+      [
+       "all_success (the default)",
+       "have all succeeded"
+      ],
+      [
+       "all_done",
+       "have all finished, whatever happened"
+      ],
+      [
+       "one_failed",
+       "include at least one that failed"
+      ],
+      [
+       "all_failed",
+       "have all failed"
+      ],
+      [
+       "none_failed",
+       "have no failures (successes or skips)"
+      ],
+      [
+       "none_failed_min_one_success",
+       "have no failures, and at least one success"
+      ]
+     ],
+     "note": "A task whose upstream task failed is marked upstream_failed. A report task with all_done runs however the run went."
+    },
+    {
+     "type": "stats",
+     "title": "The lab's partial export, 5 June",
+     "items": [
+      {
+       "value": "12",
+       "label": "orders in the file, below the minimum of 20",
+       "tone": "bad"
+      },
+      {
+       "value": "1 try",
+       "label": "check_volume raises AirflowFailException: no retries",
+       "tone": "accent"
+      },
+      {
+       "value": "all_done",
+       "label": "the report task still runs and lists every state",
+       "tone": "good"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Retry what's transient, fail fast on what isn't, alert after the last try, and choose trigger rules on purpose."
+  },
+  "course-airflow-data-pipelines-4-2": {
+   "title": "Sensors and deferrable operators",
+   "subtitle": "Wait for files, tasks and endpoints without tying up a worker",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "Waiting as a task",
+     "term": "Sensor",
+     "text": "An operator that waits for something to be true, checking every poke_interval seconds.",
+     "example": "FileSensor for a file appearing, ExternalTaskSensor for another DAG's task finishing, HttpSensor for an endpoint answering."
+    },
+    {
+     "type": "compare",
+     "title": "Two ways to wait",
+     "left": {
+      "label": "mode=\"poke\"",
+      "tone": "warn",
+      "points": [
+       "Holds a worker slot for the whole wait",
+       "Checks every poke_interval seconds"
+      ]
+     },
+     "right": {
+      "label": "mode=\"reschedule\"",
+      "tone": "good",
+      "points": [
+       "Gives the slot back between checks",
+       "Marked up_for_reschedule meanwhile",
+       "Suits waits of minutes or hours"
+      ]
+     }
+    },
+    {
+     "type": "blocks",
+     "title": "A worker slot during one long wait",
+     "legend": {
+      "busy": {
+       "label": "holds a slot",
+       "tone": "bad"
+      },
+      "check": {
+       "label": "on a worker",
+       "tone": "brand"
+      },
+      "free": {
+       "label": "slot free",
+       "tone": "good"
+      },
+      "trig": {
+       "label": "triggerer",
+       "tone": "info"
+      }
+     },
+     "rows": [
+      {
+       "label": "poke",
+       "cells": [
+        "busy",
+        "busy",
+        "busy",
+        "busy",
+        "busy",
+        "busy"
+       ],
+       "value": "slot all along"
+      },
+      {
+       "label": "reschedule",
+       "cells": [
+        "check",
+        "free",
+        "check",
+        "free",
+        "check",
+        "free"
+       ],
+       "value": "slot per check"
+      },
+      {
+       "label": "deferrable",
+       "cells": [
+        "check",
+        "trig",
+        "trig",
+        "trig",
+        "trig",
+        "check"
+       ],
+       "value": "no slot"
+      }
+     ],
+     "note": "Deferrable operators, and sensors run with deferrable=True where supported, hand the wait to the triggerer, which waits for many tasks at once asynchronously."
+    },
+    {
+     "type": "code",
+     "title": "The lab's FileSensor",
+     "lang": "python",
+     "code": "from airflow.sensors.filesystem import FileSensor\n\nwait_for_file = FileSensor(\n    task_id=\"wait_for_file\",\n    fs_conn_id=\"shop_files\",  # its extra \"path\" is the folder\n    filepath=\"orders_{{ ds }}.csv\",\n    poke_interval=10,  # seconds between checks; minutes in production\n    timeout=30,  # the whole wait; hours in production\n    mode=\"reschedule\",  # free the worker slot between checks\n)",
+     "highlight": [
+      "mode=\"reschedule\""
+     ],
+     "note": "On 2024-06-08 there's no file: the sensor checks every 10 seconds, then Sensor has timed out."
+    },
+    {
+     "type": "list",
+     "title": "When the wait ends badly, or isn't needed",
+     "items": [
+      {
+       "text": "A sensor that reaches its timeout fails at once, without retries (AirflowSensorTimeout).",
+       "icon": "warn"
+      },
+      {
+       "text": "soft_fail=True marks it skipped instead, so a missing optional input skips the tasks after it.",
+       "icon": "tip"
+      },
+      {
+       "text": "Before adding a sensor, look for an event: with datasets, a DAG starts when its input is updated and nothing polls.",
+       "icon": "check"
+      },
+      {
+       "text": "airflow db migrate doesn't create fs_default; airflow connections create-default-connections does.",
+       "icon": "dot"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Wait in reschedule mode or defer to the triggerer, always set a timeout, and prefer an event to polling."
+  },
+  "course-airflow-data-pipelines-4-3": {
+   "title": "Connections, variables and secrets",
+   "subtitle": "Keep credentials and settings out of DAG code, and read them without slowing parsing",
+   "panels": [
+    {
+     "type": "compare",
+     "title": "Connection or variable?",
+     "left": {
+      "label": "Connection: how to reach a system",
+      "tone": "brand",
+      "points": [
+       "Type, host, port, login, password, schema and extra JSON",
+       "Saved under a conn_id, like shop_warehouse",
+       "Read by hooks such as SqliteHook"
+      ]
+     },
+     "right": {
+      "label": "Variable: a setting",
+      "tone": "info",
+      "points": [
+       "A key and a value, like min_orders = 20",
+       "Variable.get() inside a task",
+       "{{ var.value.min_orders }} in a template"
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Keep them safe and fast",
+     "items": [
+      {
+       "text": "Don't read variables or connections at the top level of a DAG file: that code runs on every parse.",
+       "icon": "cross"
+      },
+      {
+       "text": "A secrets backend, such as HashiCorp Vault, AWS Secrets Manager or Google Cloud Secret Manager, can serve them.",
+       "icon": "check"
+      },
+      {
+       "text": "Airflow masks sensitive values, such as connection passwords, in task logs.",
+       "icon": "check"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Three ways to define them",
+     "columns": [
+      "Where",
+      "Connection",
+      "Variable"
+     ],
+     "rows": [
+      [
+       "The UI",
+       "Admin > Connections",
+       "Admin > Variables"
+      ],
+      [
+       "The CLI",
+       "airflow connections add",
+       "airflow variables set"
+      ],
+      [
+       "Environment",
+       "AIRFLOW_CONN_SHOP_WAREHOUSE (a URI or JSON)",
+       "AIRFLOW_VAR_MIN_ORDERS=20"
+      ]
+     ],
+     "note": "Connections and variables set as environment variables aren't stored in the database, so the UI's lists don't show them. JSON for connections works since 2.3."
+    },
+    {
+     "type": "code",
+     "title": "Read them inside the task",
+     "lang": "python",
+     "code": "from airflow.decorators import task\nfrom airflow.models import Variable\nfrom airflow.providers.sqlite.hooks.sqlite import SqliteHook\n\n@task\ndef load(orders: int, ds=None):\n    minimum = int(Variable.get(\"min_orders\", default_var=\"20\"))\n    print(f\"{orders} orders for {ds}; minimum {minimum}\")\n    con = SqliteHook(sqlite_conn_id=\"shop_warehouse\").get_conn()\n    with con:  # no host, login or password in the code\n        con.execute(\"CREATE TABLE IF NOT EXISTS order_counts\"\n                    \" (day TEXT PRIMARY KEY, orders INTEGER)\")\n        con.execute(\"INSERT OR REPLACE INTO order_counts VALUES (?, ?)\",\n                    (ds, orders))",
+     "highlight": [
+      "Variable.get(\"min_orders\", default_var=\"20\")",
+      "sqlite_conn_id=\"shop_warehouse\""
+     ],
+     "note": "The hook looks up shop_warehouse when the task runs, so the same code works against any warehouse the connection points to."
+    }
+   ],
+   "takeaway": "Credentials live in connections and settings in variables, both read inside tasks, and neither in your DAG code."
+  },
+  "course-airflow-data-pipelines-5-1": {
+   "title": "Testing DAGs",
+   "subtitle": "Catch broken imports, missing settings and logic bugs before the scheduler does",
+   "panels": [
+    {
+     "type": "code",
+     "title": "tests/test_dags.py, from the lab",
+     "lang": "python",
+     "code": "import pytest\nfrom airflow.models import DagBag\n\n@pytest.fixture(scope=\"session\")\ndef dagbag():\n    return DagBag(dag_folder=\"dags\", include_examples=False)\n\ndef test_no_import_errors(dagbag):\n    assert dagbag.import_errors == {}\n\ndef test_orders_daily_shape(dagbag):\n    dag = dagbag.get_dag(\"orders_daily\")\n    assert dag.catchup is False\n    assert dag.get_task(\"load\").upstream_task_ids == {\"extract\"}",
+     "highlight": [
+      "dagbag.import_errors == {}",
+      "upstream_task_ids"
+     ],
+     "note": "The session fixture loads the dags folder once for every test."
+    },
+    {
+     "type": "steps",
+     "title": "Three layers of tests",
+     "items": [
+      {
+       "title": "Integrity",
+       "text": "Load the dags folder into a DagBag: import_errors must be empty. Catches syntax errors, missing imports and cycles."
+      },
+      {
+       "title": "Structure",
+       "text": "The expected DAGs exist, every DAG has retries and tags, catchup is set on purpose, key tasks have the right upstream tasks."
+      },
+      {
+       "title": "Business logic",
+       "text": "Plain Python in a module the DAG imports, unit-tested without Airflow."
+      }
+     ],
+     "wide": true
+    },
+    {
+     "type": "compare",
+     "title": "Where the logic lives",
+     "left": {
+      "label": "Inside the DAG file",
+      "tone": "bad",
+      "points": [
+       "Needs Airflow to test",
+       "Mixed in with the wiring"
+      ]
+     },
+     "right": {
+      "label": "In shop_lib/revenue.py",
+      "tone": "good",
+      "points": [
+       "summarise(rows) tested with plain pytest",
+       "The DAG file only wires tasks together"
+      ]
+     }
+    },
+    {
+     "type": "stats",
+     "title": "What the lab's tests catch",
+     "items": [
+      {
+       "value": "6 passed",
+       "label": "integrity, structure and unit tests",
+       "tone": "good"
+      },
+      {
+       "value": "1 failed",
+       "label": "after retries set to 0: revenue_report has no retries",
+       "tone": "bad"
+      },
+      {
+       "value": "ImportError",
+       "label": "summarize instead of summarise: cannot import name",
+       "tone": "warn"
+      }
+     ],
+     "wide": true
+    },
+    {
+     "type": "list",
+     "title": "Also worth knowing",
+     "items": [
+      {
+       "text": "airflow dags test, or dag.test() in a script (2.5 and later), runs a whole DAG in one process.",
+       "icon": "tip"
+      },
+      {
+       "text": "airflow dags list-import-errors shows files the scheduler couldn't parse.",
+       "icon": "dot"
+      },
+      {
+       "text": "Safe mode: only .py files containing the words airflow and dag are parsed; .airflowignore skips paths.",
+       "icon": "dot"
+      },
+      {
+       "text": "Run the tests in CI on every pull request, with production's Airflow version and constraints.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Test that every DAG imports, that each has the shape you expect, and the logic on its own, in CI, before the scheduler sees it."
+  },
+  "course-airflow-data-pipelines-5-2": {
+   "title": "Running Airflow in production",
+   "subtitle": "Choose the database and executor, ship DAGs like code, and keep load under control",
+   "panels": [
+    {
+     "type": "compare",
+     "title": "Trying it out, or production?",
+     "left": {
+      "label": "Trying Airflow out",
+      "tone": "muted",
+      "points": [
+       "SQLite",
+       "SequentialExecutor",
+       "airflow standalone"
+      ]
+     },
+     "right": {
+      "label": "Production",
+      "tone": "good",
+      "points": [
+       "PostgreSQL or MySQL",
+       "LocalExecutor, CeleryExecutor or KubernetesExecutor",
+       "The official Helm chart, or a managed service"
+      ]
+     }
+    },
+    {
+     "type": "steps",
+     "title": "Ship DAGs like application code",
+     "items": [
+      {
+       "title": "Version control",
+       "text": "DAG files and their helper modules live in git."
+      },
+      {
+       "title": "CI",
+       "text": "Tests on every pull request; dependencies pinned by the constraints file."
+      },
+      {
+       "title": "Deploy to every component",
+       "text": "Built into the image, synchronised from git, or on shared storage."
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Limiting how much runs at once",
+     "columns": [
+      "Setting",
+      "What it controls"
+     ],
+     "rows": [
+      [
+       "pool",
+       "A fixed number of slots shared by tasks that use one resource"
+      ],
+      [
+       "max_active_tasks",
+       "How many of one DAG's tasks run at once"
+      ],
+      [
+       "max_active_runs",
+       "How many runs of one DAG happen at once"
+      ],
+      [
+       "priority_weight",
+       "Which queued tasks go first"
+      ]
+     ],
+     "note": "A pool protects a resource, such as one database, across every DAG that uses it."
+    },
+    {
+     "type": "code",
+     "title": "Pools and limits in a DAG",
+     "lang": "python",
+     "code": "import pendulum\nfrom airflow.decorators import dag, task\n\n@dag(schedule=\"@daily\", catchup=False,\n     start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\"),\n     max_active_runs=1, max_active_tasks=4)\ndef orders_prod():\n    @task(pool=\"warehouse\", priority_weight=10)\n    def load():\n        print(\"Loading with one of the warehouse pool's slots\")\n\n    load()\n\norders_prod()",
+     "highlight": [
+      "pool=\"warehouse\", priority_weight=10"
+     ],
+     "note": "Create the pool first, for example: airflow pools set warehouse 2 \"warehouse loads\"."
+    },
+    {
+     "type": "list",
+     "title": "Running it well",
+     "items": [
+      {
+       "text": "Monitor the scheduler's heartbeat, queued tasks, task durations and failures.",
+       "icon": "check"
+      },
+      {
+       "text": "Ship task logs, written per try, to remote storage such as S3 or Google Cloud Storage, so they survive workers being replaced.",
+       "icon": "check"
+      },
+      {
+       "text": "Keep secrets in a secrets backend, never in files committed to git.",
+       "icon": "cross"
+      },
+      {
+       "text": "Amazon MWAA, Google Cloud Composer and Astronomer run Airflow for you.",
+       "icon": "tip"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "A real database and executor, DAGs shipped through CI, limits on what runs at once, and logs and secrets kept off the workers."
+  },
+  "course-airflow-data-pipelines-5-3": {
+   "title": "Data-aware scheduling, and Airflow 3",
+   "subtitle": "Start DAGs when their data changes, and know what to change before moving to Airflow 3",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "A dataset links two DAGs",
+     "items": [
+      {
+       "title": "orders_daily's load succeeds",
+       "text": "Its outlets=[DAILY_ORDERS] marks the dataset as updated."
+      },
+      {
+       "title": "Airflow records the update",
+       "text": "The Datasets view shows the link between the two DAGs."
+      },
+      {
+       "title": "revenue_report starts",
+       "text": "Its schedule is [DAILY_ORDERS]: it runs once every dataset in the list has been updated."
+      }
+     ]
+    },
+    {
+     "type": "definition",
+     "title": "Scheduling on data",
+     "term": "Dataset",
+     "text": "A piece of data named by a URI (Airflow 2.4 and later). Tasks that list it in outlets mark it updated; DAGs scheduled on it run when it is. Airflow 3 calls it an asset.",
+     "example": "Before adding a sensor that polls for another DAG's output, schedule on a dataset instead."
+    },
+    {
+     "type": "code",
+     "title": "Producer and consumer",
+     "lang": "python",
+     "code": "import pendulum\nfrom airflow.datasets import Dataset\nfrom airflow.decorators import dag, task\n\nDAILY_ORDERS = Dataset(\"sqlite://shop_data/warehouse.db/daily_orders\")\n\n# producer, in orders_daily: marks the dataset updated on success\n@task(outlets=[DAILY_ORDERS])\ndef load(rows): ...\n\n# consumer: runs once daily_orders has been updated\n@dag(schedule=[DAILY_ORDERS], catchup=False,\n     start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\"))\ndef revenue_report(): ...",
+     "highlight": [
+      "outlets=[DAILY_ORDERS]",
+      "schedule=[DAILY_ORDERS]"
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Airflow 2 to Airflow 3",
+     "columns": [
+      "What",
+      "Airflow 2",
+      "Airflow 3"
+     ],
+     "rows": [
+      [
+       "Datasets",
+       "Dataset, from airflow.datasets",
+       "Asset, from airflow.sdk"
+      ],
+      [
+       "DAG authoring imports",
+       "airflow.decorators, airflow.models",
+       "airflow.sdk (old paths warn)"
+      ],
+      [
+       "Standard operators",
+       "airflow.operators, airflow.sensors",
+       "apache-airflow-providers-standard"
+      ],
+      [
+       "Defaults",
+       "schedule one day, catchup_by_default True",
+       "schedule None, catchup_by_default False"
+      ],
+      [
+       "UI server",
+       "airflow webserver",
+       "airflow api-server, a new UI"
+      ],
+      [
+       "Backfills",
+       "airflow dags backfill",
+       "airflow backfill create, run by the scheduler"
+      ]
+     ],
+     "note": "The old import paths still work in Airflow 3, with deprecation warnings, except airflow.datasets, which is removed."
+    },
+    {
+     "type": "list",
+     "title": "Before upgrading",
+     "items": [
+      {
+       "text": "Removed: SubDAGs, SLAs, the execution_date context key and schedule_interval.",
+       "icon": "cross"
+      },
+      {
+       "text": "Cron schedules and presets use CronTriggerTimetable: zero-length data intervals unless [scheduler] create_cron_data_intervals = True.",
+       "icon": "warn"
+      },
+      {
+       "text": "Tasks reach the metadata database only through the Task Execution API; the DAG processor runs separately.",
+       "icon": "dot"
+      },
+      {
+       "text": "Check DAG files with Ruff's Airflow rules (AIR301 and related), then test every DAG on the new version.",
+       "icon": "check"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Schedule on data with datasets, and before moving to Airflow 3, fix imports, defaults and commands, lint with Ruff and test every DAG."
+  }
+ },
+ "explainers": {
+  "course-airflow-data-pipelines-1-1": {
+   "title": "What Airflow does",
+   "subtitle": "Airflow's building blocks",
+   "scenes": [
+    {
+     "heading": "The night shift",
+     "say": "It's two in the morning in São Paulo. The nightly job that prepares data for our fraud model fails. The jobs after it mustn't run on half the data. So who notices, who retries, and who holds the rest back?",
+     "visual": {
+      "type": "hook",
+      "big": "2 a.m.",
+      "text": "A nightly job fails. Who notices, and who retries it?",
+      "tone": "bad"
+     }
+    },
+    {
+     "heading": "A timer isn't enough",
+     "say": "A script on a timer just starts at a fixed time. It doesn't know whether the job before it worked. An orchestrator does. It runs each task when the tasks before it have succeeded, retries failures, and records every run.",
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "A script on a timer",
+       "tone": "bad",
+       "points": [
+        "Starts at a fixed time",
+        "Doesn't know if the job before it worked"
+       ]
+      },
+      "right": {
+       "label": "An orchestrator",
+       "tone": "good",
+       "points": [
+        "Runs a task when its upstream tasks succeed",
+        "Retries failures",
+        "Records every run"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "How Airflow is built",
+     "say": "Here's how Airflow is built. The scheduler reads your DAG files and queues tasks when they're due. The executor runs them. The metadata database records every run. The webserver shows it all, and the triggerer handles long waits.",
+     "visual": {
+      "type": "steps",
+      "items": [
+       {
+        "title": "Scheduler",
+        "text": "Reads DAG files, creates runs, queues tasks once their dependencies are met"
+       },
+       {
+        "title": "Executor",
+        "text": "Runs the tasks, locally or on workers"
+       },
+       {
+        "title": "Metadata database",
+        "text": "Records every run, task state and setting"
+       },
+       {
+        "title": "Webserver",
+        "text": "The UI: runs, logs, clearing and triggering"
+       },
+       {
+        "title": "Triggerer",
+        "text": "Runs the waits of deferrable operators, without a worker"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Where tasks run",
+     "say": "The executor decides where tasks run. Sequential runs one at a time, and it's the only one that works with SQLite. Local runs processes in parallel on one machine. Celery uses a pool of workers. Kubernetes starts a pod for each task.",
+     "captions": [
+      "The executor decides where tasks run.",
+      "SequentialExecutor runs one at a time, and it's the only one that works with SQLite.",
+      "LocalExecutor runs processes in parallel on one machine.",
+      "CeleryExecutor uses a pool of workers.",
+      "KubernetesExecutor starts a pod for each task."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Executor",
+       "How it runs tasks"
+      ],
+      "rows": [
+       [
+        "SequentialExecutor",
+        "One at a time; the only one for SQLite"
+       ],
+       [
+        "LocalExecutor",
+        "Parallel processes on one machine"
+       ],
+       [
+        "CeleryExecutor",
+        "A pool of workers"
+       ],
+       [
+        "KubernetesExecutor",
+        "A pod for each task"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Orchestrate, don't process",
+     "say": "Airflow decides what runs when. It isn't a streaming engine or a data-processing library. The heavy work belongs in the systems its tasks call, like a warehouse or Spark. It suits batch workflows whose tasks take seconds to hours.",
+     "visual": {
+      "type": "statement",
+      "text": "Airflow orchestrates. The heavy work runs in the systems its tasks call.",
+      "sub": "Batch workflows with a start and an end, on a schedule or a trigger, whose tasks take seconds to hours."
+     }
+    },
+    {
+     "heading": "Try it tonight",
+     "say": "To try it, install Airflow with its constraints file, then run airflow standalone. It starts every component and prints an admin password. Then, in a second terminal, airflow dags test runs a whole DAG for a date.",
+     "visual": {
+      "type": "code",
+      "lang": "bash",
+      "code": "# terminal 1: every component, an admin user and its password\nairflow standalone\n\n# terminal 2: one whole run of a DAG, logs in the terminal\nairflow dags test hello_airflow 2024-06-01"
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: the scheduler decides, the executor runs, and the database and webserver remember and show. The heavy lifting happens elsewhere. Vamos nessa! Ship it safely.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "The scheduler decides what runs when",
+        "icon": "check"
+       },
+       {
+        "text": "The executor runs the tasks",
+        "icon": "check"
+       },
+       {
+        "text": "The database records it; the webserver shows it",
+        "icon": "check"
+       },
+       {
+        "text": "Heavy processing happens elsewhere",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-airflow-data-pipelines-2-1": {
+   "title": "Tasks as Python functions",
+   "subtitle": "TaskFlow, XCom and templates",
+   "scenes": [
+    {
+     "heading": "Three small steps",
+     "say": "Every morning, a shop I work with in Ho Chi Minh City sends yesterday's orders as a file. Three small steps turn it into revenue by category: extract, transform, load. What if each step were just a Python function?",
+     "visual": {
+      "type": "hook",
+      "big": "3 functions",
+      "text": "extract, transform, load: from a day's orders to revenue.",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "Less wiring",
+     "say": "With classic operators, you wrap each function in a Python Operator and give it a task ID. You set the order with arrows, and pull values by hand. TaskFlow does that wiring for you.",
+     "captions": [
+      "With classic operators, you wrap each function in a PythonOperator and give it a task_id.",
+      "You set the order with >>, and pull values by hand.",
+      "TaskFlow does that wiring for you."
+     ],
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Classic operators",
+       "tone": "muted",
+       "points": [
+        "PythonOperator(task_id=..., python_callable=...)",
+        "Order set with >>",
+        "Values pulled with ti.xcom_pull()"
+       ]
+      },
+      "right": {
+       "label": "TaskFlow",
+       "tone": "brand",
+       "points": [
+        "@task on the function",
+        "Order from the calls",
+        "Return values passed for you"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "@task and @dag",
+     "say": "Put at task on each function, and at dag on the function that builds them. Then write load of transform of extract. Those nested calls set the order.",
+     "captions": [
+      "Put @task on each function, and @dag on the function that builds them.",
+      "Then write load(transform(extract())).",
+      "Those nested calls set the order."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "@dag(schedule=\"@daily\", catchup=False,\n     start_date=pendulum.datetime(2024, 6, 1, tz=\"UTC\"))\ndef orders_taskflow():\n    @task\n    def extract(ds=None): ...\n    @task\n    def transform(extracted: dict): ...\n    @task\n    def load(revenue_path: str): ...\n\n    load(transform(extract()))\n\norders_taskflow()",
+      "highlight": [
+       "load(transform(extract()))"
+      ]
+     }
+    },
+    {
+     "heading": "Parse time, run time",
+     "say": "When Airflow parses the file, those calls don't run anything. Each returns a reference, an XCom Arg. At run time, each return value is stored as an XCom, and the next task receives the real value.",
+     "captions": [
+      "When Airflow parses the file, those calls don't run anything.",
+      "Each returns a reference, an XComArg.",
+      "At run time, each return value is stored as an XCom, and the next task receives the real value."
+     ],
+     "visual": {
+      "type": "steps",
+      "items": [
+       {
+        "title": "Parse time",
+        "text": "Each call returns an XComArg: a reference, not a value"
+       },
+       {
+        "title": "Run time",
+        "text": "Each return value is stored as an XCom"
+       },
+       {
+        "title": "Next task",
+        "text": "Receives the real value as its argument"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Small values only",
+     "say": "XCom lives in the metadata database, so keep it small. In the lab, the file for the third of June holds fifty orders. Extract passes on only its path and row count. Transform writes its totals to a file, and passes on the path.",
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "50",
+        "label": "orders in the 3 June file: they stay in the file",
+        "tone": "muted"
+       },
+       {
+        "value": "1 dict",
+        "label": "from extract: the path and the row count",
+        "tone": "brand"
+       },
+       {
+        "value": "1 path",
+        "label": "from transform: where the totals are",
+        "tone": "brand"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Templates fill the gaps",
+     "say": "Classic operators still fit in. A Bash Operator's command is a Jinja template, rendered just before each run. So ds becomes that run's date, and ti dot xcom pull fetches the path transform returned.",
+     "captions": [
+      "Classic operators still fit in.",
+      "A BashOperator's bash_command is a Jinja template, rendered just before each run.",
+      "So {{ ds }} becomes that run's date, and ti.xcom_pull() fetches the path transform returned."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Template",
+       "Renders as"
+      ],
+      "rows": [
+       [
+        "{{ ds }}",
+        "2024-06-03"
+       ],
+       [
+        "{{ ti.xcom_pull(task_ids='transform') }}",
+        ".../revenue_2024-06-03.json"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: decorate your functions, let the calls set the order, keep XCom small, and let templates fill in each run's dates. With patience, iron becomes a needle.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "@task functions inside a @dag function",
+        "icon": "check"
+       },
+       {
+        "text": "The calls set the order",
+        "icon": "check"
+       },
+       {
+        "text": "XCom: paths and counts, not data",
+        "icon": "check"
+       },
+       {
+        "text": "Templates render for each run",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-airflow-data-pipelines-3-1": {
+   "title": "Data intervals",
+   "subtitle": "Schedules, catchup and backfills",
+   "scenes": [
+    {
+     "heading": "A quick challenge",
+     "say": "Quick challenge. A daily pipeline has a run for the third of June. When does it start? Not on the third. It starts just after midnight on the fourth. Why so late?",
+     "visual": {
+      "type": "hook",
+      "big": "4 June, 00:00",
+      "text": "is when the @daily run for 3 June starts. Why not on the 3rd?",
+      "tone": "accent"
+     }
+    },
+    {
+     "heading": "Never count an unfinished day",
+     "say": "In payments, we never total a day that isn't over. Airflow thinks the same way. A scheduled run covers a data interval, and it starts once that interval has ended, when the day's data is complete.",
+     "visual": {
+      "type": "statement",
+      "text": "A run starts once its data interval has ended.",
+      "sub": "The @daily run for 3 June covers 3 June 00:00 to 4 June 00:00, and starts just after midnight on the 4th."
+     }
+    },
+    {
+     "heading": "A staircase of runs",
+     "say": "Picture a week of daily runs. Each one covers one day, and starts as the next day begins. Its logical date, ds, is the start of its interval.",
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "iv": {
+        "label": "interval",
+        "tone": "brand"
+       },
+       "go": {
+        "label": "run starts",
+        "tone": "accent"
+       },
+       "out": {
+        "label": "other days",
+        "tone": "muted"
+       }
+      },
+      "rows": [
+       {
+        "label": "Run for 1 June",
+        "cells": [
+         "iv",
+         "go",
+         "out",
+         "out"
+        ],
+        "value": "starts 2 June"
+       },
+       {
+        "label": "Run for 2 June",
+        "cells": [
+         "out",
+         "iv",
+         "go",
+         "out"
+        ],
+        "value": "starts 3 June"
+       },
+       {
+        "label": "Run for 3 June",
+        "cells": [
+         "out",
+         "out",
+         "iv",
+         "go"
+        ],
+        "value": "starts 4 June"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "The manual-run trap",
+     "say": "Here's the trap. A manual run, like airflow dags test for the fourth of June, gets the last complete interval. So it processes the third, while ds says the fourth. Name your outputs after data interval start.",
+     "captions": [
+      "Here's the trap.",
+      "A manual run, like airflow dags test for 2024-06-04, gets the last complete interval.",
+      "So it processes 3 June, while ds says 2024-06-04.",
+      "Name your outputs after data_interval_start."
+     ],
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Scheduled run for 3 June",
+       "tone": "brand",
+       "points": [
+        "ds = 2024-06-03",
+        "Covers 3 June 00:00 to 4 June 00:00"
+       ]
+      },
+      "right": {
+       "label": "airflow dags test ... 2024-06-04",
+       "tone": "accent",
+       "points": [
+        "ds = 2024-06-04",
+        "Also covers 3 June 00:00 to 4 June 00:00"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "Catchup",
+     "say": "Now unpause a DAG whose start date was a week ago. With catchup on, Airflow creates seven runs, one per missed day. With catchup off, just the latest. Airflow two turns it on by default, so always set it.",
+     "captions": [
+      "Now unpause a DAG whose start_date was a week ago.",
+      "With catchup=True, Airflow creates seven runs, one per missed day.",
+      "With catchup=False, just the latest.",
+      "Airflow 2 defaults to catchup=True, so always set it."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "7 runs",
+        "label": "catchup=True: one for every missed interval",
+        "tone": "warn"
+       },
+       {
+        "value": "1 run",
+        "label": "catchup=False: only the latest interval",
+        "tone": "good"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Backfill, twice",
+     "say": "To redo the past, say after a bug fix, run airflow dags backfill with a start date and an end date. Then run it again with reset dag runs. If your tasks are idempotent, the warehouse doesn't change.",
+     "captions": [
+      "To redo the past, say after a bug fix, run airflow dags backfill with --start-date and --end-date.",
+      "Then run it again with --reset-dagruns.",
+      "If your tasks are idempotent, the warehouse doesn't change."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "bash",
+      "code": "airflow dags backfill orders_daily \\\n    --start-date 2024-06-01 --end-date 2024-06-07\n\nairflow dags backfill orders_daily \\\n    --start-date 2024-06-01 --end-date 2024-06-07 \\\n    --reset-dagruns --yes",
+      "highlight": [
+       "--reset-dagruns"
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: a run covers its interval and starts when it ends. Read from interval start to interval end, never now. Set catchup on purpose. Replace each day's rows. Vamos nessa! Ship it safely.",
+     "captions": [
+      "So: a run covers its interval and starts when it ends.",
+      "Read from data_interval_start to data_interval_end, never now.",
+      "Set catchup on purpose.",
+      "Replace each day's rows.",
+      "Vamos nessa!",
+      "Ship it safely."
+     ],
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "A run starts when its interval ends",
+        "icon": "check"
+       },
+       {
+        "text": "Read data_interval_start to data_interval_end, never now",
+        "icon": "check"
+       },
+       {
+        "text": "Set catchup on purpose",
+        "icon": "check"
+       },
+       {
+        "text": "Replace a day's rows, don't append",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-airflow-data-pipelines-4-1": {
+   "title": "Pipelines that fail well",
+   "subtitle": "Retries, fail-fast checks, alerts and sensors",
+   "scenes": [
+    {
+     "heading": "Twelve orders",
+     "say": "One morning in Ho Chi Minh City, a seller's order export arrived with just twelve orders. A normal day has fifty or more. Load it, and the sales dashboard shows a collapse that never happened.",
+     "visual": {
+      "type": "hook",
+      "big": "12 orders",
+      "text": "in the day's export, when a normal day has fifty or more.",
+      "tone": "bad"
+     }
+    },
+    {
+     "heading": "Two kinds of failure",
+     "say": "Pipelines fail in two ways. Some failures pass: an API times out, and trying again works. Others won't fix themselves: a file that's too small is still too small on the tenth try.",
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Transient: retry it",
+       "tone": "good",
+       "points": [
+        "An API that times out",
+        "A brief outage"
+       ]
+      },
+      "right": {
+       "label": "Permanent: fail fast",
+       "tone": "bad",
+       "points": [
+        "A file that's too small",
+        "Bad input"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "Retries",
+     "say": "For the first kind, set retries and a retry delay. A failed task is marked up for retry, waits, and tries again. Exponential backoff makes each wait longer. Retry only idempotent tasks, because a task can fail halfway.",
+     "captions": [
+      "For the first kind, set retries and a retry_delay.",
+      "A failed task is marked up_for_retry, waits, and tries again.",
+      "Exponential backoff makes each wait longer.",
+      "Retry only idempotent tasks, because a task can fail halfway."
+     ],
+     "visual": {
+      "type": "steps",
+      "items": [
+       {
+        "title": "Try 1 fails",
+        "text": "payments API timed out"
+       },
+       {
+        "title": "up_for_retry",
+        "text": "Wait retry_delay"
+       },
+       {
+        "title": "Backoff",
+        "text": "retry_exponential_backoff=True: each wait longer"
+       },
+       {
+        "title": "Try 2 succeeds",
+        "text": "Safe because the task is idempotent"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Fail fast, then alert",
+     "say": "For the second kind, raise Airflow Fail Exception. The task fails at once, skipping its retries. Then the failure callback alerts a person, so someone looks at the file today.",
+     "captions": [
+      "For the second kind, raise AirflowFailException.",
+      "The task fails at once, skipping its retries.",
+      "Then on_failure_callback alerts a person, so someone looks at the file today."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "from airflow.exceptions import AirflowFailException\n\n# in check_volume: bad input, so no retries\nif orders < minimum:\n    raise AirflowFailException(\n        f\"only {orders} orders for {ds}; expected at least {minimum}\")\n\n# in default_args: alert after the last try\ndefault_args = {\"retries\": 2, \"on_failure_callback\": alert}",
+      "highlight": [
+       "raise AirflowFailException(",
+       "\"on_failure_callback\": alert"
+      ]
+     }
+    },
+    {
+     "heading": "The run for the fifth of June",
+     "say": "Here's that day in the lab. The file arrives, and payments are fetched on the second try. The volume check fails on twelve orders. Load never runs: it's upstream failed. But the report still runs, because its trigger rule is all done.",
+     "captions": [
+      "Here's that day in the lab.",
+      "The file arrives, and payments are fetched on the second try.",
+      "The volume check fails on 12 orders.",
+      "Load never runs: it's upstream_failed.",
+      "But the report still runs, because its trigger_rule is all_done."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "ok": {
+        "label": "success",
+        "tone": "good"
+       },
+       "fail": {
+        "label": "failed",
+        "tone": "bad"
+       },
+       "upf": {
+        "label": "upstream_failed",
+        "tone": "accent"
+       }
+      },
+      "rows": [
+       {
+        "label": "wait_for_file",
+        "cells": [
+         "ok"
+        ],
+        "value": ""
+       },
+       {
+        "label": "fetch_payment_statuses",
+        "cells": [
+         "ok"
+        ],
+        "value": "on try 2"
+       },
+       {
+        "label": "check_volume",
+        "cells": [
+         "fail"
+        ],
+        "value": "12 < 20"
+       },
+       {
+        "label": "load",
+        "cells": [
+         "upf"
+        ],
+        "value": ""
+       },
+       {
+        "label": "report (all_done)",
+        "cells": [
+         "ok"
+        ],
+        "value": ""
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Waiting without wasting",
+     "say": "And when the file isn't there yet? A sensor waits for it. Poke mode holds a worker the whole time. Reschedule mode frees it between checks. A deferrable sensor hands the wait to the triggerer.",
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Mode",
+       "While it waits"
+      ],
+      "rows": [
+       [
+        "poke",
+        "Holds a worker slot the whole time"
+       ],
+       [
+        "reschedule",
+        "Frees the slot between checks"
+       ],
+       [
+        "deferrable",
+        "The triggerer waits; no worker slot"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: retry what's transient, fail fast on bad input, alert after the last try, and wait without holding a worker. With patience, iron becomes a needle.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Retry what's transient",
+        "icon": "check"
+       },
+       {
+        "text": "Fail fast on bad input",
+        "icon": "check"
+       },
+       {
+        "text": "Alert after the last try",
+        "icon": "check"
+       },
+       {
+        "text": "Wait without holding a worker",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-airflow-data-pipelines-5-1": {
+   "title": "Testing DAGs",
+   "subtitle": "Testing, operating and upgrading",
+   "scenes": [
+    {
+     "heading": "Friday evening",
+     "say": "Friday evening. A teammate merges a DAG with one wrong import. Nothing crashes loudly. The scheduler just can't load the file, so the pipeline doesn't run. Who finds out first: your tests, or the finance team on Monday?",
+     "visual": {
+      "type": "hook",
+      "big": "1 wrong import",
+      "text": "and the scheduler can't load the DAG. Who finds out first?",
+      "tone": "bad"
+     }
+    },
+    {
+     "heading": "DAGs are code",
+     "say": "DAG files are code, so test them like code, before the scheduler ever sees them. Run the tests in CI on every pull request, with the same Airflow version as production. Three layers of tests catch different mistakes.",
+     "visual": {
+      "type": "statement",
+      "text": "Test DAG files like code, before the scheduler sees them.",
+      "sub": "Integrity, structure and logic: three layers, run in CI on every pull request."
+     }
+    },
+    {
+     "heading": "Three layers",
+     "say": "First, integrity: load the dags folder into a Dag Bag, and check there are no import errors. Second, structure: each DAG has retries and tags, and key tasks have the right upstream tasks. Third, the business logic, tested without Airflow.",
+     "captions": [
+      "First, integrity: load the dags folder into a DagBag, and check that import_errors is empty.",
+      "Second, structure: each DAG has retries and tags, and key tasks have the right upstream tasks.",
+      "Third, the business logic, tested without Airflow."
+     ],
+     "visual": {
+      "type": "steps",
+      "items": [
+       {
+        "title": "Integrity",
+        "text": "DagBag(dag_folder=\"dags\"): import_errors must be empty"
+       },
+       {
+        "title": "Structure",
+        "text": "Retries, tags, catchup, upstream_task_ids"
+       },
+       {
+        "title": "Business logic",
+        "text": "Plain Python in shop_lib, tested without Airflow"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "The test file",
+     "say": "Here's the lab's test file. A session fixture builds the Dag Bag once. One test asserts there are no import errors. Another checks that load runs after extract.",
+     "captions": [
+      "Here's the lab's test file.",
+      "A session fixture builds the DagBag once.",
+      "One test asserts there are no import errors.",
+      "Another checks that load runs after extract."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "@pytest.fixture(scope=\"session\")\ndef dagbag():\n    return DagBag(dag_folder=\"dags\", include_examples=False)\n\ndef test_no_import_errors(dagbag):\n    assert dagbag.import_errors == {}\n\ndef test_orders_daily_shape(dagbag):\n    dag = dagbag.get_dag(\"orders_daily\")\n    assert dag.get_task(\"load\").upstream_task_ids == {\"extract\"}",
+      "highlight": [
+       "scope=\"session\"",
+       "dagbag.import_errors == {}",
+       "upstream_task_ids == {\"extract\"}"
+      ]
+     }
+    },
+    {
+     "heading": "Break it on purpose",
+     "say": "In the lab, all six tests pass. Set retries to zero in one DAG, and one test fails, naming it. Misspell an import, and the integrity test fails with the same error Airflow reports.",
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "6 passed",
+        "label": "integrity, structure and unit tests",
+        "tone": "good"
+       },
+       {
+        "value": "1 failed",
+        "label": "revenue_report has no retries",
+        "tone": "bad"
+       },
+       {
+        "value": "ImportError",
+        "label": "cannot import name 'summarize'",
+        "tone": "warn"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Tests make upgrades safe",
+     "say": "The same tests protect you later. Airflow three renames datasets to assets, moves the imports DAG authors use to airflow dot sdk, and changes defaults. Run your tests on the new version before you switch.",
+     "captions": [
+      "The same tests protect you later.",
+      "Airflow 3 renames datasets to assets, moves the imports DAG authors use to airflow.sdk, and changes defaults.",
+      "Run your tests on the new version before you switch."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "What",
+       "Airflow 2",
+       "Airflow 3"
+      ],
+      "rows": [
+       [
+        "Datasets",
+        "Dataset",
+        "Asset"
+       ],
+       [
+        "Imports",
+        "airflow.decorators",
+        "airflow.sdk"
+       ],
+       [
+        "catchup by default",
+        "True",
+        "False"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: check that every DAG imports, check its shape, keep logic in plain Python, and run it all in CI on every pull request. Vamos nessa! Ship it safely.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Every DAG imports",
+        "icon": "check"
+       },
+       {
+        "text": "Every DAG has the shape you expect",
+        "icon": "check"
+       },
+       {
+        "text": "Logic tested in plain Python",
+        "icon": "check"
+       },
+       {
+        "text": "All of it in CI, on every pull request",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

@@ -310,9 +310,10 @@ def counts() -> dict[str, tuple[int, int]]:
 
 def main(argv: list[str]) -> int:
     if not argv or argv[0] != "check":
-        print("python -m app.visuals check [course-slug ...]", file=sys.stderr)
+        print("python -m app.visuals check [course-slug or path/to/<course-slug>.json ...]", file=sys.stderr)
         return 2
-    paths = [DATA / f"{s}.json" for s in argv[1:]] or [p for p in sorted(DATA.glob("*.json")) if p.name != VOICES.name]
+    # A path checks a draft kept elsewhere (named after its course) before it goes into app/course_visuals.
+    paths = [Path(s) if s.endswith(".json") else DATA / f"{s}.json" for s in argv[1:]] or [p for p in sorted(DATA.glob("*.json")) if p.name != VOICES.name]
     bad = 0
     for p in paths:
         try:
