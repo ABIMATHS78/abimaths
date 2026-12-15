@@ -1,0 +1,3630 @@
+{
+ "infographics": {
+  "course-feature-engineering-model-evaluation-1-1": {
+   "title": "Why scale, and which scaler",
+   "subtitle": "Which models need scaled features, and how to choose StandardScaler, MinMaxScaler or RobustScaler",
+   "panels": [
+    {
+     "type": "compare",
+     "title": "Who needs scaled features?",
+     "left": {
+      "label": "Scale-sensitive",
+      "tone": "accent",
+      "points": [
+       "Distance-based models: k-NN, k-means, SVMs",
+       "Models trained by gradient descent",
+       "Regularised linear models"
+      ]
+     },
+     "right": {
+      "label": "Scale-free",
+      "tone": "info",
+      "points": [
+       "Decision trees and tree ensembles",
+       "Each split compares one feature with a threshold",
+       "Scaled data gives the same splits, at scaled thresholds"
+      ]
+     },
+     "note": "Unscaled, a feature with a large range, such as a ticket's price, outweighs one with a small range, such as tenure in seasons."
+    },
+    {
+     "type": "bars",
+     "title": "k-NN on the season-ticket data",
+     "items": [
+      {
+       "label": "no scaling",
+       "value": 0.517,
+       "tone": "bad",
+       "display": "0.517"
+      },
+      {
+       "label": "standard",
+       "value": 0.6,
+       "tone": "good",
+       "display": "0.600"
+      },
+      {
+       "label": "min-max",
+       "value": 0.603,
+       "tone": "good",
+       "display": "0.603"
+      },
+      {
+       "label": "robust",
+       "value": 0.59,
+       "tone": "good",
+       "display": "0.590"
+      }
+     ],
+     "max": 1,
+     "note": "Cross-validated ROC AUC from the lab. Scaling at all matters far more than which scaler."
+    },
+    {
+     "type": "table",
+     "title": "Five values, one outlier: 1, 2, 3, 4 and 100",
+     "columns": [
+      "Scaler",
+      "What it does",
+      "1, 2, 3, 4 become",
+      "100 becomes"
+     ],
+     "rows": [
+      [
+       "StandardScaler",
+       "(x − mean) / standard deviation",
+       "−0.54 to −0.46",
+       "2.0"
+      ],
+      [
+       "MinMaxScaler",
+       "maps each feature to [0, 1]",
+       "0 to 0.03",
+       "1.0"
+      ],
+      [
+       "RobustScaler",
+       "(x − median) / interquartile range",
+       "−1 to 0.5",
+       "48.5"
+      ],
+      [
+       "MaxAbsScaler",
+       "x / largest absolute value",
+       "0.01 to 0.04",
+       "1.0"
+      ]
+     ],
+     "note": "The outlier inflates the standard deviation and sets the min-max range, so the other four bunch up. RobustScaler keeps them spread. MaxAbsScaler keeps sparse data sparse."
+    },
+    {
+     "type": "code",
+     "title": "Fit on training data, reuse on test data",
+     "code": "import numpy as np\nfrom sklearn.preprocessing import StandardScaler\n\ntrain, test = np.array([[10.0], [20.0], [30.0]]), np.array([[40.0]])\nscaler = StandardScaler().fit(train)         # learns mean_ and scale_\nprint(scaler.mean_, scaler.scale_.round(3))  # [20.] [8.165]\nprint(scaler.transform(test).round(3))       # [[2.449]]",
+     "highlight": [
+      ".fit(train)",
+      "scaler.transform(test)"
+     ],
+     "note": "The test value is scaled with the training mean and standard deviation. Fitting the scaler on all the data would leak the test set into them."
+    }
+   ],
+   "takeaway": "Scale for distance, gradient and regularised models, reach for RobustScaler when outliers lurk, and fit on training data only."
+  },
+  "course-feature-engineering-model-evaluation-1-2": {
+   "title": "Skewed features and outliers",
+   "subtitle": "Pull in a long right tail with log, power and quantile transforms, and cap outliers at limits learned in training",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "Skewness of 1,000 simulated incomes",
+     "items": [
+      {
+       "value": "3.87",
+       "label": "as drawn: a long right tail",
+       "tone": "bad"
+      },
+      {
+       "value": "−0.07",
+       "label": "after np.log1p",
+       "tone": "good"
+      }
+     ],
+     "note": "0 means symmetric. PowerTransformer (0.0) and QuantileTransformer with normal output (−0.01) pull the tail in too."
+    },
+    {
+     "type": "bars",
+     "title": "The median member after min-max scaling",
+     "items": [
+      {
+       "label": "distance_km as it is",
+       "value": 0.031,
+       "tone": "bad",
+       "display": "0.031"
+      },
+      {
+       "label": "log1p first, then min-max",
+       "value": 0.359,
+       "tone": "good",
+       "display": "0.359"
+      }
+     ],
+     "max": 1,
+     "note": "In the lab, distance_km has a median of 11.1 and a maximum of 329.6: the tail squeezed almost every member close to 0."
+    },
+    {
+     "type": "compare",
+     "title": "An outlier: error or real?",
+     "left": {
+      "label": "A data error",
+      "tone": "bad",
+      "points": [
+       "A value that can't be right",
+       "Fix it or remove it"
+      ]
+     },
+     "right": {
+      "label": "A real extreme",
+      "tone": "info",
+      "points": [
+       "A member who moved 300 km away",
+       "It carries information: keep it",
+       "Clip (winsorise) it at a quantile learned from training data"
+      ]
+     },
+     "note": "Decide what an outlier is before acting on it."
+    },
+    {
+     "type": "list",
+     "title": "Which transform?",
+     "items": [
+      {
+       "text": "np.log1p, the log of 1 + x: fixed, and copes with zeros. FunctionTransformer(np.log1p) puts it in a pipeline.",
+       "icon": "tip"
+      },
+      {
+       "text": "PowerTransformer learns a Yeo-Johnson transform, then standardises. Box-Cox needs strictly positive values.",
+       "icon": "dot"
+      },
+      {
+       "text": "QuantileTransformer maps values through their ranks to a uniform or normal shape, which also tames outliers.",
+       "icon": "dot"
+      },
+      {
+       "text": "Fitted transformers learn their parameters from the training folds only.",
+       "icon": "check"
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Clip at limits learned from the training part",
+     "code": "import numpy as np\n\nrng = np.random.default_rng(0)\nincome = np.exp(rng.normal(10, 1, 1000))              # right-skewed\nlow, high = np.quantile(income[:800], [0.01, 0.99])  # training part\nclipped = np.clip(income[800:], low, high)           # test part\nprint(round(income[800:].max()), round(clipped.max()))  # 264840 214880",
+     "highlight": [
+      "income[:800]"
+     ],
+     "note": "The largest test value, 264,840, is capped at the 99th percentile of the training part, 214,880."
+    }
+   ],
+   "takeaway": "Pull in long tails before scaling, and learn every transform and clipping limit from the training data alone."
+  },
+  "course-feature-engineering-model-evaluation-1-3": {
+   "title": "Missing values: imputation and indicators",
+   "subtitle": "Fill gaps without throwing rows away, and let the model learn from the gaps themselves",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "Why not just drop incomplete rows?",
+     "wide": true,
+     "items": [
+      {
+       "value": "346",
+       "label": "of the 420 season-ticket members kept: 82.4%",
+       "tone": "warn"
+      },
+      {
+       "value": "0.754",
+       "label": "the renewal rate of the rows kept, up from 0.712",
+       "tone": "bad"
+      }
+     ],
+     "note": "Members with a missing match count renew far less often (0.295 against 0.761), so dropping them biases the data."
+    },
+    {
+     "type": "table",
+     "title": "SimpleImputer on 1, 2, ?, 4, 10, 2",
+     "columns": [
+      "strategy",
+      "The gap becomes",
+      "Why"
+     ],
+     "rows": [
+      [
+       "\"mean\"",
+       "3.8",
+       "pulled up by the 10"
+      ],
+      [
+       "\"median\"",
+       "2",
+       "resists outliers"
+      ],
+      [
+       "\"most_frequent\"",
+       "2",
+       "works for categories too"
+      ],
+      [
+       "\"constant\", fill_value=-1",
+       "−1",
+       "a value you choose"
+      ]
+     ],
+     "note": "Each fill value is learned in fit, from the training data, and reused in transform."
+    },
+    {
+     "type": "code",
+     "title": "Add a missing indicator",
+     "code": "import numpy as np\nfrom sklearn.impute import SimpleImputer\n\ncol = np.array([[1.0], [2.0], [np.nan], [4.0], [10.0], [2.0]])\nimp = SimpleImputer(strategy=\"median\", add_indicator=True)\nprint(imp.fit_transform(col))\n# second column: 1 in the row that was missing, 0 everywhere else",
+     "highlight": [
+      "add_indicator=True"
+     ],
+     "note": "On the season-ticket data, the indicator lifts logistic regression's ROC AUC from 0.642 to 0.710."
+    },
+    {
+     "type": "bars",
+     "title": "Logistic regression, four ways to fill gaps",
+     "items": [
+      {
+       "label": "median",
+       "value": 0.642,
+       "tone": "brand",
+       "display": "0.642"
+      },
+      {
+       "label": "median + indicator",
+       "value": 0.71,
+       "tone": "good",
+       "display": "0.710"
+      },
+      {
+       "label": "k-NN",
+       "value": 0.652,
+       "tone": "brand",
+       "display": "0.652"
+      },
+      {
+       "label": "iterative",
+       "value": 0.649,
+       "tone": "brand",
+       "display": "0.649"
+      }
+     ],
+     "max": 1,
+     "note": "Cross-validated ROC AUC from the lab. The indicator beats cleverer imputers: here, that a value is missing says more than a good guess at it."
+    },
+    {
+     "type": "list",
+     "title": "Before you choose",
+     "items": [
+      {
+       "text": "Only when values are missing completely at random does the gap itself carry no information.",
+       "icon": "warn"
+      },
+      {
+       "text": "KNNImputer fills a gap from the most similar rows; IterativeImputer models each feature from the others.",
+       "icon": "dot"
+      },
+      {
+       "text": "Both can be more accurate, but are slower and need scaled features. IterativeImputer needs enable_iterative_imputer imported first.",
+       "icon": "tip"
+      },
+      {
+       "text": "HistGradientBoosting models accept NaN directly, learning at each split which side the missing values go.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Impute instead of dropping rows, learn the fill values in fit, and add an indicator so the model can use the gaps."
+  },
+  "course-feature-engineering-model-evaluation-2-1": {
+   "title": "One-hot and ordinal encoding",
+   "subtitle": "Turn categories into numbers without inventing an order, and handle rare and unseen categories",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "One-hot: one column per category",
+     "legend": {
+      "one": {
+       "label": "1",
+       "tone": "brand"
+      },
+      "zero": {
+       "label": "0",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "blue",
+       "cells": [
+        "one",
+        "zero",
+        "zero"
+       ]
+      },
+      {
+       "label": "green",
+       "cells": [
+        "zero",
+        "one",
+        "zero"
+       ]
+      },
+      {
+       "label": "red",
+       "cells": [
+        "zero",
+        "zero",
+        "one"
+       ]
+      },
+      {
+       "label": "purple",
+       "cells": [
+        "zero",
+        "zero",
+        "zero"
+       ]
+      }
+     ],
+     "note": "Columns x0_blue, x0_green and x0_red. purple was never seen in training: with handle_unknown='ignore' it becomes all zeros instead of raising an error."
+    },
+    {
+     "type": "compare",
+     "title": "Ordinal: give the order",
+     "left": {
+      "label": "OrdinalEncoder()",
+      "tone": "bad",
+      "points": [
+       "Sorts alphabetically: bronze 0, gold 1, silver 2",
+       "Gold ends up below silver"
+      ]
+     },
+     "right": {
+      "label": "Order given",
+      "tone": "good",
+      "points": [
+       "categories=[[\"bronze\", \"silver\", \"gold\"]]",
+       "bronze 0, silver 1, gold 2",
+       "The codes follow the real order"
+      ]
+     }
+    },
+    {
+     "type": "stats",
+     "title": "Lab: tier, two ways",
+     "items": [
+      {
+       "value": "0.730",
+       "label": "ROC AUC with tier one-hot encoded: 18 columns in all",
+       "tone": "muted"
+      },
+      {
+       "value": "0.733",
+       "label": "ROC AUC with tier as ordinal codes: 16 columns",
+       "tone": "good"
+      }
+     ],
+     "note": "bronze < silver < gold is a real order, so one ordinal column carries it."
+    },
+    {
+     "type": "code",
+     "title": "Rare and unseen categories",
+     "code": "import numpy as np\nfrom sklearn.preprocessing import OneHotEncoder\n\ntowns = np.array([[\"Leeds\"]] * 5 + [[\"York\"]] * 3\n                 + [[\"Ripon\"]] + [[\"Selby\"]])\nrare = OneHotEncoder(min_frequency=2,\n                     handle_unknown=\"infrequent_if_exist\",\n                     sparse_output=False).fit(towns)\nprint(rare.get_feature_names_out())\n# ['x0_Leeds' 'x0_York' 'x0_infrequent_sklearn']\nprint(rare.transform([[\"Ripon\"], [\"Hull\"]]))   # [[0. 0. 1.] [0. 0. 1.]]",
+     "highlight": [
+      "min_frequency=2",
+      "\"infrequent_if_exist\""
+     ],
+     "note": "Ripon and Selby appear once each, so they share one infrequent column, and Hull, never seen in training, goes there too."
+    },
+    {
+     "type": "table",
+     "title": "Which encoding?",
+     "columns": [
+      "Feature",
+      "Example",
+      "Encode with"
+     ],
+     "rows": [
+      [
+       "Unordered",
+       "stand, payment method",
+       "OneHotEncoder(handle_unknown=\"ignore\")"
+      ],
+      [
+       "Ordered",
+       "tier: bronze < silver < gold",
+       "OrdinalEncoder, with categories given"
+      ],
+      [
+       "Yes or no",
+       "a yes/no answer",
+       "OneHotEncoder(drop=\"if_binary\"): one column"
+      ],
+      [
+       "With rare levels",
+       "town",
+       "min_frequency or max_categories"
+      ]
+     ],
+     "note": "Linear models and k-NN need one-hot encoding for unordered categories. Tree ensembles can work with ordinal codes, and HistGradientBoosting supports categorical features natively."
+    }
+   ],
+   "takeaway": "One-hot for unordered categories, ordinal codes with the order spelled out for ordered ones, and group the rare ones."
+  },
+  "course-feature-engineering-model-evaluation-2-2": {
+   "title": "High-cardinality features and target encoding",
+   "subtitle": "Encode a feature with dozens of categories in one informative column, without leaking the answer",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "One column, many categories",
+     "term": "Target encoding",
+     "text": "Replace each category with the mean of the target for that category, shrunk towards the overall mean when the category is rare (smoothing). One informative column instead of many sparse ones.",
+     "example": "Overall mean 0.583: category a becomes 0.771, b 0.361, and c, with only 2 rows, 0.542, close to the mean."
+    },
+    {
+     "type": "bars",
+     "title": "Lab: area, 44 codes, three encodings",
+     "items": [
+      {
+       "label": "one-hot: 62 columns",
+       "value": 0.718,
+       "tone": "muted",
+       "display": "0.718"
+      },
+      {
+       "label": "one-hot, rare grouped: 29 columns",
+       "value": 0.728,
+       "tone": "brand",
+       "display": "0.728"
+      },
+      {
+       "label": "target encoding: 19 columns",
+       "value": 0.732,
+       "tone": "good",
+       "display": "0.732"
+      }
+     ],
+     "max": 1,
+     "note": "Cross-validated ROC AUC. 34 of the 44 area codes have fewer than 10 members. Count encoding and hashing are other options."
+    },
+    {
+     "type": "stats",
+     "title": "Done naively, it leaks",
+     "wide": true,
+     "items": [
+      {
+       "value": "0.877",
+       "label": "ROC AUC from means computed on all the rows, before splitting",
+       "tone": "bad"
+      },
+      {
+       "value": "0.530",
+       "label": "ROC AUC from TargetEncoder inside the pipeline",
+       "tone": "good"
+      }
+     ],
+     "note": "The column is 150 random seat blocks with no real signal. Computed before the split, each row's own label is inside its encoding."
+    },
+    {
+     "type": "blocks",
+     "title": "Cross fitting: fit_transform, then transform",
+     "legend": {
+      "enc": {
+       "label": "encode",
+       "tone": "accent"
+      },
+      "learn": {
+       "label": "learn means",
+       "tone": "brand"
+      }
+     },
+     "rows": [
+      {
+       "label": "Fold 1",
+       "cells": [
+        "enc",
+        "learn",
+        "learn"
+       ]
+      },
+      {
+       "label": "Fold 2",
+       "cells": [
+        "learn",
+        "enc",
+        "learn"
+       ]
+      },
+      {
+       "label": "Fold 3",
+       "cells": [
+        "learn",
+        "learn",
+        "enc"
+       ]
+      },
+      {
+       "label": "New data",
+       "cells": [
+        "learn",
+        "learn",
+        "learn"
+       ]
+      }
+     ],
+     "note": "fit_transform encodes each fold's rows with means learned on the other folds, so no row sees its own label. transform encodes new data with means learned on all the training data."
+    },
+    {
+     "type": "code",
+     "title": "Keep it inside the pipeline",
+     "code": "import pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import TargetEncoder\n\ndf = pd.read_csv(\"season_tickets.csv\")\nfolds = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nmodel = make_pipeline(TargetEncoder(cv=folds), LogisticRegression())\nscores = cross_val_score(model, df[[\"seat_block\"]], df[\"renewed\"],\n                         cv=folds, scoring=\"roc_auc\")\nprint(scores.mean().round(3))   # 0.53: no signal, and no leak",
+     "highlight": [
+      "TargetEncoder(cv=folds)"
+     ],
+     "note": "smooth='auto', the default, picks the shrinkage. A splitter with a random_state makes the encoding repeatable (scikit-learn 1.9 on; before that, set TargetEncoder's own random_state)."
+    }
+   ],
+   "takeaway": "Target encoding packs many categories into one column, but only cross-fitted, inside the pipeline, is it honest."
+  },
+  "course-feature-engineering-model-evaluation-2-3": {
+   "title": "Dates, text and interactions",
+   "subtitle": "Build numeric features from dates, cycles, short text and pairs of features, using only what you know at prediction time",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "Months on a circle: how far apart?",
+     "items": [
+      {
+       "label": "December and January",
+       "value": 0.518,
+       "tone": "good",
+       "display": "0.518"
+      },
+      {
+       "label": "June and July",
+       "value": 0.518,
+       "tone": "good",
+       "display": "0.518"
+      },
+      {
+       "label": "January and July",
+       "value": 2.0,
+       "tone": "accent",
+       "display": "2.0"
+      }
+     ],
+     "max": 2,
+     "note": "As plain numbers, December (12) and January (1) are 11 apart. As sine and cosine they are as close as June and July, and opposite months are furthest apart."
+    },
+    {
+     "type": "definition",
+     "title": "Cyclical features",
+     "term": "Sine and cosine encoding",
+     "text": "A value that wraps round, such as a month or an hour, becomes an angle, and the model gets its sine and cosine: two columns that put the end of the cycle next to its start.",
+     "example": "angle = 2π × (month − 1) / 12, then sin(angle) and cos(angle)"
+    },
+    {
+     "type": "table",
+     "title": "Feature ideas",
+     "columns": [
+      "From",
+      "Feature",
+      "How"
+     ],
+     "rows": [
+      [
+       "A date",
+       "month, day of the week, day of the year",
+       ".dt.month, .dt.dayofweek, .dt.dayofyear in pandas"
+      ],
+      [
+       "Two dates",
+       "days since the last purchase",
+       "subtract one date from the other"
+      ],
+      [
+       "A cycle",
+       "month or hour on a circle",
+       "sine and cosine of its angle"
+      ],
+      [
+       "Short text",
+       "word counts",
+       "CountVectorizer or TfidfVectorizer, in a ColumnTransformer"
+      ],
+      [
+       "Two features",
+       "products and ratios",
+       "PolynomialFeatures(interaction_only=True)"
+      ]
+     ],
+     "note": "Monday 5 January 2026 is weekday 0 and day 5 of the year; 31 December is day 365."
+    },
+    {
+     "type": "code",
+     "title": "Pairwise products and word counts",
+     "code": "from sklearn.feature_extraction.text import CountVectorizer\nfrom sklearn.preprocessing import PolynomialFeatures\n\npoly = PolynomialFeatures(degree=2, interaction_only=True,\n                          include_bias=False).fit([[1, 2, 3]])\nprint(poly.get_feature_names_out([\"tenure\", \"matches\", \"price\"]))\n# the three, then 'tenure matches', 'tenure price', 'matches price'\n\nwords = CountVectorizer().fit([\"great seats\", \"cold seats, great view\"])\nprint(words.get_feature_names_out())  # ['cold' 'great' 'seats' 'view']\nprint(words.transform([\"great great view\"]).toarray())   # [[0 2 0 1]]",
+     "highlight": [
+      "interaction_only=True"
+     ],
+     "note": "Products let a linear model capture effects that depend on two features together."
+    },
+    {
+     "type": "list",
+     "title": "Can you compute it at prediction time?",
+     "wide": true,
+     "items": [
+      {
+       "text": "Date parts, and durations measured up to the moment of prediction.",
+       "icon": "check"
+      },
+      {
+       "text": "A feature built from the future, such as matches attended after the renewal date.",
+       "icon": "cross"
+      },
+      {
+       "text": "A feature built from the label, such as a column filled in once the outcome is known.",
+       "icon": "cross"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Turn dates, cycles, text and pairs of features into numbers, using only what you would know at the moment of prediction."
+  },
+  "course-feature-engineering-model-evaluation-3-1": {
+   "title": "k-fold and stratified k-fold",
+   "subtitle": "How to get a model score you can trust, not one you got lucky with",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "k-fold cross-validation, k = 5",
+     "legend": {
+      "train": {
+       "label": "train",
+       "tone": "brand"
+      },
+      "test": {
+       "label": "TEST",
+       "tone": "accent"
+      }
+     },
+     "rows": [
+      {
+       "label": "Round 1",
+       "cells": [
+        "train",
+        "train",
+        "train",
+        "train",
+        "test"
+       ],
+       "value": "0.82"
+      },
+      {
+       "label": "Round 2",
+       "cells": [
+        "test",
+        "train",
+        "train",
+        "train",
+        "train"
+       ],
+       "value": "0.79"
+      },
+      {
+       "label": "Round 3",
+       "cells": [
+        "train",
+        "test",
+        "train",
+        "train",
+        "train"
+       ],
+       "value": "0.85"
+      },
+      {
+       "label": "Round 4",
+       "cells": [
+        "train",
+        "train",
+        "test",
+        "train",
+        "train"
+       ],
+       "value": "0.80"
+      },
+      {
+       "label": "Round 5",
+       "cells": [
+        "train",
+        "train",
+        "train",
+        "test",
+        "train"
+       ],
+       "value": "0.84"
+      }
+     ],
+     "note": "Each fold is the test set exactly once while the model trains on the other k − 1. Average the k scores: mean 0.82, spread ± 0.02."
+    },
+    {
+     "type": "bars",
+     "title": "Why one split isn't enough",
+     "items": [
+      {
+       "label": "Easy test slice (daylight, close-up)",
+       "value": 96,
+       "display": "96%",
+       "tone": "good"
+      },
+      {
+       "label": "Hard test slice (night, far away)",
+       "value": 71,
+       "display": "71%",
+       "tone": "bad"
+      }
+     ],
+     "max": 100,
+     "note": "Same model, same photos: one split can be lucky or unlucky. k-fold averages over every slice."
+    },
+    {
+     "type": "blocks",
+     "title": "Stratify when a class is rare",
+     "legend": {
+      "none": {
+       "label": "0 leopards",
+       "tone": "muted"
+      },
+      "all": {
+       "label": "10 leopards",
+       "tone": "bad"
+      },
+      "two": {
+       "label": "2 leopards",
+       "tone": "good"
+      }
+     },
+     "rows": [
+      {
+       "label": "KFold",
+       "cells": [
+        "none",
+        "none",
+        "none",
+        "none",
+        "all"
+       ]
+      },
+      {
+       "label": "Stratified",
+       "cells": [
+        "two",
+        "two",
+        "two",
+        "two",
+        "two"
+       ]
+      }
+     ],
+     "note": "10 leopards in 100 camera-trap photos, sorted by label: plain KFold puts all 10 in one fold; StratifiedKFold puts 2 in each."
+    },
+    {
+     "type": "code",
+     "title": "In scikit-learn",
+     "code": "from sklearn.model_selection import StratifiedKFold, cross_val_score\n\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\nscores = cross_val_score(model, X, y, cv=cv)\nprint(scores.mean(), scores.std())",
+     "highlight": [
+      "shuffle=True, random_state=42"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Rules of thumb",
+     "items": [
+      {
+       "text": "cv=5 means StratifiedKFold(5) for a classifier and KFold(5) for a regressor, without shuffling.",
+       "icon": "tip"
+      },
+      {
+       "text": "Data sorted by label? Pass shuffle=True with a random_state. Not for time series.",
+       "icon": "warn"
+      },
+      {
+       "text": "k = 5 or 10 is usual: more folds train on more data but cost more fits.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Rotate the test fold, average the scores, read the spread, and stratify rare classes."
+  },
+  "course-feature-engineering-model-evaluation-3-2": {
+   "title": "Groups, time and repeated cross-validation",
+   "subtitle": "Choose folds that match how the data was collected: by entity, in time order, or repeated for a steadier estimate",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "GroupKFold: six players, three sessions each, 3 folds",
+     "legend": {
+      "train": {
+       "label": "train",
+       "tone": "brand"
+      },
+      "test": {
+       "label": "TEST",
+       "tone": "accent"
+      }
+     },
+     "rows": [
+      {
+       "label": "Fold 1",
+       "cells": [
+        "train",
+        "train",
+        "test",
+        "train",
+        "train",
+        "test"
+       ]
+      },
+      {
+       "label": "Fold 2",
+       "cells": [
+        "train",
+        "test",
+        "train",
+        "train",
+        "test",
+        "train"
+       ]
+      },
+      {
+       "label": "Fold 3",
+       "cells": [
+        "test",
+        "train",
+        "train",
+        "test",
+        "train",
+        "train"
+       ]
+      }
+     ],
+     "note": "Each cell is one player's three sessions, Ana to Fay. The folds test Chi and Fay, then Ben and Eli, then Ana and Dev: every player once, never on both sides at the same time."
+    },
+    {
+     "type": "bars",
+     "title": "Lab: a model that only recognises players",
+     "items": [
+      {
+       "label": "Shuffled KFold",
+       "value": 0.955,
+       "tone": "bad",
+       "display": "0.955"
+      },
+      {
+       "label": "GroupKFold",
+       "value": 0.487,
+       "tone": "good",
+       "display": "0.487"
+      }
+     ],
+     "max": 1,
+     "note": "1-nearest-neighbour accuracy on made-up sessions whose label has nothing to do with the features: about chance is the honest answer."
+    },
+    {
+     "type": "blocks",
+     "title": "TimeSeriesSplit(n_splits=3, test_size=2, gap=1)",
+     "legend": {
+      "train": {
+       "label": "train",
+       "tone": "brand"
+      },
+      "gap": {
+       "label": "gap",
+       "tone": "warn"
+      },
+      "test": {
+       "label": "TEST",
+       "tone": "accent"
+      },
+      "later": {
+       "label": "not used yet",
+       "tone": "muted"
+      }
+     },
+     "show_text": false,
+     "rows": [
+      {
+       "label": "Split 1",
+       "cells": [
+        "train",
+        "train",
+        "train",
+        "gap",
+        "test",
+        "test",
+        "later",
+        "later",
+        "later",
+        "later"
+       ]
+      },
+      {
+       "label": "Split 2",
+       "cells": [
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "gap",
+        "test",
+        "test",
+        "later",
+        "later"
+       ]
+      },
+      {
+       "label": "Split 3",
+       "cells": [
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "train",
+        "gap",
+        "test",
+        "test"
+       ]
+      }
+     ],
+     "note": "Ten time steps, 0 to 9: train on 0 to 2 and test on 4 and 5, then 0 to 4 and 6, 7, then 0 to 6 and 8, 9. The training window grows, and the test always comes later."
+    },
+    {
+     "type": "stats",
+     "title": "Repeats and leave-one-out",
+     "items": [
+      {
+       "value": "50",
+       "label": "ROC AUC scores from RepeatedStratifiedKFold, 5 folds × 10 repeats",
+       "tone": "brand"
+      },
+      {
+       "value": "± 0.067",
+       "label": "their spread in the lab, around a mean of 0.704",
+       "tone": "accent"
+      }
+     ],
+     "note": "Repeats give a steadier mean and a clearer view of the spread. Leave-one-out trains on nearly all the data, but costs n fits (20 for 20 rows) and its estimate can vary a lot."
+    },
+    {
+     "type": "code",
+     "title": "Pass the right splitter",
+     "code": "from sklearn.model_selection import (GroupKFold, TimeSeriesSplit,\n                                     RepeatedStratifiedKFold,\n                                     cross_val_score)\n\n# all the sessions of one player stay in one fold\ncross_val_score(model, X, y, cv=GroupKFold(n_splits=5), groups=groups)\n# train on the past, test on the period after it\ncross_val_score(model, X, y, cv=TimeSeriesSplit(n_splits=3, gap=1))\n# 5 folds x 10 shuffles = 50 scores\nrskf = RepeatedStratifiedKFold(n_splits=5, n_repeats=10, random_state=0)\ncross_val_score(model, X, y, cv=rskf, scoring=\"roc_auc\")",
+     "highlight": [
+      "groups=groups"
+     ],
+     "note": "groups gives each row's entity, such as a player id, so that GroupKFold can keep its rows together."
+    }
+   ],
+   "takeaway": "Keep each entity in one fold, test only on later data, and repeat the shuffles when you need a steadier estimate."
+  },
+  "course-feature-engineering-model-evaluation-3-3": {
+   "title": "Metrics, training scores and learning curves",
+   "subtitle": "Score with the metrics that matter, and read training scores to spot overfitting",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "Train v test ROC AUC, season-ticket lab",
+     "items": [
+      {
+       "label": "Logistic regression: train",
+       "value": 0.73,
+       "tone": "info",
+       "display": "0.730"
+      },
+      {
+       "label": "Logistic regression: test",
+       "value": 0.711,
+       "tone": "good",
+       "display": "0.711"
+      },
+      {
+       "label": "Unpruned tree: train",
+       "value": 1.0,
+       "tone": "info",
+       "display": "1.000"
+      },
+      {
+       "label": "Unpruned tree: test",
+       "value": 0.555,
+       "tone": "bad",
+       "display": "0.555"
+      }
+     ],
+     "max": 1,
+     "note": "A large gap between training and test scores signals overfitting: the tree memorised its training folds."
+    },
+    {
+     "type": "table",
+     "title": "Learning curve: logistic regression, breast cancer data",
+     "columns": [
+      "Training rows",
+      "Training accuracy",
+      "Test accuracy"
+     ],
+     "rows": [
+      [
+       "45 (10%)",
+       "0.987",
+       "0.873"
+      ],
+      [
+       "136 (30%)",
+       "0.984",
+       "0.951"
+      ],
+      [
+       "455 (100%)",
+       "0.988",
+       "0.979"
+      ]
+     ],
+     "note": "The test score climbs towards the training score as the data grows: more data helped. Both meeting at a low level would mean the model is too simple."
+    },
+    {
+     "type": "code",
+     "title": "Several metrics, and training scores, in one call",
+     "code": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import StratifiedKFold, cross_validate\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nX, y = load_breast_cancer(return_X_y=True)\nmodel = make_pipeline(StandardScaler(), LogisticRegression())\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nr = cross_validate(model, X, y, cv=cv, scoring=[\"roc_auc\", \"recall\"],\n                   return_train_score=True)\nprint(r[\"test_recall\"].mean().round(3))    # 0.992\nprint(r[\"train_recall\"].mean().round(3))   # 0.995",
+     "highlight": [
+      "scoring=[\"roc_auc\", \"recall\"]",
+      "return_train_score=True"
+     ],
+     "note": "r holds fit_time, score_time, and a test_ and a train_ score for each metric, one value per fold. Almost no gap here."
+    },
+    {
+     "type": "list",
+     "title": "Reading the scores",
+     "items": [
+      {
+       "text": "scoring picks the metric: 'roc_auc', 'f1', 'balanced_accuracy', 'neg_log_loss'.",
+       "icon": "dot"
+      },
+      {
+       "text": "Error metrics are negated so higher is always better: neg_mean_absolute_error gives −42 to −48 on the diabetes data.",
+       "icon": "tip"
+      },
+      {
+       "text": "Compare models on the same folds: pass them the same cv object.",
+       "icon": "check"
+      },
+      {
+       "text": "A difference smaller than the fold-to-fold spread may be noise.",
+       "icon": "warn"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Pick the metric that matters, ask for training scores too, and treat differences smaller than the spread as possible noise."
+  },
+  "course-feature-engineering-model-evaluation-4-1": {
+   "title": "Hyperparameters and grid search",
+   "subtitle": "Set what fit can't learn, and let cross-validation choose the best combination",
+   "panels": [
+    {
+     "type": "compare",
+     "title": "Set by you, or learned by fit?",
+     "left": {
+      "label": "Hyperparameters",
+      "tone": "brand",
+      "points": [
+       "Set before training, in the constructor",
+       "C, max_depth, n_neighbors",
+       "get_params() lists them; a pipeline prefixes them: svc__C"
+      ]
+     },
+     "right": {
+      "label": "Learned parameters",
+      "tone": "info",
+      "points": [
+       "Learned by fit, from the data",
+       "coef_ exists only after fit",
+       "Logistic regression on breast cancer: coef_ of shape (1, 30)"
+      ]
+     }
+    },
+    {
+     "type": "blocks",
+     "title": "A 3 × 3 grid of C and gamma, ROC AUC by 5-fold CV",
+     "legend": {
+      "best": {
+       "label": "0.9958, best",
+       "tone": "accent"
+      },
+      "high": {
+       "label": "0.990 to 0.995",
+       "tone": "brand"
+      },
+      "low": {
+       "label": "below 0.990",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "C = 0.1",
+       "cells": [
+        "low",
+        "high",
+        "low"
+       ]
+      },
+      {
+       "label": "C = 1",
+       "cells": [
+        "high",
+        "high",
+        "high"
+       ]
+      },
+      {
+       "label": "C = 10",
+       "cells": [
+        "high",
+        "best",
+        "low"
+       ]
+      }
+     ],
+     "note": "Columns: gamma = 0.001, 0.01 and 0.1. Nine candidates × 5 folds = 45 fits. The best, C = 10, is the grid's largest value: widen the grid."
+    },
+    {
+     "type": "code",
+     "title": "GridSearchCV",
+     "code": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import GridSearchCV, StratifiedKFold\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\nX, y = load_breast_cancer(return_X_y=True)\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\ngrid = {\"svc__C\": [0.1, 1, 10], \"svc__gamma\": [0.001, 0.01, 0.1]}\nsearch = GridSearchCV(make_pipeline(StandardScaler(), SVC()), grid,\n                      cv=cv, scoring=\"roc_auc\", n_jobs=-1).fit(X, y)\nprint(search.best_params_, round(search.best_score_, 4))\n# {'svc__C': 10, 'svc__gamma': 0.01} 0.9958",
+     "highlight": [
+      "\"svc__C\": [0.1, 1, 10]"
+     ],
+     "note": "svc__C is the C of the step make_pipeline named svc. refit=True, the default, then refits the winner on all the data as best_estimator_."
+    },
+    {
+     "type": "table",
+     "title": "Read cv_results_: the top three",
+     "columns": [
+      "C",
+      "gamma",
+      "mean ROC AUC",
+      "spread (std)"
+     ],
+     "rows": [
+      [
+       "10",
+       "0.01",
+       "0.9958",
+       "0.0052"
+      ],
+      [
+       "10",
+       "0.001",
+       "0.9949",
+       "0.0062"
+      ],
+      [
+       "1",
+       "0.01",
+       "0.9949",
+       "0.0057"
+      ]
+     ],
+     "note": "The top three differ by less than 0.001, far less than the fold-to-fold spread: a near-tie, which is common."
+    },
+    {
+     "type": "list",
+     "title": "Grid rules",
+     "items": [
+      {
+       "text": "Space C, gamma, alpha and learning rates on a log scale: 0.01, 0.1, 1, 10.",
+       "icon": "tip"
+      },
+      {
+       "text": "Best value on the grid's edge? Widen the grid.",
+       "icon": "warn"
+      },
+      {
+       "text": "A grid grows multiplicatively: keep to a few hyperparameters with a few values each.",
+       "icon": "warn"
+      },
+      {
+       "text": "Set scoring to the metric that matters, and n_jobs=-1 to use every core.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Grid search scores every combination by cross-validation: space values on a log scale, read the near-ties, and widen an edge."
+  },
+  "course-feature-engineering-model-evaluation-4-2": {
+   "title": "Randomised search and successive halving",
+   "subtitle": "Try more values for the same budget, and stop spending fits on weak candidates",
+   "panels": [
+    {
+     "type": "compare",
+     "title": "Nine candidates, two ways",
+     "left": {
+      "label": "Grid, 3 × 3",
+      "tone": "muted",
+      "points": [
+       "3 distinct values of C, and 3 of gamma",
+       "The cost multiplies with every hyperparameter"
+      ]
+     },
+     "right": {
+      "label": "Random, n_iter=9",
+      "tone": "brand",
+      "points": [
+       "9 distinct values of C, and 9 of gamma",
+       "The cost is set by the budget, n_iter",
+       "Found C = 14.6859 and gamma = 0.013: values no grid listed"
+      ]
+     },
+     "note": "When only a few hyperparameters really matter, random search tries more values of them for the same budget."
+    },
+    {
+     "type": "stats",
+     "title": "Lab: the same budget of 18 candidates",
+     "items": [
+      {
+       "value": "0.694",
+       "label": "best ROC AUC from the grid",
+       "tone": "brand"
+      },
+      {
+       "value": "0.687",
+       "label": "best ROC AUC from random search",
+       "tone": "brand"
+      }
+     ],
+     "note": "Similar best scores on the season-ticket data, for the same number of fits."
+    },
+    {
+     "type": "bars",
+     "title": "HalvingGridSearchCV, factor=3",
+     "items": [
+      {
+       "label": "Round 1: 63 samples each",
+       "value": 16,
+       "tone": "brand",
+       "display": "16 candidates"
+      },
+      {
+       "label": "Round 2: 189 samples each",
+       "value": 6,
+       "tone": "brand",
+       "display": "6 candidates"
+      },
+      {
+       "label": "Round 3: 567 samples each",
+       "value": 2,
+       "tone": "accent",
+       "display": "2 candidates"
+      }
+     ],
+     "note": "Many candidates start on a small budget, and the best third go on to each bigger round."
+    },
+    {
+     "type": "list",
+     "title": "Tips",
+     "items": [
+      {
+       "text": "Give continuous hyperparameters distributions: loguniform(0.01, 100) for C, randint(3, 32) for a number of leaves.",
+       "icon": "tip"
+      },
+      {
+       "text": "Set random_state for repeatable draws.",
+       "icon": "check"
+      },
+      {
+       "text": "HalvingGridSearchCV and HalvingRandomSearchCV need from sklearn.experimental import enable_halving_search_cv first.",
+       "icon": "warn"
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "RandomizedSearchCV",
+     "code": "from scipy.stats import loguniform\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import RandomizedSearchCV, StratifiedKFold\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\nX, y = load_breast_cancer(return_X_y=True)\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\ndists = {\"svc__C\": loguniform(0.01, 100),\n         \"svc__gamma\": loguniform(1e-4, 1)}\npipe = make_pipeline(StandardScaler(), SVC())\nsearch = RandomizedSearchCV(pipe, dists, n_iter=9, cv=cv,\n                            scoring=\"roc_auc\", random_state=0)\nprint(search.fit(X, y).best_score_.round(4))   # 0.9959",
+     "highlight": [
+      "loguniform(0.01, 100)",
+      "n_iter=9"
+     ],
+     "note": "Nine draws find C = 14.6859 and gamma = 0.013, with a ROC AUC of 0.9959."
+    }
+   ],
+   "takeaway": "Random search spends a fixed budget on more distinct values; halving spends it on the candidates that keep winning."
+  },
+  "course-feature-engineering-model-evaluation-4-3": {
+   "title": "Nested cross-validation",
+   "subtitle": "Measure the whole tuning process honestly, not the luckiest candidate",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "best_score_ v nested cross-validation",
+     "items": [
+      {
+       "label": "Noise: best_score_",
+       "value": 0.525,
+       "tone": "bad",
+       "display": "0.525"
+      },
+      {
+       "label": "Noise: nested CV",
+       "value": 0.475,
+       "tone": "good",
+       "display": "0.475"
+      },
+      {
+       "label": "Season tickets: best_score_",
+       "value": 0.694,
+       "tone": "warn",
+       "display": "0.694"
+      },
+      {
+       "label": "Season tickets: nested CV",
+       "value": 0.659,
+       "tone": "good",
+       "display": "0.659"
+      }
+     ],
+     "max": 1,
+     "note": "Accuracy on pure noise, ROC AUC on season tickets. The same folds chose the winner and scored it, so best_score_ is biased upwards: some candidates win partly by luck."
+    },
+    {
+     "type": "blocks",
+     "title": "Two loops: tune inside, test outside",
+     "legend": {
+      "tune": {
+       "label": "inner CV: tune",
+       "tone": "brand"
+      },
+      "test": {
+       "label": "outer TEST",
+       "tone": "accent"
+      }
+     },
+     "rows": [
+      {
+       "label": "Outer 1",
+       "cells": [
+        "tune",
+        "tune",
+        "tune",
+        "tune",
+        "test"
+       ],
+       "value": "0.619"
+      },
+      {
+       "label": "Outer 2",
+       "cells": [
+        "test",
+        "tune",
+        "tune",
+        "tune",
+        "tune"
+       ],
+       "value": "0.739"
+      },
+      {
+       "label": "Outer 3",
+       "cells": [
+        "tune",
+        "test",
+        "tune",
+        "tune",
+        "tune"
+       ],
+       "value": "0.640"
+      },
+      {
+       "label": "Outer 4",
+       "cells": [
+        "tune",
+        "tune",
+        "test",
+        "tune",
+        "tune"
+       ],
+       "value": "0.676"
+      },
+      {
+       "label": "Outer 5",
+       "cells": [
+        "tune",
+        "tune",
+        "tune",
+        "test",
+        "tune"
+       ],
+       "value": "0.620"
+      }
+     ],
+     "note": "On each outer training set, GridSearchCV runs its own 5-fold search; the outer test fold, never seen by the tuning, scores the winner. Season-ticket lab: mean 0.659."
+    },
+    {
+     "type": "code",
+     "title": "Nested cross-validation in one call",
+     "code": "import numpy as np\nfrom sklearn.model_selection import (GridSearchCV, StratifiedKFold,\n                                     cross_val_score)\nfrom sklearn.svm import SVC\n\nrng = np.random.RandomState(0)\nX, y = rng.normal(size=(120, 10)), rng.randint(0, 2, 120)  # no signal\ngrid = {\"C\": [0.01, 0.1, 1, 10, 100], \"gamma\": [0.001, 0.01, 0.1, 1]}\ninner = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nouter = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)\nsearch = GridSearchCV(SVC(), grid, cv=inner)\nprint(search.fit(X, y).best_score_.round(3))                    # 0.525\nprint(cross_val_score(search, X, y, cv=outer).mean().round(3))  # 0.475",
+     "highlight": [
+      "cross_val_score(search, X, y, cv=outer)"
+     ],
+     "note": "Pass the whole GridSearchCV object to cross_val_score as the model."
+    },
+    {
+     "type": "list",
+     "title": "What the nested score means",
+     "items": [
+      {
+       "text": "It estimates how well the whole tuning procedure does, not one set of hyperparameters.",
+       "icon": "check"
+      },
+      {
+       "text": "Report it, not best_score_, as the performance to expect.",
+       "icon": "check"
+      },
+      {
+       "text": "Then tune the final model with the same procedure on all the training data.",
+       "icon": "tip"
+      }
+     ]
+    },
+    {
+     "type": "stats",
+     "title": "The cost",
+     "wide": true,
+     "items": [
+      {
+       "value": "20",
+       "label": "candidates: 5 values of C × 4 of gamma",
+       "tone": "brand"
+      },
+      {
+       "value": "500",
+       "label": "fits: 5 outer folds × 5 inner folds × 20 candidates",
+       "tone": "warn"
+      }
+     ],
+     "note": "Use it to report performance and compare procedures, not at every step."
+    }
+   ],
+   "takeaway": "best_score_ flatters the winner; nested cross-validation scores the whole tuning process on folds it never saw."
+  },
+  "course-feature-engineering-model-evaluation-5-1": {
+   "title": "Pipelines and ColumnTransformer for mixed data",
+   "subtitle": "Prepare every kind of column in one object you can fit, cross-validate, tune, save and reuse",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "One ColumnTransformer, a route for each column",
+     "legend": {
+      "imp": {
+       "label": "SimpleImputer",
+       "tone": "info"
+      },
+      "scale": {
+       "label": "StandardScaler",
+       "tone": "brand"
+      },
+      "ohe": {
+       "label": "OneHotEncoder",
+       "tone": "accent"
+      },
+      "drop": {
+       "label": "dropped",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "age",
+       "cells": [
+        "imp",
+        "scale"
+       ]
+      },
+      {
+       "label": "price",
+       "cells": [
+        "imp",
+        "scale"
+       ]
+      },
+      {
+       "label": "tier",
+       "cells": [
+        "ohe"
+       ]
+      },
+      {
+       "label": "note",
+       "cells": [
+        "drop"
+       ]
+      }
+     ],
+     "note": "age and price are numbers (age has a gap); tier and note are text. remainder='drop', the default, drops the columns you didn't name; 'passthrough' would keep note as remainder__note."
+    },
+    {
+     "type": "code",
+     "title": "In scikit-learn",
+     "code": "from sklearn.compose import ColumnTransformer, make_column_selector\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nnum = make_pipeline(SimpleImputer(strategy=\"median\"), StandardScaler())\nprep = ColumnTransformer([\n    (\"num\", num, make_column_selector(dtype_include=\"number\")),\n    (\"cat\", OneHotEncoder(sparse_output=False), [\"tier\"]),\n], remainder=\"drop\")\nprep.set_output(transform=\"pandas\")\nprint(prep.fit_transform(df).columns.tolist())\n# ['num__age', 'num__price', 'cat__tier_bronze', ...]",
+     "highlight": [
+      "make_column_selector(dtype_include=\"number\")",
+      "set_output(transform=\"pandas\")"
+     ],
+     "note": "df has age and price (numbers, with a gap), tier and a free-text note. Named columns, such as num__age and cat__tier_gold, are the easiest way to check what the model sees."
+    },
+    {
+     "type": "compare",
+     "title": "Loose steps v one pipeline",
+     "left": {
+      "label": "Loose steps",
+      "tone": "bad",
+      "points": [
+       "Fit the imputer, scaler and encoder one by one",
+       "Repeat the same code, in order, at prediction time",
+       "Easy to fit a step on the wrong data"
+      ]
+     },
+     "right": {
+      "label": "One Pipeline",
+      "tone": "good",
+      "points": [
+       "fit runs every step in order on the training data",
+       "predict applies the same fitted steps to new data",
+       "One object to cross-validate, tune, save and load"
+      ]
+     }
+    },
+    {
+     "type": "definition",
+     "title": "Reaching a nested setting",
+     "term": "Parameter paths",
+     "text": "make_pipeline names each step after its class in lower case, and double underscores join the step names into a path that set_params and GridSearchCV can reach.",
+     "example": "columntransformer__num__simpleimputer__strategy, and logisticregression__C, in make_pipeline(prep, LogisticRegression())"
+    }
+   ],
+   "takeaway": "Send each kind of column to its own steps in one ColumnTransformer, chain it with the model, and treat the whole as one estimator."
+  },
+  "course-feature-engineering-model-evaluation-5-2": {
+   "title": "Leakage, and how pipelines prevent it",
+   "subtitle": "Spot information from the test folds or the label reaching training, and stop it by fitting every step inside the pipeline",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "What leaks",
+     "term": "Data leakage",
+     "text": "Information from outside the training data, often from the test folds or the label itself, reaching the model during training. Scores then look better than the model will do on new data.",
+     "example": "A 'renewal letter sent' column, filled in after the outcome: one such column drives a cross-validated ROC AUC to 0.9995."
+    },
+    {
+     "type": "bars",
+     "title": "The size of a leak",
+     "items": [
+      {
+       "label": "Breast cancer, scaled before CV",
+       "value": 0.9789,
+       "tone": "muted",
+       "display": "0.9789"
+      },
+      {
+       "label": "Breast cancer, scaled in the pipeline",
+       "value": 0.9789,
+       "tone": "good",
+       "display": "0.9789"
+      },
+      {
+       "label": "Noise, 20 features chosen before CV",
+       "value": 0.83,
+       "tone": "bad",
+       "display": "0.830"
+      },
+      {
+       "label": "Noise, chosen in the pipeline",
+       "value": 0.51,
+       "tone": "good",
+       "display": "0.510"
+      }
+     ],
+     "max": 1,
+     "note": "Cross-validated accuracy. A scaler learns too little to matter here; choosing 20 of 5,000 random features with all 100 labels invents a signal."
+    },
+    {
+     "type": "blocks",
+     "title": "Fitted before CV, or inside the pipeline",
+     "legend": {
+      "fit": {
+       "label": "fitted on",
+       "tone": "brand"
+      },
+      "leak": {
+       "label": "TEST, seen",
+       "tone": "bad"
+      },
+      "clean": {
+       "label": "TEST, unseen",
+       "tone": "good"
+      }
+     },
+     "rows": [
+      {
+       "label": "Leaky",
+       "cells": [
+        "fit",
+        "fit",
+        "fit",
+        "fit",
+        "leak"
+       ]
+      },
+      {
+       "label": "Round 1",
+       "cells": [
+        "fit",
+        "fit",
+        "fit",
+        "fit",
+        "clean"
+       ]
+      },
+      {
+       "label": "Round 2",
+       "cells": [
+        "clean",
+        "fit",
+        "fit",
+        "fit",
+        "fit"
+       ]
+      }
+     ],
+     "note": "Leaky: the step was fitted on every row, test fold included. Cross-validating a pipeline refits every step on each round's training folds, so the test fold stays unseen."
+    },
+    {
+     "type": "code",
+     "title": "Feature selection inside the pipeline",
+     "code": "import numpy as np\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.pipeline import make_pipeline\n\nrng = np.random.RandomState(0)\nX, y = rng.normal(size=(100, 5000)), rng.randint(0, 2, 100)  # noise\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nchosen = SelectKBest(f_classif, k=20).fit_transform(X, y)  # all labels!\npipe = make_pipeline(SelectKBest(f_classif, k=20), LogisticRegression())\nwrong = cross_val_score(LogisticRegression(), chosen, y, cv=cv).mean()\nright = cross_val_score(pipe, X, y, cv=cv).mean()\nprint(round(wrong, 3), round(right, 3))   # 0.83 0.51",
+     "highlight": [
+      "make_pipeline(SelectKBest(f_classif, k=20), LogisticRegression())"
+     ],
+     "note": "Inside the pipeline, each training fold chooses its own 20 features, and the score falls to chance."
+    },
+    {
+     "type": "list",
+     "title": "Other leaks to check",
+     "wide": true,
+     "items": [
+      {
+       "text": "Features that wouldn't exist at prediction time: target leakage.",
+       "icon": "warn"
+      },
+      {
+       "text": "Duplicate rows split across folds.",
+       "icon": "warn"
+      },
+      {
+       "text": "Rows of one entity in training and test: use groups, as with GroupKFold.",
+       "icon": "warn"
+      },
+      {
+       "text": "Future information in a time series: use TimeSeriesSplit.",
+       "icon": "warn"
+      },
+      {
+       "text": "Scores that look too good usually are.",
+       "icon": "tip"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Fit every step that learns inside the pipeline, keep future and label information out, and distrust scores that look too good."
+  },
+  "course-feature-engineering-model-evaluation-5-3": {
+   "title": "Custom steps, tuning everything together, and saving",
+   "subtitle": "Write a step that learns in fit, tune preprocessing and model in one grid, and save the fitted result as one file",
+   "panels": [
+    {
+     "type": "compare",
+     "title": "A fixed function, or a step that learns?",
+     "left": {
+      "label": "FunctionTransformer",
+      "tone": "info",
+      "points": [
+       "Wraps a fixed function, such as np.log1p",
+       "Nothing to learn from the data"
+      ]
+     },
+     "right": {
+      "label": "Custom class",
+      "tone": "brand",
+      "points": [
+       "fit learns from the data, such as medians or clipping limits",
+       "Inherits BaseEstimator and TransformerMixin"
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Rules for a step that learns",
+     "items": [
+      {
+       "text": "__init__ only stores hyperparameters, so clone and get_params work and GridSearchCV can copy the step.",
+       "icon": "check"
+      },
+      {
+       "text": "Learn state only in fit, from the data passed to it.",
+       "icon": "check"
+      },
+      {
+       "text": "Store it in attributes ending in an underscore, such as median_.",
+       "icon": "check"
+      },
+      {
+       "text": "OneToOneFeatureMixin adds get_feature_names_out, so set_output(transform='pandas') works.",
+       "icon": "tip"
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "A step that learns in fit",
+     "code": "import numpy as np\nfrom sklearn.base import (BaseEstimator, OneToOneFeatureMixin,\n                          TransformerMixin)\n\nclass CentreOnMedian(OneToOneFeatureMixin, TransformerMixin,\n                     BaseEstimator):\n    \"\"\"Subtract each column's training median.\"\"\"\n    def fit(self, X, y=None):\n        self.median_ = np.median(np.asarray(X, dtype=float), axis=0)\n        self.n_features_in_ = np.asarray(X).shape[1]\n        return self\n\n    def transform(self, X):\n        return np.asarray(X, dtype=float) - self.median_",
+     "highlight": [
+      "self.median_"
+     ],
+     "note": "Fitted on 1, 2 and 10, it learns median_ = 2 and turns 5 into 3. With no hyperparameters, clone(step).get_params() is simply {}."
+    },
+    {
+     "type": "table",
+     "title": "One grid can change the steps too",
+     "columns": [
+      "To",
+      "Grid entry"
+     ],
+     "rows": [
+      [
+       "Tune a step's setting",
+       "\"prep__num__simpleimputer__strategy\": [\"mean\", \"median\"]"
+      ],
+      [
+       "Swap a step",
+       "\"scale\": [StandardScaler(), RobustScaler()]"
+      ],
+      [
+       "Skip a step",
+       "\"scale\": [\"passthrough\"]"
+      ],
+      [
+       "Compare model families",
+       "a list of grids, one dictionary per family"
+      ]
+     ],
+     "note": "On breast cancer data, one such grid chose RobustScaler with C = 0.1 (ROC AUC 0.9955) over a random forest. In the lab: CV ROC AUC 0.745 on the training set, then 0.632 on the test set, once."
+    },
+    {
+     "type": "list",
+     "title": "Save it, and load it safely",
+     "wide": true,
+     "items": [
+      {
+       "text": "joblib.dump(search.best_estimator_, \"model.joblib\") saves the whole fitted pipeline.",
+       "icon": "check"
+      },
+      {
+       "text": "joblib.load(\"model.joblib\") restores it, with no preprocessing code to repeat.",
+       "icon": "check"
+      },
+      {
+       "text": "Load files only from sources you trust: loading can run code.",
+       "icon": "warn"
+      },
+      {
+       "text": "Load with the scikit-learn version that saved it, and keep that version with the file.",
+       "icon": "warn"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Learn only in fit, let one grid tune preprocessing and model together, and save the fitted pipeline as one file."
+  }
+ },
+ "explainers": {
+  "course-feature-engineering-model-evaluation-1-1": {
+   "title": "Feature scaling",
+   "subtitle": "Why scale, and which scaler",
+   "scenes": [
+    {
+     "heading": "Years and millions",
+     "say": "When I scout players, I compare their ages and their transfer fees. Ages differ by a few years. Fees differ by millions. Ask a model who plays like whom, and the fees shout so loudly that age is never heard.",
+     "visual": {
+      "type": "hook",
+      "big": "Years v millions",
+      "text": "Unscaled, the feature with the biggest range drowns out the rest.",
+      "tone": "accent"
+     }
+    },
+    {
+     "heading": "Who needs scaling",
+     "say": "Distance-based models feel this most: k nearest neighbours, k-means and support vector machines. So do models trained by gradient descent, and regularised linear models. Trees don't care. Each split compares one feature with a threshold.",
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Need scaling",
+       "tone": "accent",
+       "points": [
+        "k-NN, k-means, SVMs",
+        "Gradient descent",
+        "Regularised linear models"
+       ]
+      },
+      "right": {
+       "label": "Don't care",
+       "tone": "info",
+       "points": [
+        "Decision trees and tree ensembles",
+        "Each split: one feature against a threshold"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "Three scalers",
+     "say": "Scaling puts features on comparable ranges. Standard Scaler subtracts the mean and divides by the standard deviation. Min Max Scaler maps each feature to between zero and one. Robust Scaler subtracts the median and divides by the interquartile range.",
+     "captions": [
+      "Scaling puts features on comparable ranges.",
+      "StandardScaler subtracts the mean and divides by the standard deviation.",
+      "MinMaxScaler maps each feature to between 0 and 1.",
+      "RobustScaler subtracts the median and divides by the interquartile range."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Scaler",
+       "What it does"
+      ],
+      "rows": [
+       [
+        "StandardScaler",
+        "subtract the mean, divide by the standard deviation"
+       ],
+       [
+        "MinMaxScaler",
+        "map each feature to the range 0 to 1"
+       ],
+       [
+        "RobustScaler",
+        "subtract the median, divide by the interquartile range"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "One outlier",
+     "say": "Now add an outlier. Scale one, two, three, four and a hundred. Min-max squeezes the first four between zero and three hundredths. Standard scaling bunches them too. Robust Scaler keeps them spread, from minus one to a half.",
+     "captions": [
+      "Now add an outlier.",
+      "Scale 1, 2, 3, 4 and 100.",
+      "Min-max squeezes the first four between 0 and 0.03.",
+      "Standard scaling bunches them too.",
+      "RobustScaler keeps them spread, from −1 to 0.5."
+     ],
+     "visual": {
+      "type": "bars",
+      "items": [
+       {
+        "label": "MinMaxScaler",
+        "value": 0.03,
+        "tone": "bad",
+        "display": "0 to 0.03"
+       },
+       {
+        "label": "StandardScaler",
+        "value": 0.08,
+        "tone": "bad",
+        "display": "−0.54 to −0.46"
+       },
+       {
+        "label": "RobustScaler",
+        "value": 1.5,
+        "tone": "good",
+        "display": "−1 to 0.5"
+       }
+      ],
+      "max": 1.5,
+      "note": "How widely 1, 2, 3 and 4 are spread once 100 is in the data."
+     }
+    },
+    {
+     "heading": "Scaling at all",
+     "say": "On our season-ticket data, k nearest neighbours scores just point five one seven without scaling. With any of the three scalers, it's about point six. So scaling at all matters far more than which scaler you choose.",
+     "captions": [
+      "On our season-ticket data, k-NN scores just 0.517 without scaling.",
+      "With any of the three scalers, it's about 0.60.",
+      "So scaling at all matters far more than which scaler you choose."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "0.517",
+        "label": "no scaling",
+        "tone": "bad"
+       },
+       {
+        "value": "0.600",
+        "label": "StandardScaler",
+        "tone": "good"
+       },
+       {
+        "value": "0.603",
+        "label": "MinMaxScaler",
+        "tone": "good"
+       },
+       {
+        "value": "0.590",
+        "label": "RobustScaler",
+        "tone": "good"
+       }
+      ],
+      "note": "k-NN's cross-validated ROC AUC on the season-ticket lab data."
+     }
+    },
+    {
+     "heading": "Fit on training data only",
+     "say": "One rule matters most. Fit the scaler on the training data only, then reuse its mean and scale on the test data. Fit it on everything, and the test set leaks into your model.",
+     "visual": {
+      "type": "code",
+      "code": "import numpy as np\nfrom sklearn.preprocessing import StandardScaler\n\ntrain, test = np.array([[10.0], [20.0], [30.0]]), np.array([[40.0]])\nscaler = StandardScaler().fit(train)         # learns mean_ and scale_\nprint(scaler.mean_, scaler.scale_.round(3))  # [20.] [8.165]\nprint(scaler.transform(test).round(3))       # [[2.449]]",
+      "highlight": [
+       ".fit(train)",
+       "scaler.transform(test)"
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: scale for distance and gradient models, reach for a robust scaler when outliers lurk, and always fit on training data only. Paso a paso. Step by step.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Scale for distance and gradient models",
+        "icon": "check"
+       },
+       {
+        "text": "RobustScaler when outliers lurk",
+        "icon": "check"
+       },
+       {
+        "text": "Fit on training data only",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ],
+   "timing": {
+    "intro": 3.0,
+    "outro": 3.8,
+    "total": 110.318,
+    "scenes": [
+     [
+      3.0,
+      14.602
+     ],
+     [
+      18.202,
+      16.274
+     ],
+     [
+      35.077,
+      16.771
+     ],
+     [
+      52.447,
+      15.726
+     ],
+     [
+      68.773,
+      13.087
+     ],
+     [
+      82.46,
+      11.651
+     ],
+     [
+      94.711,
+      11.807
+     ]
+    ],
+    "cues": [
+     [
+      3.0,
+      7.106,
+      "When I scout players, I compare their ages and their transfer fees."
+     ],
+     [
+      7.156,
+      9.315,
+      "Ages differ by a few years."
+     ],
+     [
+      9.365,
+      11.431,
+      "Fees differ by millions."
+     ],
+     [
+      11.481,
+      17.552,
+      "Ask a model who plays like whom, and the fees shout so loudly that age is never heard."
+     ],
+     [
+      18.202,
+      24.795,
+      "Distance-based models feel this most: k nearest neighbours, k-means and support vector machines."
+     ],
+     [
+      24.845,
+      29.595,
+      "So do models trained by gradient descent, and regularised linear models."
+     ],
+     [
+      29.645,
+      31.098,
+      "Trees don't care."
+     ],
+     [
+      31.148,
+      34.427,
+      "Each split compares one feature with a threshold."
+     ],
+     [
+      35.077,
+      38.116,
+      "Scaling puts features on comparable ranges."
+     ],
+     [
+      38.166,
+      42.673,
+      "StandardScaler subtracts the mean and divides by the standard deviation."
+     ],
+     [
+      42.723,
+      46.861,
+      "MinMaxScaler maps each feature to between 0 and 1."
+     ],
+     [
+      46.911,
+      51.797,
+      "RobustScaler subtracts the median and divides by the interquartile range."
+     ],
+     [
+      52.447,
+      53.9,
+      "Now add an outlier."
+     ],
+     [
+      53.95,
+      57.427,
+      "Scale 1, 2, 3, 4 and 100."
+     ],
+     [
+      57.477,
+      61.706,
+      "Min-max squeezes the first four between 0 and 0.03."
+     ],
+     [
+      61.756,
+      64.015,
+      "Standard scaling bunches them too."
+     ],
+     [
+      64.065,
+      68.123,
+      "RobustScaler keeps them spread, from −1 to 0.5."
+     ],
+     [
+      68.773,
+      74.495,
+      "On our season-ticket data, k-NN scores just 0.517 without scaling."
+     ],
+     [
+      74.545,
+      77.712,
+      "With any of the three scalers, it's about 0.60."
+     ],
+     [
+      77.762,
+      81.81,
+      "So scaling at all matters far more than which scaler you choose."
+     ],
+     [
+      82.46,
+      84.261,
+      "One rule matters most."
+     ],
+     [
+      84.311,
+      90.242,
+      "Fit the scaler on the training data only, then reuse its mean and scale on the test data."
+     ],
+     [
+      90.292,
+      94.061,
+      "Fit it on everything, and the test set leaks into your model."
+     ],
+     [
+      94.711,
+      105.083,
+      "So: scale for distance and gradient models, reach for a robust scaler when outliers lurk, and always fit on training data only."
+     ],
+     [
+      105.133,
+      105.483,
+      "Paso a paso."
+     ],
+     [
+      105.533,
+      106.468,
+      "Step by step."
+     ]
+    ]
+   }
+  },
+  "course-feature-engineering-model-evaluation-2-1": {
+   "title": "Encoding categories",
+   "subtitle": "One-hot and ordinal encoding",
+   "scenes": [
+    {
+     "heading": "Five stands",
+     "say": "At a football ground, every season-ticket holder sits in a stand: North, South, East, West or Family. Number them zero to four, and a model reads an order and a spacing into them that simply aren't there.",
+     "visual": {
+      "type": "hook",
+      "big": "0, 1, 2, 3, 4",
+      "text": "North, South, East, West, Family: codes that invent an order and a spacing.",
+      "tone": "warn"
+     }
+    },
+    {
+     "heading": "How matters",
+     "say": "Models need numbers, so categories must become numbers. But how matters. Linear models and k nearest neighbours will use any order and spacing you hand them.",
+     "visual": {
+      "type": "statement",
+      "text": "Models need numbers. How you make them matters.",
+      "sub": "Linear models and k-NN use whatever order and spacing the codes carry."
+     }
+    },
+    {
+     "heading": "One-hot encoding",
+     "say": "One-hot encoding gives each category its own column: a one for its stand, and zeros everywhere else. No order, no spacing. And with handle unknown set to ignore, a stand never seen in training becomes all zeros, not an error.",
+     "captions": [
+      "One-hot encoding gives each category its own column: a 1 for its stand, and 0s everywhere else.",
+      "No order, no spacing.",
+      "And with handle_unknown='ignore', a stand never seen in training becomes all zeros, not an error."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "one": {
+        "label": "1",
+        "tone": "brand"
+       },
+       "zero": {
+        "label": "0",
+        "tone": "muted"
+       }
+      },
+      "rows": [
+       {
+        "label": "North",
+        "cells": [
+         "one",
+         "zero",
+         "zero",
+         "zero",
+         "zero"
+        ]
+       },
+       {
+        "label": "East",
+        "cells": [
+         "zero",
+         "zero",
+         "one",
+         "zero",
+         "zero"
+        ]
+       },
+       {
+        "label": "Family",
+        "cells": [
+         "zero",
+         "zero",
+         "zero",
+         "zero",
+         "one"
+        ]
+       },
+       {
+        "label": "Unseen",
+        "cells": [
+         "zero",
+         "zero",
+         "zero",
+         "zero",
+         "zero"
+        ]
+       }
+      ],
+      "note": "Columns: North, South, East, West, Family. A stand never seen in training: all zeros."
+     }
+    },
+    {
+     "heading": "Ordinal encoding",
+     "say": "Some categories really are ordered: bronze, silver, gold. Ordinal encoding keeps that order in one column. But by default it sorts alphabetically, so gold lands between bronze and silver. Spell the order out, and the codes follow it.",
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Default: alphabetical",
+       "tone": "bad",
+       "points": [
+        "bronze 0, gold 1, silver 2"
+       ]
+      },
+      "right": {
+       "label": "Order spelled out",
+       "tone": "good",
+       "points": [
+        "bronze 0, silver 1, gold 2"
+       ]
+      },
+      "note": "OrdinalEncoder(categories=[[\"bronze\", \"silver\", \"gold\"]])"
+     }
+    },
+    {
+     "heading": "Fewer columns, same score",
+     "say": "On our season-ticket data, the tier one-hot encoded scores point seven three zero, with eighteen columns in all. As ordinal codes, it scores point seven three three, with sixteen. The order is real, so one column carries it.",
+     "captions": [
+      "On our season-ticket data, the tier one-hot encoded scores 0.730, with 18 columns in all.",
+      "As ordinal codes, it scores 0.733, with 16.",
+      "The order is real, so one column carries it."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "0.730",
+        "label": "ROC AUC, tier one-hot: 18 columns in all",
+        "tone": "muted"
+       },
+       {
+        "value": "0.733",
+        "label": "ROC AUC, tier as ordinal codes: 16 columns",
+        "tone": "good"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Rare and unseen",
+     "say": "Rare categories get a column each, but almost no data. Set min frequency, and the encoder groups them into one infrequent column. With handle unknown set to infrequent if exist, new categories go there too.",
+     "captions": [
+      "Rare categories get a column each, but almost no data.",
+      "Set min_frequency, and the encoder groups them into one infrequent column.",
+      "With handle_unknown='infrequent_if_exist', new categories go there too."
+     ],
+     "visual": {
+      "type": "code",
+      "code": "import numpy as np\nfrom sklearn.preprocessing import OneHotEncoder\n\ntowns = np.array([[\"Leeds\"]] * 5 + [[\"York\"]] * 3\n                 + [[\"Ripon\"]] + [[\"Selby\"]])\nrare = OneHotEncoder(min_frequency=2,\n                     handle_unknown=\"infrequent_if_exist\",\n                     sparse_output=False).fit(towns)\nprint(rare.get_feature_names_out())\n# ['x0_Leeds' 'x0_York' 'x0_infrequent_sklearn']\nprint(rare.transform([[\"Ripon\"], [\"Hull\"]]))   # [[0. 0. 1.] [0. 0. 1.]]",
+      "highlight": [
+       "min_frequency=2",
+       "\"infrequent_if_exist\""
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: one-hot for categories without an order, ordinal codes with the order spelled out, and group the rare ones. Paso a paso. Step by step.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "One-hot for unordered categories",
+        "icon": "check"
+       },
+       {
+        "text": "Ordinal codes, with the order spelled out",
+        "icon": "check"
+       },
+       {
+        "text": "Group the rare ones",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ],
+   "timing": {
+    "intro": 3.0,
+    "outro": 3.8,
+    "total": 106.818,
+    "scenes": [
+     [
+      3.0,
+      13.949
+     ],
+     [
+      17.549,
+      11.076
+     ],
+     [
+      29.225,
+      15.569
+     ],
+     [
+      45.394,
+      16.666
+     ],
+     [
+      62.66,
+      14.681
+     ],
+     [
+      77.941,
+      14.106
+     ],
+     [
+      92.647,
+      10.371
+     ]
+    ],
+    "cues": [
+     [
+      3.0,
+      10.649,
+      "At a football ground, every season-ticket holder sits in a stand: North, South, East, West or Family."
+     ],
+     [
+      10.699,
+      16.899,
+      "Number them zero to four, and a model reads an order and a spacing into them that simply aren't there."
+     ],
+     [
+      17.549,
+      21.698,
+      "Models need numbers, so categories must become numbers."
+     ],
+     [
+      21.748,
+      23.204,
+      "But how matters."
+     ],
+     [
+      23.254,
+      28.575,
+      "Linear models and k nearest neighbours will use any order and spacing you hand them."
+     ],
+     [
+      29.225,
+      36.006,
+      "One-hot encoding gives each category its own column: a 1 for its stand, and 0s everywhere else."
+     ],
+     [
+      36.056,
+      37.881,
+      "No order, no spacing."
+     ],
+     [
+      37.931,
+      44.744,
+      "And with handle_unknown='ignore', a stand never seen in training becomes all zeros, not an error."
+     ],
+     [
+      45.394,
+      49.273,
+      "Some categories really are ordered: bronze, silver, gold."
+     ],
+     [
+      49.323,
+      53.415,
+      "Ordinal encoding keeps that order in one column."
+     ],
+     [
+      53.465,
+      59.082,
+      "But by default it sorts alphabetically, so gold lands between bronze and silver."
+     ],
+     [
+      59.132,
+      62.01,
+      "Spell the order out, and the codes follow it."
+     ],
+     [
+      62.66,
+      69.694,
+      "On our season-ticket data, the tier one-hot encoded scores 0.730, with 18 columns in all."
+     ],
+     [
+      69.744,
+      74.171,
+      "As ordinal codes, it scores 0.733, with 16."
+     ],
+     [
+      74.221,
+      77.291,
+      "The order is real, so one column carries it."
+     ],
+     [
+      77.941,
+      81.584,
+      "Rare categories get a column each, but almost no data."
+     ],
+     [
+      81.634,
+      86.758,
+      "Set min_frequency, and the encoder groups them into one infrequent column."
+     ],
+     [
+      86.808,
+      91.997,
+      "With handle_unknown='infrequent_if_exist', new categories go there too."
+     ],
+     [
+      92.647,
+      101.561,
+      "So: one-hot for categories without an order, ordinal codes with the order spelled out, and group the rare ones."
+     ],
+     [
+      101.611,
+      101.977,
+      "Paso a paso."
+     ],
+     [
+      102.027,
+      102.968,
+      "Step by step."
+     ]
+    ]
+   }
+  },
+  "course-feature-engineering-model-evaluation-3-1": {
+   "title": "Cross-validation",
+   "subtitle": "k-fold and stratified k-fold",
+   "scenes": [
+    {
+     "heading": "The question",
+     "say": "One night, our camera-trap model scored ninety-five percent on its test photos. We were thrilled. But was that score real, or were we just lucky with which photos we tested on?",
+     "captions": [
+      "One night, our camera-trap model scored 95% on its test photos.",
+      "We were thrilled.",
+      "But was that score real, or were we just lucky with which photos we tested on?"
+     ],
+     "visual": {
+      "type": "hook",
+      "big": "95%",
+      "text": "on one test set of camera-trap photos. Real, or lucky?",
+      "tone": "good"
+     }
+    },
+    {
+     "heading": "One split can lie",
+     "say": "One train-test split can fool you. Hold out an easy slice of photos, and the score looks brilliant. Hold out a hard one, and it looks terrible.",
+     "visual": {
+      "type": "bars",
+      "items": [
+       {
+        "label": "Easy test slice (daylight, close-up)",
+        "value": 96,
+        "display": "96%",
+        "tone": "good"
+       },
+       {
+        "label": "Hard test slice (night, far away)",
+        "value": 71,
+        "display": "71%",
+        "tone": "bad"
+       }
+      ],
+      "max": 100,
+      "note": "Same model, same photos, a different test set."
+     }
+    },
+    {
+     "heading": "k-fold cross-validation",
+     "say": "K-fold cross-validation fixes this. Split the photos into k equal folds, say five. Train on four folds, and test on the fifth. Then rotate, so every fold is the test set exactly once.",
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "train": {
+        "label": "train",
+        "tone": "brand"
+       },
+       "test": {
+        "label": "TEST",
+        "tone": "accent"
+       }
+      },
+      "rows": [
+       {
+        "label": "Round 1",
+        "cells": [
+         "train",
+         "train",
+         "train",
+         "train",
+         "test"
+        ],
+        "value": ""
+       },
+       {
+        "label": "Round 2",
+        "cells": [
+         "test",
+         "train",
+         "train",
+         "train",
+         "train"
+        ],
+        "value": ""
+       },
+       {
+        "label": "Round 3",
+        "cells": [
+         "train",
+         "test",
+         "train",
+         "train",
+         "train"
+        ],
+        "value": ""
+       },
+       {
+        "label": "Round 4",
+        "cells": [
+         "train",
+         "train",
+         "test",
+         "train",
+         "train"
+        ],
+        "value": ""
+       },
+       {
+        "label": "Round 5",
+        "cells": [
+         "train",
+         "train",
+         "train",
+         "test",
+         "train"
+        ],
+        "value": ""
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Five scores, not one",
+     "say": "Now you have five scores instead of one. Their average is a steadier estimate, and their spread shows how much the result depends on which photos were held out.",
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "0.82",
+        "label": "the mean of the five fold scores: a steadier estimate",
+        "tone": "brand"
+       },
+       {
+        "value": "± 0.02",
+        "label": "the spread: how much the score depends on which photos were held out",
+        "tone": "accent"
+       }
+      ],
+      "note": "Fold scores: 0.82, 0.79, 0.85, 0.80, 0.84"
+     }
+    },
+    {
+     "heading": "Stratified k-fold",
+     "say": "But leopards are rare: ten in every hundred photos. If the photos are sorted by label, plain k-fold can put all ten leopards in the last fold. Stratified k-fold keeps the same mix in every fold: two leopards each.",
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "none": {
+        "label": "0 leopards",
+        "tone": "muted"
+       },
+       "all": {
+        "label": "10 leopards",
+        "tone": "bad"
+       },
+       "two": {
+        "label": "2 leopards",
+        "tone": "good"
+       }
+      },
+      "rows": [
+       {
+        "label": "KFold",
+        "cells": [
+         "none",
+         "none",
+         "none",
+         "none",
+         "all"
+        ]
+       },
+       {
+        "label": "Stratified",
+        "cells": [
+         "two",
+         "two",
+         "two",
+         "two",
+         "two"
+        ]
+       }
+      ],
+      "note": "10 leopards in 100 photos, sorted by label."
+     }
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In scikit-learn, cross val score with cv equal to five already uses stratified folds for a classifier, without shuffling. If your data is sorted, pass Stratified K Fold, with shuffle set to true and a random state. Five or ten folds is the usual choice.",
+     "captions": [
+      "In scikit-learn, cross_val_score with cv=5 already uses stratified folds for a classifier, without shuffling.",
+      "If your data is sorted, pass StratifiedKFold with shuffle=True and a random_state.",
+      "Five or ten folds is the usual choice."
+     ],
+     "visual": {
+      "type": "code",
+      "code": "from sklearn.model_selection import StratifiedKFold, cross_val_score\n\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\nscores = cross_val_score(model, X, y, cv=cv)\nprint(scores.mean(), scores.std())",
+      "highlight": [
+       "shuffle=True, random_state=42"
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: rotate the test fold, average the scores, read the spread, and stratify when a class is rare. Pole pole ndio mwendo. Slowly is the way.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Rotate the test fold",
+        "icon": "check"
+       },
+       {
+        "text": "Average the fold scores",
+        "icon": "check"
+       },
+       {
+        "text": "Read the spread",
+        "icon": "check"
+       },
+       {
+        "text": "Stratify when a class is rare",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ],
+   "timing": {
+    "intro": 3.0,
+    "outro": 3.8,
+    "total": 97.962,
+    "scenes": [
+     [
+      3.0,
+      11.729
+     ],
+     [
+      15.329,
+      9.404
+     ],
+     [
+      25.333,
+      13.949
+     ],
+     [
+      39.882,
+      9.482
+     ],
+     [
+      49.965,
+      14.602
+     ],
+     [
+      65.167,
+      17.241
+     ],
+     [
+      83.008,
+      11.154
+     ]
+    ],
+    "cues": [
+     [
+      3.0,
+      8.025,
+      "One night, our camera-trap model scored 95% on its test photos."
+     ],
+     [
+      8.075,
+      9.602,
+      "We were thrilled."
+     ],
+     [
+      9.652,
+      14.679,
+      "But was that score real, or were we just lucky with which photos we tested on?"
+     ],
+     [
+      15.329,
+      17.571,
+      "One train-test split can fool you."
+     ],
+     [
+      17.621,
+      21.781,
+      "Hold out an easy slice of photos, and the score looks brilliant."
+     ],
+     [
+      21.831,
+      24.683,
+      "Hold out a hard one, and it looks terrible."
+     ],
+     [
+      25.333,
+      27.776,
+      "K-fold cross-validation fixes this."
+     ],
+     [
+      27.826,
+      31.627,
+      "Split the photos into k equal folds, say five."
+     ],
+     [
+      31.677,
+      34.52,
+      "Train on four folds, and test on the fifth."
+     ],
+     [
+      34.57,
+      39.232,
+      "Then rotate, so every fold is the test set exactly once."
+     ],
+     [
+      39.882,
+      42.383,
+      "Now you have five scores instead of one."
+     ],
+     [
+      42.433,
+      49.315,
+      "Their average is a steadier estimate, and their spread shows how much the result depends on which photos were held out."
+     ],
+     [
+      49.965,
+      53.813,
+      "But leopards are rare: ten in every hundred photos."
+     ],
+     [
+      53.863,
+      59.606,
+      "If the photos are sorted by label, plain k-fold can put all ten leopards in the last fold."
+     ],
+     [
+      59.656,
+      64.517,
+      "Stratified k-fold keeps the same mix in every fold: two leopards each."
+     ],
+     [
+      65.167,
+      73.239,
+      "In scikit-learn, cross_val_score with cv=5 already uses stratified folds for a classifier, without shuffling."
+     ],
+     [
+      73.289,
+      79.686,
+      "If your data is sorted, pass StratifiedKFold with shuffle=True and a random_state."
+     ],
+     [
+      79.736,
+      82.358,
+      "Five or ten folds is the usual choice."
+     ],
+     [
+      83.008,
+      90.078,
+      "So: rotate the test fold, average the scores, read the spread, and stratify when a class is rare."
+     ],
+     [
+      90.128,
+      92.253,
+      "Pole pole ndio mwendo."
+     ],
+     [
+      92.303,
+      94.112,
+      "Slowly is the way."
+     ]
+    ]
+   }
+  },
+  "course-feature-engineering-model-evaluation-4-1": {
+   "title": "Grid search",
+   "subtitle": "Hyperparameters and grid search",
+   "scenes": [
+    {
+     "heading": "Settings you choose",
+     "say": "Before I strap a camera trap to a tree, I choose its settings. How sensitive is the trigger? How many photos in a burst? The camera can't learn those for itself. Models have settings like that too.",
+     "visual": {
+      "type": "hook",
+      "big": "Chosen, not learned",
+      "text": "A camera trap's trigger and burst, a model's C and max_depth: set before the work starts.",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "Hyperparameters and parameters",
+     "say": "We call them hyperparameters. You set them in the constructor, like C, max depth or the number of neighbours. Parameters, like a model's coefficients, are learned by fit. Before fit, they don't even exist.",
+     "captions": [
+      "We call them hyperparameters.",
+      "You set them in the constructor, like C, max_depth or n_neighbors.",
+      "Parameters, like a model's coefficients, coef_, are learned by fit.",
+      "Before fit, they don't even exist."
+     ],
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Hyperparameters",
+       "tone": "brand",
+       "points": [
+        "You set them, in the constructor",
+        "C, max_depth, n_neighbors"
+       ]
+      },
+      "right": {
+       "label": "Parameters",
+       "tone": "info",
+       "points": [
+        "fit learns them from the data",
+        "coef_ exists only after fit"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "Try every combination",
+     "say": "So which settings are best? Grid search tries every combination. Three values of C and three of gamma make nine candidates. Each is scored by five-fold cross-validation. That's forty-five fits.",
+     "captions": [
+      "So which settings are best?",
+      "Grid search tries every combination.",
+      "Three values of C and three of gamma make 9 candidates.",
+      "Each is scored by 5-fold cross-validation.",
+      "That's 45 fits."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "cand": {
+        "label": "candidate",
+        "tone": "brand"
+       }
+      },
+      "rows": [
+       {
+        "label": "C = 0.1",
+        "cells": [
+         "cand",
+         "cand",
+         "cand"
+        ]
+       },
+       {
+        "label": "C = 1",
+        "cells": [
+         "cand",
+         "cand",
+         "cand"
+        ]
+       },
+       {
+        "label": "C = 10",
+        "cells": [
+         "cand",
+         "cand",
+         "cand"
+        ]
+       }
+      ],
+      "note": "Columns: gamma = 0.001, 0.01, 0.1. 9 candidates × 5 folds = 45 fits."
+     }
+    },
+    {
+     "heading": "The winner, on the edge",
+     "say": "On the breast cancer data, the winner is C equal to ten, with gamma point zero one. It scores point nine nine five eight. But ten is the grid's largest C. When the best sits on the edge, widen the grid.",
+     "captions": [
+      "On the breast cancer data, the winner is C = 10, with gamma = 0.01.",
+      "It scores 0.9958.",
+      "But 10 is the grid's largest C.",
+      "When the best sits on the edge, widen the grid."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "C = 10",
+        "label": "the best C",
+        "tone": "warn"
+       },
+       {
+        "value": "0.01",
+        "label": "the best gamma",
+        "tone": "brand"
+       },
+       {
+        "value": "0.9958",
+        "label": "ROC AUC, the best of nine",
+        "tone": "good"
+       }
+      ],
+      "note": "10 is the largest C in the grid: widen it."
+     }
+    },
+    {
+     "heading": "Read the near-ties",
+     "say": "Don't stop at the winner. The search's cv results hold every candidate's mean and spread. Here, the top three score within a thousandth of each other, and each spread is about five thousandths. That's a near tie.",
+     "captions": [
+      "Don't stop at the winner.",
+      "The search's cv_results_ hold every candidate's mean and spread.",
+      "Here, the top three score within 0.001 of each other, and each spread is about 0.005.",
+      "That's a near-tie."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "C",
+       "gamma",
+       "mean ROC AUC",
+       "spread"
+      ],
+      "rows": [
+       [
+        "10",
+        "0.01",
+        "0.9958",
+        "0.0052"
+       ],
+       [
+        "10",
+        "0.001",
+        "0.9949",
+        "0.0062"
+       ],
+       [
+        "1",
+        "0.01",
+        "0.9949",
+        "0.0057"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In scikit-learn, give Grid Search CV a dictionary of values, each named after its pipeline step. Space them on a log scale. Set scoring to the metric that matters, and n jobs to minus one to use every core.",
+     "captions": [
+      "In scikit-learn, give GridSearchCV a dictionary of values, each named after its pipeline step, as in svc__C.",
+      "Space them on a log scale.",
+      "Set scoring to the metric that matters, and n_jobs=-1 to use every core."
+     ],
+     "visual": {
+      "type": "code",
+      "code": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import GridSearchCV, StratifiedKFold\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\nX, y = load_breast_cancer(return_X_y=True)\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\ngrid = {\"svc__C\": [0.1, 1, 10], \"svc__gamma\": [0.001, 0.01, 0.1]}\nsearch = GridSearchCV(make_pipeline(StandardScaler(), SVC()), grid,\n                      cv=cv, scoring=\"roc_auc\", n_jobs=-1).fit(X, y)\nprint(search.best_params_, round(search.best_score_, 4))\n# {'svc__C': 10, 'svc__gamma': 0.01} 0.9958",
+      "highlight": [
+       "\"svc__C\": [0.1, 1, 10]",
+       "scoring=\"roc_auc\", n_jobs=-1"
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: you set hyperparameters, and fit learns parameters. Grid search scores every combination by cross-validation. Read the near-ties, and widen the grid at its edges. Pole pole ndio mwendo. Slowly is the way.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "You set hyperparameters; fit learns parameters",
+        "icon": "check"
+       },
+       {
+        "text": "Every combination, scored by cross-validation",
+        "icon": "check"
+       },
+       {
+        "text": "Read the near-ties",
+        "icon": "check"
+       },
+       {
+        "text": "Widen the grid at its edges",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ],
+   "timing": {
+    "intro": 3.0,
+    "outro": 3.8,
+    "total": 106.922,
+    "scenes": [
+     [
+      3.0,
+      11.886
+     ],
+     [
+      15.486,
+      13.949
+     ],
+     [
+      30.035,
+      13.401
+     ],
+     [
+      44.036,
+      13.949
+     ],
+     [
+      58.585,
+      13.166
+     ],
+     [
+      72.351,
+      14.367
+     ],
+     [
+      87.318,
+      15.804
+     ]
+    ],
+    "cues": [
+     [
+      3.0,
+      6.675,
+      "Before I strap a camera trap to a tree, I choose its settings."
+     ],
+     [
+      6.725,
+      8.543,
+      "How sensitive is the trigger?"
+     ],
+     [
+      8.593,
+      10.285,
+      "How many photos in a burst?"
+     ],
+     [
+      10.335,
+      12.654,
+      "The camera can't learn those for itself."
+     ],
+     [
+      12.704,
+      14.836,
+      "Models have settings like that too."
+     ],
+     [
+      15.486,
+      17.38,
+      "We call them hyperparameters."
+     ],
+     [
+      17.43,
+      22.703,
+      "You set them in the constructor, like C, max_depth or n_neighbors."
+     ],
+     [
+      22.753,
+      26.881,
+      "Parameters, like a model's coefficients, coef_, are learned by fit."
+     ],
+     [
+      26.931,
+      29.385,
+      "Before fit, they don't even exist."
+     ],
+     [
+      30.035,
+      31.851,
+      "So which settings are best?"
+     ],
+     [
+      31.901,
+      34.646,
+      "Grid search tries every combination."
+     ],
+     [
+      34.696,
+      38.618,
+      "Three values of C and three of gamma make 9 candidates."
+     ],
+     [
+      38.668,
+      41.496,
+      "Each is scored by 5-fold cross-validation."
+     ],
+     [
+      41.546,
+      43.386,
+      "That's 45 fits."
+     ],
+     [
+      44.036,
+      49.508,
+      "On the breast cancer data, the winner is C = 10, with gamma = 0.01."
+     ],
+     [
+      49.558,
+      52.085,
+      "It scores 0.9958."
+     ],
+     [
+      52.135,
+      54.861,
+      "But 10 is the grid's largest C."
+     ],
+     [
+      54.911,
+      57.935,
+      "When the best sits on the edge, widen the grid."
+     ],
+     [
+      58.585,
+      60.063,
+      "Don't stop at the winner."
+     ],
+     [
+      60.113,
+      64.957,
+      "The search's cv_results_ hold every candidate's mean and spread."
+     ],
+     [
+      65.007,
+      70.133,
+      "Here, the top three score within 0.001 of each other, and each spread is about 0.005."
+     ],
+     [
+      70.183,
+      71.701,
+      "That's a near-tie."
+     ],
+     [
+      72.351,
+      78.975,
+      "In scikit-learn, give GridSearchCV a dictionary of values, each named after its pipeline step, as in svc__C."
+     ],
+     [
+      79.025,
+      81.059,
+      "Space them on a log scale."
+     ],
+     [
+      81.109,
+      86.668,
+      "Set scoring to the metric that matters, and n_jobs=-1 to use every core."
+     ],
+     [
+      87.318,
+      91.71,
+      "So: you set hyperparameters, and fit learns parameters."
+     ],
+     [
+      91.76,
+      95.502,
+      "Grid search scores every combination by cross-validation."
+     ],
+     [
+      95.552,
+      99.071,
+      "Read the near-ties, and widen the grid at its edges."
+     ],
+     [
+      99.121,
+      101.262,
+      "Pole pole ndio mwendo."
+     ],
+     [
+      101.312,
+      103.072,
+      "Slowly is the way."
+     ]
+    ]
+   }
+  },
+  "course-feature-engineering-model-evaluation-5-1": {
+   "title": "Pipelines",
+   "subtitle": "Pipelines and ColumnTransformer for mixed data",
+   "scenes": [
+    {
+     "heading": "A recipe, in order",
+     "say": "When I cook paella, the recipe never changes: sofrito first, then the rice, then the stock. Same steps, same order, every time. Preparing data for a model should work exactly the same way.",
+     "visual": {
+      "type": "hook",
+      "big": "Same steps, same order",
+      "text": "A recipe for data: impute, scale, encode, then the model.",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "Loose steps, or one pipeline",
+     "say": "Without a pipeline, you fit an imputer, a scaler and an encoder one by one, and repeat that code each time you predict. A pipeline chains them with the model. Fit runs every step on the training data. Predict reuses them on new data.",
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Loose steps",
+       "tone": "bad",
+       "points": [
+        "Fit each step one by one",
+        "Repeat the code at prediction time"
+       ]
+      },
+      "right": {
+       "label": "One Pipeline",
+       "tone": "good",
+       "points": [
+        "fit: every step, in order, on the training data",
+        "predict: the same fitted steps on new data"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "Mixed columns",
+     "say": "Real tables mix numbers and text. Column Transformer sends each column to its own steps. Age and price are imputed, then scaled. The tier is one-hot encoded. And a free-text note that we didn't name is dropped.",
+     "captions": [
+      "Real tables mix numbers and text.",
+      "ColumnTransformer sends each column to its own steps.",
+      "Age and price are imputed, then scaled.",
+      "The tier is one-hot encoded.",
+      "And a free-text note that we didn't name is dropped."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "imp": {
+        "label": "SimpleImputer",
+        "tone": "info"
+       },
+       "scale": {
+        "label": "StandardScaler",
+        "tone": "brand"
+       },
+       "ohe": {
+        "label": "OneHotEncoder",
+        "tone": "accent"
+       },
+       "drop": {
+        "label": "dropped",
+        "tone": "muted"
+       }
+      },
+      "rows": [
+       {
+        "label": "age",
+        "cells": [
+         "imp",
+         "scale"
+        ]
+       },
+       {
+        "label": "price",
+        "cells": [
+         "imp",
+         "scale"
+        ]
+       },
+       {
+        "label": "tier",
+        "cells": [
+         "ohe"
+        ]
+       },
+       {
+        "label": "note",
+        "cells": [
+         "drop"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In code, the numbers go through a small pipeline, chosen by their type. The tier goes to a one-hot encoder. And remainder equal to drop, the default, drops everything else.",
+     "captions": [
+      "In code, the numbers go through a small pipeline, chosen by their type with make_column_selector.",
+      "The tier goes to a OneHotEncoder.",
+      "And remainder=\"drop\", the default, drops everything else."
+     ],
+     "visual": {
+      "type": "code",
+      "code": "from sklearn.compose import ColumnTransformer, make_column_selector\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nnum = make_pipeline(SimpleImputer(strategy=\"median\"), StandardScaler())\nprep = ColumnTransformer([\n    (\"num\", num, make_column_selector(dtype_include=\"number\")),\n    (\"cat\", OneHotEncoder(sparse_output=False), [\"tier\"]),\n], remainder=\"drop\")\nprep.set_output(transform=\"pandas\")\nprint(prep.fit_transform(df).columns.tolist())\n# ['num__age', 'num__price', 'cat__tier_bronze', ...]",
+      "highlight": [
+       "make_column_selector(dtype_include=\"number\")",
+       "remainder=\"drop\""
+      ]
+     }
+    },
+    {
+     "heading": "See what the model sees",
+     "say": "Set the output to pandas, and you can read exactly what the model gets. Num age and num price. Then cat tier bronze, gold and silver. Five named columns from four raw ones.",
+     "captions": [
+      "Set the output to pandas, and you can read exactly what the model gets.",
+      "num__age and num__price.",
+      "Then cat__tier_bronze, cat__tier_gold and cat__tier_silver.",
+      "Five named columns from four raw ones."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Raw column",
+       "The model sees"
+      ],
+      "rows": [
+       [
+        "age",
+        "num__age"
+       ],
+       [
+        "price",
+        "num__price"
+       ],
+       [
+        "tier",
+        "cat__tier_bronze, cat__tier_gold, cat__tier_silver"
+       ],
+       [
+        "note",
+        "nothing: dropped"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Parameter paths",
+     "say": "Every step has a name, and names make paths. Make pipeline names each step after its class. So the imputer's strategy lives at column transformer, num, simple imputer, strategy. That path is how you'll tune it later.",
+     "captions": [
+      "Every step has a name, and names make paths.",
+      "make_pipeline names each step after its class.",
+      "So the imputer's strategy lives at columntransformer__num__simpleimputer__strategy.",
+      "That path is how you'll tune it later."
+     ],
+     "visual": {
+      "type": "definition",
+      "term": "Double underscores",
+      "text": "Step names joined by double underscores reach any nested setting, for set_params and GridSearchCV.",
+      "example": "columntransformer__num__simpleimputer__strategy"
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: one Column Transformer for mixed columns, one pipeline around it and the model, and one object to fit, tune, save and load. Paso a paso. Step by step.",
+     "captions": [
+      "So: one ColumnTransformer for mixed columns, one pipeline around it and the model, and one object to fit, tune, save and load.",
+      "Paso a paso.",
+      "Step by step."
+     ],
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "One ColumnTransformer for mixed columns",
+        "icon": "check"
+       },
+       {
+        "text": "One pipeline around it and the model",
+        "icon": "check"
+       },
+       {
+        "text": "One object to fit, tune, save and load",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ],
+   "timing": {
+    "intro": 3.0,
+    "outro": 3.8,
+    "total": 104.911,
+    "scenes": [
+     [
+      3.0,
+      13.009
+     ],
+     [
+      16.609,
+      15.882
+     ],
+     [
+      33.091,
+      14.916
+     ],
+     [
+      48.607,
+      11.154
+     ],
+     [
+      60.362,
+      12.591
+     ],
+     [
+      73.553,
+      15.229
+     ],
+     [
+      89.382,
+      11.729
+     ]
+    ],
+    "cues": [
+     [
+      3.0,
+      9.307,
+      "When I cook paella, the recipe never changes: sofrito first, then the rice, then the stock."
+     ],
+     [
+      9.357,
+      12.266,
+      "Same steps, same order, every time."
+     ],
+     [
+      12.316,
+      15.959,
+      "Preparing data for a model should work exactly the same way."
+     ],
+     [
+      16.609,
+      24.273,
+      "Without a pipeline, you fit an imputer, a scaler and an encoder one by one, and repeat that code each time you predict."
+     ],
+     [
+      24.323,
+      26.816,
+      "A pipeline chains them with the model."
+     ],
+     [
+      26.866,
+      29.642,
+      "Fit runs every step on the training data."
+     ],
+     [
+      29.692,
+      32.441,
+      "Predict reuses them on new data."
+     ],
+     [
+      33.091,
+      35.68,
+      "Real tables mix numbers and text."
+     ],
+     [
+      35.73,
+      39.395,
+      "ColumnTransformer sends each column to its own steps."
+     ],
+     [
+      39.445,
+      42.5,
+      "Age and price are imputed, then scaled."
+     ],
+     [
+      42.55,
+      44.829,
+      "The tier is one-hot encoded."
+     ],
+     [
+      44.879,
+      47.957,
+      "And a free-text note that we didn't name is dropped."
+     ],
+     [
+      48.607,
+      55.481,
+      "In code, the numbers go through a small pipeline, chosen by their type with make_column_selector."
+     ],
+     [
+      55.531,
+      56.312,
+      "The tier goes to a OneHotEncoder."
+     ],
+     [
+      56.362,
+      59.712,
+      "And remainder=\"drop\", the default, drops everything else."
+     ],
+     [
+      60.362,
+      64.474,
+      "Set the output to pandas, and you can read exactly what the model gets."
+     ],
+     [
+      64.524,
+      66.522,
+      "num__age and num__price."
+     ],
+     [
+      66.572,
+      69.826,
+      "Then cat__tier_bronze, cat__tier_gold and cat__tier_silver."
+     ],
+     [
+      69.876,
+      72.903,
+      "Five named columns from four raw ones."
+     ],
+     [
+      73.553,
+      76.748,
+      "Every step has a name, and names make paths."
+     ],
+     [
+      76.798,
+      80.068,
+      "make_pipeline names each step after its class."
+     ],
+     [
+      80.118,
+      86.292,
+      "So the imputer's strategy lives at columntransformer__num__simpleimputer__strategy."
+     ],
+     [
+      86.342,
+      88.732,
+      "That path is how you'll tune it later."
+     ],
+     [
+      89.382,
+      99.71,
+      "So: one ColumnTransformer for mixed columns, one pipeline around it and the model, and one object to fit, tune, save and load."
+     ],
+     [
+      99.76,
+      100.11,
+      "Paso a paso."
+     ],
+     [
+      100.16,
+      101.061,
+      "Step by step."
+     ]
+    ]
+   }
+  }
+ }
+}
