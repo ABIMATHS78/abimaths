@@ -96,8 +96,9 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
    - Six JetBrains courses are ready to render but were blocked when the ElevenLabs credit ran out: pandas, Statistics, Machine Learning Foundations, and the three guided projects. That's about 520,000 credits.
    - The other ~89 courses have no video yet. That's about 85,000 to 90,000 credits per 15–16 s video at 720p, so agree the budget with the owner first.
 5. **Course visuals:** finish writing and narrating the rest of the courses (scripts/visuals/README.md), then, when the owner says so, render the explainers to MP4 and upload them to YouTube.
-6. **TestFlight build:** make a new one (Actions → iOS release) if it hasn't been done since 9 Nov, so testers get the "updating" screen.
-7. **Search Console:** check the Page indexing report every week or two. The old `/article/…` news stories answer 410 and will drop out over time; anything else that grows needs a look.
+6. **DuckDB 2.0 breaks part of AI-Powered Business Intelligence:** `pip install duckdb` now gets 2.0, which removed `fetchone()` on query results. The course calls it in the 1-2 and 2-3 walkthroughs and in its lab files (`readiness.py`, `nlq.py`). Pin `duckdb<2` in the course's setup, or change those calls to `.fetchall()[0]`.
+7. **TestFlight build:** make a new one (Actions → iOS release) if it hasn't been done since 9 Nov, so testers get the "updating" screen.
+8. **Search Console:** check the Page indexing report every week or two. The old `/article/…` news stories answer 410 and will drop out over time; anything else that grows needs a look.
 
 ## 7. Useful places in the code
 
