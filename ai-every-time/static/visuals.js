@@ -47,7 +47,7 @@
     blocks: (p) => `<div class="v-legend">${Object.values(p.legend).map((k) => `<span><i class="t-${k.tone}"></i>${esc(k.label)}</span>`).join("")}</div>
       <div class="v-blocks${hasL(p) ? " hl" : ""}${hasV(p) ? " hv" : ""}">${p.rows.map((r) => `<div class="v-row rv">${hasL(p) ? `<span class="v-rl">${esc(r.label || "")}</span>` : ""}<span class="v-cells">${r.cells.map((c) => `<i class="t-${p.legend[c].tone}">${p.show_text !== false ? esc(p.legend[c].label) : ""}</i>`).join("")}</span>${hasV(p) ? `<span class="v-rv">${esc(r.value || "")}</span>` : ""}</div>`).join("")}</div>`,
     bars: (p) => { const max = p.max || Math.max(...p.items.map((b) => b.value)) || 1;
-      return `<div class="v-bars">${p.items.map((b) => `<div class="v-bar rv"><span class="v-bl">${esc(b.label)}</span><span class="v-track"><i class="t-${b.tone}" style="--w:${clamp(b.value / max) * 100}%"></i></span><b>${esc(b.display || String(b.value))}</b></div>`).join("")}</div>`; },
+      return `<div class="v-bars">${p.items.map((b) => `<div class="v-bar rv"><span class="v-bl">${esc(b.label)}</span><span class="v-track"><i class="t-${b.tone}${b.value > 0 ? " nz" : ""}" style="--w:${clamp(b.value / max) * 100}%"></i></span><b>${esc(b.display || String(b.value))}</b></div>`).join("")}</div>`; },
     code,
     list: (p) => `<ul class="v-list">${p.items.map((x) => `<li class="rv i-${x.icon}"><span class="v-ic">${ICON[x.icon]}</span><span>${esc(x.text)}</span></li>`).join("")}</ul>`,
     definition: (p) => `<div class="v-def"><b class="rv">${esc(p.term)}</b><p class="rv">${esc(p.text)}</p>${p.example ? `<div class="v-ex rv"><span>Example</span>${esc(p.example)}</div>` : ""}</div>`,
