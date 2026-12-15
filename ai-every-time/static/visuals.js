@@ -38,12 +38,14 @@
     };
     return `<pre class="v-src" data-lang="${esc(p.lang)}">${p.code.split("\n").map((l) => `<div class="rv cl">${marked(l)}</div>`).join("")}</pre>`;
   }
+  const hasL = (p) => p.rows.some((r) => r.label), hasV = (p) => p.rows.some((r) => r.value);
   const BODY = {
     steps: (p) => `<ol class="v-steps">${p.items.map((s, i) => `<li class="rv"><span class="v-n">${i + 1}</span><span><b>${esc(s.title)}</b>${s.text ? `<span>${esc(s.text)}</span>` : ""}</span></li>`).join("")}</ol>`,
     compare: (p) => `<div class="v-compare">${[p.left, p.right].map((s) => `<div class="v-side t-${s.tone} rv"><span class="v-label">${esc(s.label)}</span><ul>${s.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>`,
-    stats: (p) => `<div class="v-stats n${p.items.length}">${p.items.map((s) => `<div class="v-stat t-${s.tone} rv"><b data-v="${esc(s.value)}">${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>`,
+    // A long value ("2 frameworks") is set smaller so it fits its box.
+    stats: (p) => `<div class="v-stats n${p.items.length}">${p.items.map((s) => `<div class="v-stat t-${s.tone} rv"><b class="${s.value.length > 12 ? "longer" : s.value.length > 7 ? "long" : ""}" data-v="${esc(s.value)}">${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>`,
     blocks: (p) => `<div class="v-legend">${Object.values(p.legend).map((k) => `<span><i class="t-${k.tone}"></i>${esc(k.label)}</span>`).join("")}</div>
-      <div class="v-blocks">${p.rows.map((r) => `<div class="v-row rv">${r.label ? `<span class="v-rl">${esc(r.label)}</span>` : ""}<span class="v-cells">${r.cells.map((c) => `<i class="t-${p.legend[c].tone}">${p.show_text ? esc(p.legend[c].label) : ""}</i>`).join("")}</span>${r.value ? `<span class="v-rv">${esc(r.value)}</span>` : ""}</div>`).join("")}</div>`,
+      <div class="v-blocks${hasL(p) ? " hl" : ""}${hasV(p) ? " hv" : ""}">${p.rows.map((r) => `<div class="v-row rv">${hasL(p) ? `<span class="v-rl">${esc(r.label || "")}</span>` : ""}<span class="v-cells">${r.cells.map((c) => `<i class="t-${p.legend[c].tone}">${p.show_text !== false ? esc(p.legend[c].label) : ""}</i>`).join("")}</span>${hasV(p) ? `<span class="v-rv">${esc(r.value || "")}</span>` : ""}</div>`).join("")}</div>`,
     bars: (p) => { const max = p.max || Math.max(...p.items.map((b) => b.value)) || 1;
       return `<div class="v-bars">${p.items.map((b) => `<div class="v-bar rv"><span class="v-bl">${esc(b.label)}</span><span class="v-track"><i class="t-${b.tone}" style="--w:${clamp(b.value / max) * 100}%"></i></span><b>${esc(b.display || String(b.value))}</b></div>`).join("")}</div>`; },
     code,

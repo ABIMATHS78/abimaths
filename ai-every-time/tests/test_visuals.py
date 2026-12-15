@@ -61,7 +61,7 @@ def test_a_lesson_shows_its_infographic_and_explainer(client):
     assert len(ex["timing"]["scenes"]) == len(ex["scenes"]) and ex["timing"]["cues"][0][2].startswith("One night")
     assert lesson["teacher"]["signature"].startswith("Pole pole") and lesson["next_title"]
     assert client.get(ex["audio"]).status_code == 200
-    other = client.get("/api/lessons/course-feature-engineering-model-evaluation-1-1").json()
+    other = client.get("/api/lessons/course-feature-engineering-model-evaluation-1-2").json()
     assert "explainer" not in other  # not every lesson has one
 
 
