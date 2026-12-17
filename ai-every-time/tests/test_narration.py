@@ -114,3 +114,10 @@ def test_opening_a_lesson_narrates_its_reviewed_explainer_in_its_instructors_voi
     assert ex["audio"] == f"/api/explainer-audio/course/{lid}.m4a" and client.get(ex["audio"]).status_code == 200
     voice = narration.voice_for(catalog.instructor_for(lid))
     assert voice and all(f"/{voice}?" in c["url"] for c in calls)
+
+
+def test_a_lessons_short_clip_is_narrated_with_quick_cards(client, eleven):
+    clip = {"section": "Projects", "title": "Projects step by step", "subtitle": "", "scenes": SPEC["scenes"][:2]}
+    show(clip, owner="7")
+    t = show(clip, owner="7")["timing"]
+    assert t["intro"] == 1.2 and t["outro"] == 1.6 and t["scenes"][0][0] == 1.2

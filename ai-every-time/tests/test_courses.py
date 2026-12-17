@@ -486,6 +486,8 @@ def test_a_lesson_is_never_lost_to_its_figures(client, claude):
     calls = []
 
     async def create(*, output_config, messages, **kwargs):
+        if output_config["format"]["schema"].get("title") == "ClipsDraft":  # the lesson's clips, made after it
+            return answer(tutor.ClipsDraft(clips_json="{}"))
         calls.append(output_config["format"]["schema"].get("title", ""))
         if len(calls) == 1:
             return _broken()
@@ -545,3 +547,92 @@ def test_a_module_with_a_reviewed_explainer_gets_no_second_one(client, claude):
     teacher = companions.starter(catalog.instructor_for(lead))
     assert client.post(f"/api/lessons/{lead}/explainer?companion_id={teacher['id']}").json() == {"explainer": None}
     assert asked == []
+
+
+def _clip(section):
+    return {"section": section, "title": "Projects step by step", "scenes": [
+        {"heading": "Make it", "say": "First, make a new project. Then pick its interpreter.",
+         "visual": {"type": "steps", "items": [{"title": "New Project"}, {"title": "Interpreter"}]}},
+        {"heading": "Why", "say": "Each project keeps its own packages.", "visual": {"type": "statement", "text": "One environment per project"}}]}
+
+
+def _by_schema(claude, replies):
+    """Answer each structured request by its kind (the schema's title), keeping what was asked."""
+    asked = []
+
+    async def create(*, output_config, messages, **kwargs):
+        kind = output_config["format"]["schema"].get("title", "")
+        asked.append((kind, messages[0]["content"]))
+        return answer(replies[kind])
+
+    claude.create = create
+    return asked
+
+
+def test_a_lessons_instructor_makes_its_short_explainer_videos_when_it_writes_it(client, claude):
+    import time
+
+    from app import catalog, companions, tutor
+
+    onboard(client)
+    lid = catalog.lesson_id(SLUG, 1, 2)
+    teacher = companions.starter(catalog.instructor_for(lid))
+    body = "#### Projects\n\nMake a project.\n\n[[figure 1]]\n\n#### Interpreters\n\nPick one.\n\n#### Check yourself\n\n1. Why?"
+    asked = _by_schema(claude, {"LessonWithFigures": tutor.LessonWithFigures(body=body, figures_json=FIGURES.model_dump_json()),
+                                "ClipsDraft": tutor.ClipsDraft(clips_json=json.dumps({"clips": [_clip("Projects"), _clip("Not a heading")]}))})
+    lesson = client.get(f"/api/lessons/{lid}").json()
+    for _ in range(50):  # made in the background, right after the lesson
+        if any(k == "ClipsDraft" for k, _ in asked):
+            break
+        time.sleep(0.05)
+    got = client.post(f"/api/lessons/{lid}/clips?companion_id={teacher['id']}").json()
+    assert [c["section"] for c in got["clips"]] == ["Projects"]  # the one naming no section is dropped
+    assert got["clips"][0]["voice"] == "device" and got["clips_added"] is False  # made as they first read it: no news
+    kinds = [k for k, _ in asked]
+    assert kinds == ["LessonWithFigures", "ClipsDraft"] and "You wrote this lesson" in asked[1][1] and "Make a project." in asked[1][1]
+    assert client.post(f"/api/lessons/{lid}/clips?companion_id={teacher['id']}").json()["clips"] == got["clips"] and len(asked) == 2
+    assert lesson["body"] == body
+
+
+def test_a_lesson_written_before_gets_its_clips_and_the_learner_is_told(client, claude):
+    from app import catalog, companions, db, tutor
+
+    onboard(client)
+    lid = catalog.lesson_id(SLUG, 1, 2)
+    teacher = companions.starter(catalog.instructor_for(lid))
+    with db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO lesson_content VALUES (?, ?, ?, ?)", (teacher["id"], lid, "#### Projects\n\nAn older lesson.", db.now()))
+        conn.execute("INSERT OR REPLACE INTO lesson_figures VALUES (?, ?, ?, ?)", (teacher["id"], lid, FIGURES.model_dump_json(), db.now()))
+    client.get(f"/api/lessons/{lid}")
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET clips_seen_at = NULL")  # opened before the lesson had clips
+    _by_schema(claude, {"ClipsDraft": tutor.ClipsDraft(clips_json=json.dumps({"clips": [_clip("projects")]}))})
+    got = client.post(f"/api/lessons/{lid}/clips?companion_id={teacher['id']}").json()
+    assert len(got["clips"]) == 1 and got["clips_added"] is True
+    assert client.post(f"/api/lessons/{lid}/clips-seen").status_code == 204
+    assert client.post(f"/api/lessons/{lid}/clips?companion_id={teacher['id']}").json()["clips_added"] is False
+
+
+def test_clips_that_cant_be_made_are_not_asked_for_again_at_once(client, claude):
+    from app import catalog, companions, db, tutor
+
+    onboard(client)
+    lid = catalog.lesson_id(SLUG, 1, 2)
+    teacher = companions.starter(catalog.instructor_for(lid))
+    with db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO lesson_content VALUES (?, ?, ?, ?)", (teacher["id"], lid, "#### Projects\n\nText.", db.now()))
+    asked = _by_schema(claude, {"ClipsDraft": tutor.ClipsDraft(clips_json='{"clips": []}')})
+    for _ in range(3):
+        assert client.post(f"/api/lessons/{lid}/clips?companion_id={teacher['id']}").json() == {"clips": [], "clips_added": False}
+    assert len(asked) == 1
+    assert client.get(f"/api/explainer-audio/{teacher['id']}/{lid}.c1.m4a").status_code == 404
+    assert client.get(f"/api/explainer-audio/{teacher['id']}/{lid}.cx.m4a").status_code == 404
+
+
+def test_demo_mode_clips_fit_the_format():
+    from app import tutor
+    from app.curriculum import Lesson
+
+    lesson = Lesson(id="x", title="Projects and environments", objectives=("Make a project",), key_points=("One environment per project",))
+    clips = tutor.offline_clips(lesson, "#### What you'll learn\n\nx\n\n#### Projects\n\ny")
+    assert clips and clips[0]["section"] == "Projects" and 2 <= len(clips[0]["scenes"]) <= 4

@@ -292,6 +292,72 @@ def offline_explainer(module: str, briefs: list[str]) -> dict:
     return visuals.Explainer.model_validate({"title": module[:60], "subtitle": "The module at a glance", "scenes": scenes[:8]}).model_dump(exclude={"timing"})
 
 
+CLIP_RULES = """Now make the lesson's short explainer videos: 1 or 2 clips, each placed right after the section it
+explains. Pick the sections where seeing it move helps most: the hardest idea, a process, a comparison or a worked
+example. Not the introduction or the 'Check yourself' questions.
+- section: that section's heading, exactly as it is in the lesson.
+- title: the idea (2-5 words). subtitle: optional, one line.
+- 2 to 4 scenes, 45 to 100 words of narration in all (20 to 40 seconds), at most 35 words a scene. Each scene:
+  heading (a few words), say (the narration), visual (one panel), and captions when the written form of a sentence
+  differs from the spoken one (one caption per sentence of say, e.g. code).
+- Show it, don't repeat the paragraph: animate the steps, the comparison or the numbers, and say why it matters.
+- say is read aloud: no code, brackets, underscores, symbols or markdown; say "cross val score", "ninety-five percent".
+  Short sentences, each ending in . ? or !
+- visual kinds: those of the figures, plus hook {big (at most about 8 characters), text, tone} and statement {text,
+  sub}. A different visual for each scene, showing exactly what's said, in the order it's said.
+- Every fact, number and line of code comes from this lesson; a toy example's numbers are fine when they're plainly
+  an example. When unsure, leave it out."""
+
+CLIPS_JSON = ('The clips as one JSON object: {"clips": [{"section": "...", "title": "...", "subtitle": "...", "scenes": '
+              '[{"heading": ..., "say": ..., "captions": [...], "visual": {...}}, ...]}]}, each visual a panel as for '
+              'figures (steps, compare, stats, blocks, bars, code, list, definition, table) or hook {"type": "hook", '
+              '"big": "95%", "text": "...", "tone": "brand"} or statement {"type": "statement", "text": "...", "sub": "..."}.')
+
+
+class ClipsDraft(BaseModel):
+    clips_json: str = Field(description=CLIPS_JSON)
+
+
+HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.M)
+
+
+def checked_clips(raw: str, body: str) -> list[dict] | None:
+    """The clips that fit app.visuals.Clip and name one of the lesson's headings; None if none do (logged)."""
+    try:
+        clips = visuals.LessonClips.model_validate_json(raw).model_dump()["clips"]
+    except ValueError as e:
+        log.warning("Designed clips didn't fit the format: %s", str(e)[:300])
+        return None
+    norm = lambda x: re.sub(r"[^a-z0-9]+", " ", x.lower()).strip()
+    heads = {norm(h) for h in HEADING.findall(body)}
+    kept = [c for c in clips if norm(c["section"]) in heads]
+    return kept or None
+
+
+async def clips_for_text(persona: Persona, lesson: Lesson, body: str) -> list[dict] | None:
+    """Short explainer videos for a lesson, by its instructor, from the lesson as written: each for one section."""
+    if settings.offline:
+        return offline_clips(lesson, body)
+    where, _ = _course_setting(lesson)
+    prompt = (f"{where}\n\n{lesson_brief(lesson)}\n\nYou wrote this lesson:\n<lesson>\n{body}\n</lesson>\n\n"
+              f"{FIGURE_RULES}\n\n{CLIP_RULES}")
+    out = await _parse(persona, prompt, ClipsDraft, effort="medium")
+    return checked_clips(out.clips_json, body) if out else None
+
+
+def offline_clips(lesson: Lesson, body: str) -> list[dict] | None:
+    """Demo mode's clip: one for the lesson's first section, from its key points."""
+    heads = [h for h in HEADING.findall(body) if not re.search(r"check yourself|what you", h, re.I)]
+    if not heads:
+        return None
+    points = [k[:150] for k in lesson.key_points[:3]] or [lesson.title]
+    scenes = [{"heading": "The idea", "say": f"Here is the idea behind {heads[0]}. Watch it step by step.",
+               "visual": {"type": "statement", "text": heads[0][:170]}},
+              {"heading": "Key points", "say": "Keep these points in mind as you read on.",
+               "visual": {"type": "list", "items": [{"text": p, "icon": "check"} for p in points] + ([{"text": "Read on", "icon": "dot"}] if len(points) < 2 else [])}}]
+    return visuals.LessonClips.model_validate({"clips": [{"section": heads[0], "title": lesson.title[:60], "scenes": scenes}]}).model_dump()["clips"]
+
+
 def offline_figures(lesson: Lesson) -> dict:
     """Demo mode's figures, from the lesson's objectives and key points."""
     goals = [{"title": o[:60], "text": ""} for o in lesson.objectives[:6]] or [{"title": lesson.title[:60], "text": ""}]

@@ -244,6 +244,18 @@ class Explainer(Part):
         return self
 
 
+class Clip(Part):
+    """A short explainer for one section of a lesson, shown right after it: written by the lesson's instructor."""
+    section: str = Field(min_length=1, max_length=160)  # the heading of the section it explains
+    title: str = Field(min_length=3, max_length=60)
+    subtitle: str = Field("", max_length=90)
+    scenes: list[Scene] = Field(min_length=2, max_length=4)
+
+
+class LessonClips(Part):
+    clips: list[Clip] = Field(min_length=1, max_length=2)
+
+
 class CourseVisuals(Part):
     infographics: dict[str, Infographic] = Field(default_factory=dict)
     explainers: dict[str, Explainer] = Field(default_factory=dict)

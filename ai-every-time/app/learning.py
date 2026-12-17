@@ -4,6 +4,7 @@ companion, by default the learner's primary companion."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
@@ -13,9 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+import logging
+
 from app import auth, billing, catalog, companions, content, db, narration, tutor, usage, visuals
 from app.curriculum import PATHS, PATHS_BY_ID, LearningPath, Lesson, find_lesson, lesson_brief, path_from_dict
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 User = Depends(auth.current_user)
 
@@ -150,6 +154,46 @@ def _save_figures(companion_id: int, lesson_id: str, spec: dict) -> None:
     with db.connect() as conn:
         conn.execute("INSERT OR REPLACE INTO lesson_figures (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
                      (companion_id, lesson_id, json.dumps(spec), db.now()))
+
+
+# ------------------------------------------------------------------ short explainer videos between the sections
+
+_clip_jobs: dict[tuple[int, str], asyncio.Task] = {}
+CLIPS_RETRY_HOURS = 24  # a lesson whose instructor couldn't make its clips is tried again after this
+
+
+def _cached_clips(companion_id: int, lesson_id: str) -> tuple[list[dict] | None, str | None]:
+    """(the lesson's clips, when they were made); (None, None) if none were tried yet."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT spec, created_at FROM lesson_clips WHERE companion_id = ? AND lesson_id = ?",
+                           (companion_id, lesson_id)).fetchone()
+    return (json.loads(row["spec"])["clips"], row["created_at"]) if row else (None, None)
+
+
+async def _make_clips(teacher: dict, lesson: Lesson, body: str) -> list[dict]:
+    clips = None
+    try:
+        clips = await tutor.clips_for_text(companions.persona_for(teacher, None), lesson, body)
+    except Exception:  # noqa: BLE001 - the lesson stands without its clips
+        log.exception("Clips for %s couldn't be made", lesson.id)
+    with db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO lesson_clips (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
+                     (teacher["id"], lesson.id, json.dumps({"clips": clips or []}), db.now()))
+    return clips or []
+
+
+def clips_job(teacher: dict, lesson: Lesson, body: str) -> asyncio.Task | None:
+    """The instructor making the lesson's clips: started once, in the background, while the learner reads; None if
+    they're made (or were tried lately)."""
+    clips, made = _cached_clips(teacher["id"], lesson.id)
+    if clips or (made and (datetime.now(timezone.utc) - datetime.fromisoformat(made)).total_seconds() < CLIPS_RETRY_HOURS * 3600):
+        return None
+    key = (teacher["id"], lesson.id)
+    if key not in _clip_jobs:
+        task = asyncio.get_running_loop().create_task(_make_clips(teacher, lesson, body))
+        _clip_jobs[key] = task
+        task.add_done_callback(lambda _: _clip_jobs.pop(key, None))
+    return _clip_jobs[key]
 
 
 def brief(lesson: Lesson) -> str:
@@ -365,6 +409,8 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
         with db.connect() as conn:
             conn.execute("INSERT OR REPLACE INTO lesson_content (companion_id, lesson_id, body, created_at) VALUES (?, ?, ?, ?)",
                          (teacher["id"], lesson_id, body, db.now()))
+        if course_lesson:  # its instructor makes its short explainer videos next, while the learner starts reading
+            clips_job(teacher, lesson, body)
     info = own or (_cached_figures(teacher["id"], lesson_id) if course_lesson else None)
     with db.connect() as conn:
         before = conn.execute("SELECT status, read_to, figures_seen_at FROM lesson_progress WHERE user_id = ? AND lesson_id = ?",
@@ -373,7 +419,8 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
                      (user["id"], lesson_id, db.now()))
         # Figures a learner meets the first time they open the lesson (or that arrive while they read it) are no news.
         if before is None:
-            conn.execute("UPDATE lesson_progress SET figures_seen_at = ? WHERE user_id = ? AND lesson_id = ?", (db.now(), user["id"], lesson_id))
+            conn.execute("UPDATE lesson_progress SET figures_seen_at = ?, clips_seen_at = ? WHERE user_id = ? AND lesson_id = ?",
+                         (db.now(), db.now(), user["id"], lesson_id))
     record_activity(user)
     # A lesson written before its figures existed (no "[[figure n]]" in it) and already opened by this learner: the
     # page puts the figures in the sections they haven't read yet, and says the instructor added them.
@@ -476,12 +523,52 @@ async def lesson_explainer(request: Request, lesson_id: str, companion_id: int |
 @router.get("/explainer-audio/{owner}/{lesson_id}.m4a")
 def explainer_audio(owner: str, lesson_id: str, user: dict = User):
     """An explainer's narration, made on the server (app/narration.py)."""
-    if not (owner == "course" or owner.isdigit()) or catalog.place(lesson_id) is None:
+    base, _, clip = lesson_id.partition(".c")  # a lesson's short explainer: <lesson id>.c<n>
+    if not (owner == "course" or owner.isdigit()) or catalog.place(base) is None or (clip and not clip.isdigit()):
         raise HTTPException(404, "Not found")
     path = narration.track(owner, lesson_id)
     if not path.exists():
         raise HTTPException(404, "Not found")
     return FileResponse(path, media_type="audio/mp4", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post("/lessons/{lesson_id}/clips")
+async def lesson_clips(request: Request, lesson_id: str, companion_id: int | None = None, user: dict = User):
+    """A course lesson's short explainer videos, each for one of its sections: made by its instructor when it wrote
+    the lesson, or now from the lesson's text for one written before (once, shared by everyone it teaches). The page
+    puts each after its section, if the learner hasn't read it yet, and says the instructor added them."""
+    _, lesson = _lesson_or_404(user["id"], lesson_id)
+    billing.require_course_item(user, lesson_id)
+    if catalog.place(lesson_id) is None:
+        return {"clips": [], "clips_added": False}
+    teacher = teacher_for(user, companion_id, lesson_id)
+    body = _cached_lesson(teacher["id"], lesson_id)
+    if body is None:
+        return {"clips": [], "clips_added": False}
+    with db.connect() as conn:
+        row = conn.execute("SELECT clips_seen_at FROM lesson_progress WHERE user_id = ? AND lesson_id = ?",
+                           (user["id"], lesson_id)).fetchone()
+    seen_before = row["clips_seen_at"] if row else None
+    clips, _ = _cached_clips(teacher["id"], lesson_id)
+    if not clips:
+        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            raise HTTPException(403, "Open this lesson in AI Every Time.")
+        job = clips_job(teacher, lesson, body)
+        clips = (await job) if job else (clips or [])
+    voice = narration.voice_for(teacher["slug"]) if teacher.get("is_starter") else None
+    shown = [narration.narrated(str(teacher["id"]), f"{lesson_id}.c{k}", c, voice) for k, c in enumerate(clips, 1)]
+    # News to a learner who had opened the lesson before its clips were made.
+    added = bool(shown and row and seen_before is None)
+    return {"clips": shown, "clips_added": added}
+
+
+@router.post("/lessons/{lesson_id}/clips-seen", status_code=204)
+def lesson_clips_seen(lesson_id: str, user: dict = User):
+    """The learner has been told that their instructor added short explainer videos to this lesson."""
+    _lesson_or_404(user["id"], lesson_id)
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET clips_seen_at = ? WHERE user_id = ? AND lesson_id = ?",
+                     (db.now(), user["id"], lesson_id))
 
 
 @router.post("/lessons/{lesson_id}/reading", status_code=204)
