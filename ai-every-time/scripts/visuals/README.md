@@ -84,3 +84,15 @@ lesson's id. 80–110 seconds: **5 to 8 scenes**, about **220–270 words** of n
    its captions (`.vtt`) and the timings into the course's visuals file. Then check the file again.
 
 To render an explainer as an MP4 (for YouTube), see `render_mp4.js`.
+
+## Working files
+
+- `prompts/author.md` and `prompts/narrate.md`: the briefs given to Claude to write, or to narrate, one course
+  (replace `{SLUG}`). They're how the first 12 courses were done.
+- `queue.txt`: the order the courses are being done in.
+- `drafts/`: courses written but not yet reviewed. Write a course here first: `python -m app.visuals check
+  scripts/visuals/drafts/<slug>.json` checks a draft, and only a draft that passes and looks right moves to
+  `app/course_visuals/` (a file there that fails the check stops the site from starting).
+- `preview.js`: renders a course's infographics and explainer scenes to PNG so you can look at them:
+  `node scripts/visuals/preview.js scripts/visuals/drafts/<slug>.json /tmp/visuals-review/<slug>`, with a static
+  server running from `ai-every-time/` (`python3 -m http.server 8790 --bind 127.0.0.1`).

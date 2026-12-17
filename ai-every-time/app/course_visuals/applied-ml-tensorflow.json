@@ -1,0 +1,2998 @@
+{
+ "infographics": {
+  "course-applied-ml-tensorflow-1-1": {
+   "title": "The TensorFlow ecosystem, tensors and graphs",
+   "subtitle": "What TensorFlow is made of, what a tensor can hold, and why graphs matter for speed and deployment",
+   "panels": [
+    {
+     "type": "table",
+     "title": "A platform, not only a library",
+     "columns": [
+      "Part",
+      "What it's for"
+     ],
+     "rows": [
+      [
+       "Keras",
+       "building and training models"
+      ],
+      [
+       "tf.data",
+       "input pipelines"
+      ],
+      [
+       "TensorBoard",
+       "watching training"
+      ],
+      [
+       "TensorFlow Serving",
+       "serving models over a network"
+      ],
+      [
+       "LiteRT (formerly TensorFlow Lite)",
+       "phones and microcontrollers"
+      ],
+      [
+       "TensorFlow.js",
+       "browsers"
+      ]
+     ]
+    },
+    {
+     "type": "blocks",
+     "title": "Ragged rows, padded into a rectangle",
+     "legend": {
+      "word": {
+       "label": "word",
+       "tone": "brand"
+      },
+      "pad": {
+       "label": "\"\" (padding)",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "Great kettle",
+       "cells": [
+        "word",
+        "word",
+        "pad",
+        "pad"
+       ],
+       "value": "2 words"
+      },
+      {
+       "label": "Broke after a week",
+       "cells": [
+        "word",
+        "word",
+        "word",
+        "word"
+       ],
+       "value": "4 words"
+      },
+      {
+       "label": "Fine",
+       "cells": [
+        "word",
+        "pad",
+        "pad",
+        "pad"
+       ],
+       "value": "1 word"
+      }
+     ],
+     "note": "tf.strings.split gives a RaggedTensor with row lengths [2 4 1]; to_tensor(default_value=\"\") pads it into an ordinary (3, 4) string tensor."
+    },
+    {
+     "type": "code",
+     "title": "Strings, ragged tensors and a traced function",
+     "lang": "python",
+     "code": "import tensorflow as tf\nreviews = tf.constant([\"Great kettle\", \"Broke after a week\", \"Fine\"])\nwords = tf.strings.split(reviews)        # a RaggedTensor\nprint(words.row_lengths().numpy())       # [2 4 1]\nprint(words.to_tensor(default_value=\"\").shape)   # (3, 4)\n\n@tf.function\ndef word_counts(texts):\n    print(\"tracing\")                     # Python: runs while tracing\n    return tf.strings.split(texts).row_lengths()\n\nprint(word_counts(reviews).numpy())      # tracing, then [2 4 1]\nmore = tf.constant([\"One more review\", \"And another\", \"Last\"])\nprint(word_counts(more).numpy())         # [3 2 1]: graph reused",
+     "note": "\"tracing\" prints once: the second call, with the same shape and dtype, reuses the graph.",
+     "highlight": [
+      "@tf.function",
+      "print(\"tracing\")"
+     ]
+    },
+    {
+     "type": "steps",
+     "title": "From Python to a deployable graph",
+     "items": [
+      {
+       "title": "Write Python",
+       "text": "a function of TensorFlow operations, decorated with @tf.function"
+      },
+      {
+       "title": "Trace it once",
+       "text": "the first call runs the Python and records its operations as a graph"
+      },
+      {
+       "title": "Run the graph",
+       "text": "TensorFlow optimises it and runs it without Python: that's how Keras runs training steps"
+      },
+      {
+       "title": "Save it",
+       "text": "a SavedModel stores the graph with its weights, for TensorFlow Serving or LiteRT, with no training code and no Python interpreter"
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "One dtype per tensor",
+     "items": [
+      {
+       "text": "Models usually compute in float32.",
+       "icon": "check"
+      },
+      {
+       "text": "Labels are often int32 or int64.",
+       "icon": "check"
+      },
+      {
+       "text": "tf.string tensors hold text and file paths.",
+       "icon": "check"
+      },
+      {
+       "text": "Convert explicitly, with tf.cast(labels, tf.float32).",
+       "icon": "tip"
+      }
+     ]
+    }
+   ],
+   "takeaway": "TensorFlow is a platform: tensors hold numbers, text and ragged rows, and tf.function turns Python into a graph that runs without it."
+  },
+  "course-applied-ml-tensorflow-1-2": {
+   "title": "Input pipelines with tf.data",
+   "subtitle": "Feed a model batches it can train on, in the right order, without making it wait for data",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "A training pipeline, in order",
+     "items": [
+      {
+       "title": "from_tensor_slices",
+       "text": "arrays, or a dictionary of named columns, and labels become single examples"
+      },
+      {
+       "title": "map(…, num_parallel_calls=AUTOTUNE)",
+       "text": "transform each example, such as decoding an image file"
+      },
+      {
+       "title": "cache()",
+       "text": "keep decoded examples after the first pass, so reading and decoding run once"
+      },
+      {
+       "title": "shuffle(buffer_size)",
+       "text": "before batching, and training data only"
+      },
+      {
+       "title": "batch(32)",
+       "text": "group examples; the last batch can be smaller"
+      },
+      {
+       "title": "prefetch(AUTOTUNE)",
+       "text": "prepare the next batch while the model trains on this one"
+      }
+     ],
+     "note": "Random augmentation goes after cache(), or every epoch would see the same 'random' changes."
+    },
+    {
+     "type": "blocks",
+     "title": "shuffle(5, seed=0).batch(2) on five customers",
+     "legend": {
+      "a23": {
+       "label": "age 23, stays",
+       "tone": "info"
+      },
+      "a45": {
+       "label": "age 45, churns",
+       "tone": "accent"
+      },
+      "a31": {
+       "label": "age 31, stays",
+       "tone": "info"
+      },
+      "a52": {
+       "label": "age 52, churns",
+       "tone": "accent"
+      },
+      "a38": {
+       "label": "age 38, stays",
+       "tone": "info"
+      }
+     },
+     "rows": [
+      {
+       "label": "Batch 1",
+       "cells": [
+        "a31",
+        "a52"
+       ],
+       "value": "labels [0 1]"
+      },
+      {
+       "label": "Batch 2",
+       "cells": [
+        "a45",
+        "a38"
+       ],
+       "value": "labels [1 0]"
+      },
+      {
+       "label": "Batch 3",
+       "cells": [
+        "a23"
+       ],
+       "value": "labels [0]"
+      }
+     ],
+     "note": "Five examples in batches of 2, 2 and 1: cardinality() reports 3 batches per epoch."
+    },
+    {
+     "type": "code",
+     "title": "Build it and feed it to fit()",
+     "lang": "python",
+     "code": "import tensorflow as tf\nfeatures = {\"age\": [23.0, 45.0, 31.0, 52.0, 38.0],\n            \"plan\": [\"basic\", \"pro\", \"basic\", \"pro\", \"basic\"]}\nds = tf.data.Dataset.from_tensor_slices((features, [0, 1, 0, 1, 0]))\nscaled = ds.map(lambda x, y: ({**x, \"age\": x[\"age\"] / 100.0}, y),\n                num_parallel_calls=tf.data.AUTOTUNE)\ntrain_ds = scaled.shuffle(5, seed=0).batch(2).prefetch(tf.data.AUTOTUNE)\nprint(train_ds.cardinality().numpy())    # 3 batches per epoch\n# model.fit(train_ds, epochs=10): no batch_size, the dataset batches",
+     "note": "fit(), evaluate() and predict() take the dataset directly. A dataset of dictionaries feeds keras.Input layers named after its keys.",
+     "highlight": [
+      "from_tensor_slices",
+      ".shuffle(5, seed=0).batch(2).prefetch(tf.data.AUTOTUNE)"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Rules of thumb",
+     "items": [
+      {
+       "text": "Shuffle before batch(), so the examples, not just whole batches, are mixed.",
+       "icon": "check"
+      },
+      {
+       "text": "A buffer as large as the dataset gives a full shuffle; a small one only mixes locally.",
+       "icon": "tip"
+      },
+      {
+       "text": "Shuffle the training data only; keep validation and test data in order.",
+       "icon": "check"
+      },
+      {
+       "text": "cache() before random augmentation, never after it.",
+       "icon": "warn"
+      },
+      {
+       "text": "Name the keys after the model's keras.Input layers: multi-input models wire themselves.",
+       "icon": "tip"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Slice, map, cache, shuffle, batch, prefetch: in that order, and shuffle only the training data."
+  },
+  "course-applied-ml-tensorflow-1-3": {
+   "title": "Preprocessing layers and the functional API",
+   "subtitle": "Normalise numbers and encode categories inside the model, and wire several named inputs together",
+   "panels": [
+    {
+     "type": "table",
+     "title": "Layers that learn from data with adapt()",
+     "columns": [
+      "Layer",
+      "Learns",
+      "Gives"
+     ],
+     "rows": [
+      [
+       "Normalization",
+       "each feature's mean and variance",
+       "standardised numbers"
+      ],
+      [
+       "StringLookup",
+       "a vocabulary of string categories",
+       "indices or one-hot vectors"
+      ],
+      [
+       "IntegerLookup",
+       "a vocabulary of integer categories",
+       "indices or one-hot vectors"
+      ],
+      [
+       "Discretization",
+       "bucket boundaries",
+       "bucket indices"
+      ]
+     ],
+     "note": "Adapt on the training rows only: adapting on validation or test rows leaks their statistics into the model, just as fitting a scaler on all the data does."
+    },
+    {
+     "type": "code",
+     "title": "Adapt, then transform",
+     "lang": "python",
+     "code": "import numpy as np\nfrom keras import layers\n\nnorm = layers.Normalization(axis=None)\nnorm.adapt(np.array([10.0, 20.0, 30.0, 40.0]))   # mean 25\nprint(norm(np.array([10.0, 25.0, 40.0])).numpy().round(3))\n# [-1.342  0.     1.342]\n\nlookup = layers.StringLookup(output_mode=\"one_hot\")\nlookup.adapt(np.array([\"card\", \"bank\", \"card\", \"wallet\", \"card\"]))\nprint(lookup.get_vocabulary())   # [UNK], card, wallet, bank\nprint(lookup(np.array([[\"bank\"], [\"crypto\"]])).numpy())\n# [[0 0 0 1]\n#  [1 0 0 0]]    crypto, never seen, lands on [UNK]",
+     "highlight": [
+      "norm.adapt",
+      "lookup.adapt"
+     ]
+    },
+    {
+     "type": "blocks",
+     "title": "StringLookup(output_mode=\"one_hot\")",
+     "legend": {
+      "one": {
+       "label": "1",
+       "tone": "brand"
+      },
+      "zero": {
+       "label": "0",
+       "tone": "muted"
+      },
+      "unk": {
+       "label": "1 on [UNK]",
+       "tone": "warn"
+      }
+     },
+     "rows": [
+      {
+       "label": "card",
+       "cells": [
+        "zero",
+        "one",
+        "zero",
+        "zero"
+       ]
+      },
+      {
+       "label": "bank",
+       "cells": [
+        "zero",
+        "zero",
+        "zero",
+        "one"
+       ]
+      },
+      {
+       "label": "crypto (never seen)",
+       "cells": [
+        "unk",
+        "zero",
+        "zero",
+        "zero"
+       ]
+      }
+     ],
+     "note": "Columns: [UNK], card, wallet, bank, the most frequent first. Index 0 is kept for unseen values, so a new category in production doesn't break the model."
+    },
+    {
+     "type": "steps",
+     "title": "The functional API: the lab's churn model",
+     "items": [
+      {
+       "title": "Name the inputs",
+       "text": "one keras.Input(shape=(1,), name=…) per column, dtype=\"string\" for contract and payment"
+      },
+      {
+       "title": "Call layers like functions",
+       "text": "x = layer(inputs): Normalization on the 3 numbers, a StringLookup per category"
+      },
+      {
+       "title": "Merge the branches",
+       "text": "layers.Concatenate(), then Dense(32), Dropout(0.2) and a sigmoid output"
+      },
+      {
+       "title": "Build the model",
+       "text": "keras.Model(inputs, output): 424 parameters, 7 of them non-trainable"
+      }
+     ],
+     "note": "The 7 non-trainable parameters are the Normalization layer's 3 means, 3 variances and its count."
+    },
+    {
+     "type": "compare",
+     "title": "Where the preprocessing lives",
+     "left": {
+      "label": "Outside the model",
+      "tone": "bad",
+      "points": [
+       "The serving code must repeat every transformation exactly",
+       "Any mismatch is training-serving skew"
+      ]
+     },
+     "right": {
+      "label": "Inside the model",
+      "tone": "good",
+      "points": [
+       "The saved model accepts raw numbers and strings",
+       "It applies exactly the transformations it was trained with",
+       "Lab: two new customers scored from raw values, [0.95 0.01]"
+      ]
+     }
+    }
+   ],
+   "takeaway": "Adapt preprocessing layers on the training rows, keep them inside the model, and it takes raw values in production."
+  },
+  "course-applied-ml-tensorflow-1-4": {
+   "title": "Losses and metrics that fit the task",
+   "subtitle": "Let the output layer and the labels pick the loss, and judge the model with metrics people can trust",
+   "panels": [
+    {
+     "type": "table",
+     "title": "Match the loss to the output",
+     "columns": [
+      "Labels",
+      "Last layer",
+      "Loss"
+     ],
+     "rows": [
+      [
+       "0 or 1",
+       "Dense(1, activation=\"sigmoid\")",
+       "binary_crossentropy"
+      ],
+      [
+       "0 or 1",
+       "Dense(1), no activation: logits",
+       "BinaryCrossentropy(from_logits=True)"
+      ],
+      [
+       "integer classes",
+       "Dense(k, activation=\"softmax\")",
+       "sparse_categorical_crossentropy"
+      ],
+      [
+       "numbers",
+       "Dense(1), no activation",
+       "mean squared or absolute error, or Huber"
+      ]
+     ],
+     "note": "Training minimises the loss, so it must suit the output."
+    },
+    {
+     "type": "code",
+     "title": "The silent from_logits mistake",
+     "lang": "python",
+     "code": "import keras\nimport numpy as np\n\ny = np.array([1.0, 0.0])\nlogits = np.array([2.0, -1.0])\nprobs = 1 / (1 + np.exp(-logits))\nbce = keras.losses.BinaryCrossentropy\nprint(round(float(bce()(y, probs)), 4))                    # 0.2201\nprint(round(float(bce(from_logits=True)(y, logits)), 4))   # 0.2201\nprint(round(float(bce()(y, logits)), 4))   # 0.0: wrong, and no error",
+     "note": "With from_logits=True the loss applies the sigmoid itself, which is numerically safer. Passing logits to a loss that expects probabilities gives a wrong value without any error.",
+     "highlight": [
+      "from_logits=True",
+      "bce()(y, logits)"
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "One prediction 10 off: squared error v Huber",
+     "items": [
+      {
+       "label": "MeanSquaredError",
+       "value": 25.015,
+       "display": "25.015",
+       "tone": "bad"
+      },
+      {
+       "label": "Huber(delta=1.0)",
+       "value": 2.382,
+       "display": "2.382",
+       "tone": "good"
+      }
+     ],
+     "note": "Targets 1, 2, 3, 4 and predictions 1.1, 1.9, 3.2, 14.0. Huber is squared for small errors and absolute for large ones, so one outlier doesn't dominate training."
+    },
+    {
+     "type": "stats",
+     "title": "Lab: the churn model on its test set",
+     "items": [
+      {
+       "value": "0.785",
+       "label": "test AUC",
+       "tone": "brand"
+      },
+      {
+       "value": "0.700",
+       "label": "test accuracy",
+       "tone": "brand"
+      },
+      {
+       "value": "0.583",
+       "label": "accuracy of always guessing 'stays'",
+       "tone": "muted"
+      }
+     ],
+     "note": "Accuracy only means something next to that baseline; AUC doesn't depend on a threshold."
+    },
+    {
+     "type": "list",
+     "title": "Metrics are for people",
+     "items": [
+      {
+       "text": "AUC: how well predictions rank positives above negatives, at every threshold.",
+       "icon": "check"
+      },
+      {
+       "text": "Precision and recall depend on the threshold, 0.5 by default.",
+       "icon": "dot"
+      },
+      {
+       "text": "Accuracy misleads when one class is rare.",
+       "icon": "warn"
+      },
+      {
+       "text": "class_weight={0: 1.0, 1: 3.0} in fit() makes mistakes on the rare class count more.",
+       "icon": "tip"
+      },
+      {
+       "text": "Then choose the decision threshold on validation data.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Let the output layer pick the loss, set from_logits when there's no activation, and judge by AUC against a baseline."
+  },
+  "course-applied-ml-tensorflow-2-1": {
+   "title": "Images as tensors and the convolution operation",
+   "subtitle": "How a small filter slides over an image to find edges, and how to work out its output size and parameters",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "An image is a tensor",
+     "items": [
+      {
+       "value": "(64, 64, 3)",
+       "label": "height, width and channels: 3 for colour (RGB), 1 for greyscale",
+       "tone": "brand"
+      },
+      {
+       "value": "0 to 255",
+       "label": "pixel values, usually rescaled to 0 to 1 or −1 to 1",
+       "tone": "info"
+      },
+      {
+       "value": "(32, 64, 64, 3)",
+       "label": "a batch of 32 images adds a leading dimension",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "type": "blocks",
+     "title": "A vertical-edge filter on a 6 × 6 image",
+     "legend": {
+      "dark": {
+       "label": "dark pixel, 0",
+       "tone": "muted"
+      },
+      "bright": {
+       "label": "bright pixel, 1",
+       "tone": "warn"
+      },
+      "zero": {
+       "label": "output 0",
+       "tone": "info"
+      },
+      "three": {
+       "label": "output 3",
+       "tone": "accent"
+      }
+     },
+     "rows": [
+      {
+       "label": "Image, every row",
+       "cells": [
+        "dark",
+        "dark",
+        "dark",
+        "bright",
+        "bright",
+        "bright"
+       ],
+       "value": "6 × 6"
+      },
+      {
+       "label": "Feature map, every row",
+       "cells": [
+        "zero",
+        "three",
+        "three",
+        "zero"
+       ],
+       "value": "4 × 4"
+      }
+     ],
+     "note": "The 3 × 3 filter's rows are [-1, 0, 1]: at each position it takes the weighted sum of the pixels under it, and lights up only across the edge. tf.nn.conv2d, padding \"VALID\".",
+     "show_text": false
+    },
+    {
+     "type": "table",
+     "title": "Output size: ⌊(n + 2p − k)/s⌋ + 1",
+     "columns": [
+      "Padding, stride",
+      "6-pixel side",
+      "64-pixel side"
+     ],
+     "rows": [
+      [
+       "\"valid\" (none), 1",
+       "4",
+       "62"
+      ],
+      [
+       "\"same\", 1",
+       "6",
+       "64"
+      ],
+      [
+       "\"valid\", 2",
+       "2",
+       "31"
+      ]
+     ],
+     "note": "With a 3 × 3 kernel: no padding shrinks a side by 2, \"same\" keeps it, a stride of 2 roughly halves it."
+    },
+    {
+     "type": "code",
+     "title": "Count a Conv2D layer's parameters",
+     "lang": "python",
+     "code": "import keras\nconv = keras.Sequential([keras.Input((64, 64, 3)),\n                         keras.layers.Conv2D(16, 3)])\nprint(conv.count_params())   # 448\nprint((3 * 3 * 3 + 1) * 16)  # 448: (k * k * channels + 1) * filters",
+     "note": "Weight sharing: the same 3 × 3 × 3 weights slide over every position, so the count doesn't depend on the image size, and a pattern is found wherever it appears."
+    },
+    {
+     "type": "steps",
+     "title": "Stacked convolutions see more",
+     "items": [
+      {
+       "title": "Edges",
+       "text": "early layers: a small receptive field"
+      },
+      {
+       "title": "Corners",
+       "text": "the next layers combine edges"
+      },
+      {
+       "title": "Parts",
+       "text": "larger regions, as the receptive field grows"
+      },
+      {
+       "title": "Objects",
+       "text": "the last layers see most of the image"
+      }
+     ]
+    }
+   ],
+   "takeaway": "A convolution slides one small set of shared weights over the image: output side ⌊(n + 2p − k)/s⌋ + 1, parameters (k × k × channels + 1) × filters."
+  },
+  "course-applied-ml-tensorflow-2-2": {
+   "title": "Pooling, activations and a CNN architecture",
+   "subtitle": "Stack convolution and pooling blocks into a classifier that beats an MLP with fewer parameters",
+   "panels": [
+    {
+     "type": "table",
+     "title": "The lab's CNN, shape by shape",
+     "columns": [
+      "Layers",
+      "Output shape"
+     ],
+     "rows": [
+      [
+       "Input, Rescaling(1/255)",
+       "(64, 64, 3)"
+      ],
+      [
+       "2 × Conv2D(16), MaxPooling2D",
+       "(64, 64, 16), then (32, 32, 16)"
+      ],
+      [
+       "2 × Conv2D(32), MaxPooling2D",
+       "(32, 32, 32), then (16, 16, 32)"
+      ],
+      [
+       "2 × Conv2D(64), MaxPooling2D",
+       "(16, 16, 64), then (8, 8, 64)"
+      ],
+      [
+       "Flatten, Dropout, Dense(64), Dense(3)",
+       "4,096, then 64, then 3 classes"
+      ]
+     ],
+     "note": "The filters grow (16, 32, 64) as the maps shrink."
+    },
+    {
+     "type": "code",
+     "title": "Build it in Keras",
+     "lang": "python",
+     "code": "import keras\nfrom keras import layers\nmodel = keras.Sequential([keras.Input(shape=(64, 64, 3)),\n                          layers.Rescaling(1.0 / 255)], name=\"cnn\")\nfor filters in (16, 32, 64):\n    for _ in range(2):\n        model.add(layers.Conv2D(filters, 3, padding=\"same\",\n                                activation=\"relu\"))\n    model.add(layers.MaxPooling2D())\nfor layer in (layers.Flatten(), layers.Dropout(0.3),\n              layers.Dense(64, activation=\"relu\"),\n              layers.Dense(3, activation=\"softmax\")):\n    model.add(layer)\nprint(f\"{model.count_params():,}\")   # 334,483",
+     "highlight": [
+      "padding=\"same\"",
+      "layers.MaxPooling2D()"
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "Lab: circles, squares and triangles",
+     "items": [
+      {
+       "label": "MLP, 786,691 parameters",
+       "value": 0.578,
+       "display": "0.578",
+       "tone": "bad"
+      },
+      {
+       "label": "CNN, 334,483 parameters",
+       "value": 0.989,
+       "display": "0.989",
+       "tone": "good"
+      }
+     ],
+     "note": "Best validation accuracy. Weight sharing, and keeping the image's 2D structure that flattening throws away, let the CNN win with fewer than half the parameters.",
+     "max": 1
+    },
+    {
+     "type": "list",
+     "title": "Pooling and activations",
+     "items": [
+      {
+       "text": "MaxPooling2D() keeps the largest value in each 2 × 2 window: (64, 64, 16) becomes (32, 32, 16).",
+       "icon": "check"
+      },
+      {
+       "text": "Pooling has no parameters, cuts the computation and makes the output less sensitive to small shifts.",
+       "icon": "check"
+      },
+      {
+       "text": "A ReLU after each convolution adds non-linearity, so stacked filters can represent shapes no single linear filter could.",
+       "icon": "check"
+      }
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Ending the convolutions on an 8 × 8 × 64 map",
+     "left": {
+      "label": "Flatten()",
+      "tone": "info",
+      "points": [
+       "4,096 values",
+       "Keeps where each feature was found",
+       "A bigger Dense head"
+      ]
+     },
+     "right": {
+      "label": "GlobalAveragePooling2D()",
+      "tone": "brand",
+      "points": [
+       "64 values: one average per feature map",
+       "A small head",
+       "Discards where features were found"
+      ]
+     }
+    }
+   ],
+   "takeaway": "Repeat convolution, ReLU and pooling blocks, grow the filters as the maps shrink, and a small head beats a far bigger MLP."
+  },
+  "course-applied-ml-tensorflow-2-3": {
+   "title": "Image datasets and data augmentation",
+   "subtitle": "Load an image folder in one call, augment it without changing what the images show, and keep the pipeline fast",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "From a folder to batches",
+     "items": [
+      {
+       "title": "One subfolder per class",
+       "text": "shapes/circle, shapes/square, shapes/triangle: 300 images each"
+      },
+      {
+       "title": "image_dataset_from_directory",
+       "text": "labels each image by its subfolder; class_names lists them alphabetically"
+      },
+      {
+       "title": "Resized and batched",
+       "text": "image_size=(64, 64), batch_size=32: float32 pixels from 0 to 255, so the model starts with Rescaling(1/255)"
+      },
+      {
+       "title": "Split",
+       "text": "validation_split=0.2: call it twice, for the training and validation subsets, with the same seed"
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Load, split, cache and prefetch",
+     "lang": "python",
+     "code": "import keras\nimport tensorflow as tf\n\nkw = dict(validation_split=0.2, seed=0, image_size=(64, 64),\n          batch_size=32)\ntrain = keras.utils.image_dataset_from_directory(\n    \"shapes\", subset=\"training\", **kw)     # Using 720 files\nval = keras.utils.image_dataset_from_directory(\n    \"shapes\", subset=\"validation\", **kw)   # Using 180 files\nprint(train.class_names)   # ['circle', 'square', 'triangle']\ntrain = train.cache().prefetch(tf.data.AUTOTUNE)\nval = val.cache().prefetch(tf.data.AUTOTUNE)",
+     "note": "The same seed and split in both calls keep the two subsets apart; cache() decodes the images once, prefetch() readies the next batch during training.",
+     "highlight": [
+      "seed=0",
+      "cache().prefetch"
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Augment, but keep the label true",
+     "left": {
+      "label": "Keeps the label",
+      "tone": "good",
+      "points": [
+       "Rotating a circle, a square or a triangle",
+       "Rotating cells or satellite images"
+      ]
+     },
+     "right": {
+      "label": "Can change the label",
+      "tone": "bad",
+      "points": [
+       "Flipping a road sign",
+       "Flipping a digit"
+      ]
+     },
+     "note": "Augmentation helps prevent overfitting only if the changed image still shows its class."
+    },
+    {
+     "type": "list",
+     "title": "Augmentation layers",
+     "items": [
+      {
+       "text": "RandomFlip, RandomRotation, RandomZoom, RandomTranslation and RandomContrast make random changes.",
+       "icon": "check"
+      },
+      {
+       "text": "They act only during training: at evaluation and prediction, images pass through unchanged.",
+       "icon": "check"
+      },
+      {
+       "text": "The lab's choice for shapes: RandomFlip(\"horizontal_and_vertical\") and RandomRotation(0.25), placed first in the model.",
+       "icon": "tip"
+      }
+     ]
+    },
+    {
+     "type": "stats",
+     "title": "Lab: 900 shapes, 64 × 64",
+     "items": [
+      {
+       "value": "720 / 180",
+       "label": "training and validation images",
+       "tone": "brand"
+      },
+      {
+       "value": "0.989",
+       "label": "the CNN's best validation accuracy",
+       "tone": "info"
+      },
+      {
+       "value": "1.000",
+       "label": "the same CNN with flips and rotations",
+       "tone": "good"
+      }
+     ]
+    }
+   ],
+   "takeaway": "One subfolder per class, the same seed for both subsets, augmentations that keep the label true, then cache and prefetch."
+  },
+  "course-applied-ml-tensorflow-3-1": {
+   "title": "Transfer learning with pre-trained models",
+   "subtitle": "Reuse what MobileNetV2 learned from ImageNet, and train only a small new head",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "MobileNetV2's base, without its top",
+     "items": [
+      {
+       "value": "154",
+       "label": "layers, ending in a 3 × 3 × 1,280 feature map for 96 × 96 images",
+       "tone": "brand"
+      },
+      {
+       "value": "2,257,984",
+       "label": "parameters, all frozen",
+       "tone": "muted"
+      },
+      {
+       "value": "3,843",
+       "label": "trainable parameters in the new 3-class head",
+       "tone": "accent"
+      }
+     ],
+     "note": "3,843 = 1,280 × 3 weights + 3 biases."
+    },
+    {
+     "type": "code",
+     "title": "A frozen base and a new head",
+     "lang": "python",
+     "code": "import keras\nfrom keras import layers\n\nbase = keras.applications.MobileNetV2(\n    input_shape=(96, 96, 3), include_top=False, weights=\"imagenet\")\nbase.trainable = False\ninputs = keras.Input(shape=(96, 96, 3))\nx = layers.Rescaling(1.0 / 127.5, offset=-1)(inputs)   # 0-255 to -1..1\nx = base(x, training=False)\nx = layers.GlobalAveragePooling2D()(x)\nx = layers.Dropout(0.2)(x)\noutputs = layers.Dense(3, activation=\"softmax\")(x)\nmodel = keras.Model(inputs, outputs)",
+     "note": "include_top=False drops the 1,000-class classifier; the weights, about 9 MB, download once into ~/.keras/models.",
+     "highlight": [
+      "include_top=False",
+      "base.trainable = False",
+      "training=False"
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "Lab: 90 training images, 3 classes",
+     "items": [
+      {
+       "label": "CNN trained from scratch",
+       "value": 0.3,
+       "display": "0.300",
+       "tone": "bad"
+      },
+      {
+       "label": "Frozen MobileNetV2 + new head",
+       "value": 1.0,
+       "display": "1.000",
+       "tone": "good"
+      }
+     ],
+     "note": "Validation accuracy on the course's machine; 0.300 is chance for three classes.",
+     "max": 1
+    },
+    {
+     "type": "definition",
+     "title": "Prepare inputs the base's way",
+     "term": "preprocess_input",
+     "text": "Each pre-trained model expects its inputs prepared its own way. MobileNetV2 scales pixels from 0-255 to −1 to 1; ResNet50 subtracts ImageNet's mean colour from BGR-ordered channels.",
+     "example": "keras.applications.mobilenet_v2.preprocess_input turns 0, 127.5 and 255 into −1, 0 and 1."
+    },
+    {
+     "type": "list",
+     "title": "Why it works, and the traps",
+     "items": [
+      {
+       "text": "ImageNet's 1.2 million labelled photos taught the early layers edges, textures and shapes: useful almost everywhere.",
+       "icon": "check"
+      },
+      {
+       "text": "With little data, a frozen base and a new head beat training from scratch by a wide margin.",
+       "icon": "check"
+      },
+      {
+       "text": "Call the base with training=False, so its 52 batch normalisation layers keep their ImageNet statistics, even after unfreezing.",
+       "icon": "warn"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Freeze a pre-trained base, prepare inputs its way, call it with training=False, and train only a small new head."
+  },
+  "course-applied-ml-tensorflow-3-2": {
+   "title": "Fine-tuning",
+   "subtitle": "Once the new head has trained, unfreeze the top of the base and keep training, gently",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "Which layers train",
+     "legend": {
+      "frozen": {
+       "label": "frozen base",
+       "tone": "muted"
+      },
+      "top": {
+       "label": "unfrozen top",
+       "tone": "accent"
+      },
+      "head": {
+       "label": "new head",
+       "tone": "brand"
+      }
+     },
+     "rows": [
+      {
+       "label": "1. Train the head",
+       "cells": [
+        "frozen",
+        "frozen",
+        "frozen",
+        "frozen",
+        "frozen",
+        "head"
+       ],
+       "value": "Adam(1e-3)"
+      },
+      {
+       "label": "2. Fine-tune",
+       "cells": [
+        "frozen",
+        "frozen",
+        "frozen",
+        "frozen",
+        "top",
+        "head"
+       ],
+       "value": "Adam(1e-5)"
+      }
+     ],
+     "note": "The top layers hold the features most specific to ImageNet, so they're the ones to adapt to your data."
+    },
+    {
+     "type": "code",
+     "title": "Unfreeze the top 30 layers, as in the lab",
+     "lang": "python",
+     "code": "base.trainable = True\nfor layer in base.layers[:-30]:\n    layer.trainable = False       # all but the last 30 stay frozen\nmodel.compile(optimizer=keras.optimizers.Adam(1e-5),   # was 1e-3\n              loss=\"sparse_categorical_crossentropy\",\n              metrics=[\"accuracy\"])\nmodel.fit(train, validation_data=val, epochs=10)",
+     "note": "Recompile after changing trainable: compile() fixes which weights the optimiser updates.",
+     "highlight": [
+      "base.layers[:-30]",
+      "Adam(1e-5)"
+     ]
+    },
+    {
+     "type": "stats",
+     "title": "The lab's settings",
+     "items": [
+      {
+       "value": "30 of 154",
+       "label": "MobileNetV2 layers unfrozen",
+       "tone": "accent"
+      },
+      {
+       "value": "100×",
+       "label": "lower learning rate: 1e-3 for the head, 1e-5 to fine-tune",
+       "tone": "brand"
+      },
+      {
+       "value": "10",
+       "label": "more epochs",
+       "tone": "info"
+      }
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Read the validation curve",
+     "left": {
+      "label": "Healthy",
+      "tone": "good",
+      "points": [
+       "Validation accuracy holds or rises with training accuracy"
+      ]
+     },
+     "right": {
+      "label": "Overfitting the small dataset",
+      "tone": "bad",
+      "points": [
+       "Training accuracy rises, validation accuracy falls",
+       "Unfreeze fewer layers, augment more or stop earlier"
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Rules",
+     "items": [
+      {
+       "text": "Train the head first: a random head sends large, noisy gradients into the base and can wreck its pre-trained features.",
+       "icon": "warn"
+      },
+      {
+       "text": "Use a learning rate 10 to 100 times lower, such as 1e-5 with Adam.",
+       "icon": "check"
+      },
+      {
+       "text": "Unfreeze only as much as the data supports: the top 20 to 30 layers of MobileNetV2 for a few hundred images, more with far more data.",
+       "icon": "tip"
+      },
+      {
+       "text": "Keep calling the base with training=False.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Train the head, then unfreeze only the top layers, recompile at a far lower learning rate, and stop when validation accuracy falls."
+  },
+  "course-applied-ml-tensorflow-3-3": {
+   "title": "Object detection and image segmentation",
+   "subtitle": "What a detector outputs, how boxes are matched with IoU and pruned with NMS, and three kinds of segmentation",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "How well do two boxes match?",
+     "term": "Intersection over union (IoU)",
+     "text": "The overlap of two boxes divided by the area they cover together: 1 for identical boxes, 0 for disjoint ones. A detection often counts as correct at IoU 0.5 or more; mean average precision (mAP) sums up precision and recall over classes.",
+     "example": "[0, 0, 10, 10] and [5, 0, 15, 10] overlap on 50 of the 150 units they cover: IoU 0.333."
+    },
+    {
+     "type": "steps",
+     "title": "Non-maximum suppression, on the lab's five boxes",
+     "items": [
+      {
+       "title": "Sort by score",
+       "text": "0.90, 0.85, 0.75, 0.60, 0.40"
+      },
+      {
+       "title": "Keep the best",
+       "text": "box 0, the cat, at 0.90"
+      },
+      {
+       "title": "Drop its overlaps",
+       "text": "boxes 1 and 2 overlap box 0 with IoU above 0.5"
+      },
+      {
+       "title": "Repeat down the list",
+       "text": "keep box 3, the dog, at 0.85; drop box 4. Kept: [0, 3]"
+      }
+     ],
+     "note": "For each object a detector outputs a bounding box, a class and a confidence score, but it proposes many overlapping boxes; NMS keeps one per object."
+    },
+    {
+     "type": "code",
+     "title": "tf.image.non_max_suppression",
+     "lang": "python",
+     "code": "import numpy as np\nimport tensorflow as tf\n\n# three boxes around a cat, two around a dog: [x1, y1, x2, y2]\nboxes = np.array([[10, 10, 60, 60], [12, 14, 62, 58], [8, 8, 55, 65],\n                  [100, 40, 150, 90], [104, 44, 148, 96]], float)\nscores = np.array([0.90, 0.75, 0.60, 0.85, 0.40])\nkept = tf.image.non_max_suppression(\n    boxes[:, [1, 0, 3, 2]],        # TensorFlow wants [y1, x1, y2, x2]\n    scores, max_output_size=10, iou_threshold=0.5)\nprint(kept.numpy().tolist())       # [0, 3]: one box per object",
+     "highlight": [
+      "iou_threshold=0.5",
+      "boxes[:, [1, 0, 3, 2]]"
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Two families of detector",
+     "left": {
+      "label": "Two-stage",
+      "tone": "info",
+      "points": [
+       "Propose regions first, then classify them",
+       "Faster R-CNN"
+      ]
+     },
+     "right": {
+      "label": "One-stage",
+      "tone": "brand",
+      "points": [
+       "Predict boxes and classes in one pass",
+       "YOLO, SSD, RetinaNet",
+       "Usually faster"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "Segmentation: a label for every pixel",
+     "columns": [
+      "Kind",
+      "Each pixel gets"
+     ],
+     "rows": [
+      [
+       "Semantic",
+       "a class: every car pixel is just 'car'"
+      ],
+      [
+       "Instance",
+       "a class and an object: car 1, car 2 (as in Mask R-CNN)"
+      ],
+      [
+       "Panoptic",
+       "both, combined"
+      ]
+     ],
+     "note": "U-Net encodes the image into features and decodes back to full size, with skip connections carrying fine detail across. It trains with per-pixel cross-entropy and is judged by IoU or the Dice score."
+    }
+   ],
+   "takeaway": "Detectors output boxes, classes and scores; IoU measures overlap, NMS keeps one box per object, and segmentation labels every pixel."
+  },
+  "course-applied-ml-tensorflow-4-1": {
+   "title": "Standardising and tokenising text",
+   "subtitle": "Turn reviews into padded sequences of token ids, and see what happens to words the vocabulary lacks",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "From text to ids",
+     "items": [
+      {
+       "title": "Standardise",
+       "text": "lower case, strip punctuation: 'The kettle is NOT great!' becomes 'the kettle is not great'"
+      },
+      {
+       "title": "Split into tokens",
+       "text": "words here; subwords or characters are other choices"
+      },
+      {
+       "title": "Map to ids",
+       "text": "from a vocabulary built on the training texts: 2 3 6 5 4"
+      },
+      {
+       "title": "Pad or cut",
+       "text": "output_sequence_length=6 adds a 0: every example has the same length and can be batched"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "The vocabulary adapt() built from three reviews",
+     "columns": [
+      "Id",
+      "Token",
+      "Id",
+      "Token"
+     ],
+     "rows": [
+      [
+       "0",
+       "'' (padding)",
+       "5",
+       "not"
+      ],
+      [
+       "1",
+       "[UNK]",
+       "6",
+       "is"
+      ],
+      [
+       "2",
+       "the",
+       "7",
+       "broke"
+      ],
+      [
+       "3",
+       "kettle",
+       "8",
+       "at"
+      ],
+      [
+       "4",
+       "great",
+       "9",
+       "all"
+      ]
+     ],
+     "note": "Padding (0) and [UNK] (1) come first in int mode, then the words, most frequent first."
+    },
+    {
+     "type": "blocks",
+     "title": "Known words, unknown words, padding",
+     "legend": {
+      "word": {
+       "label": "known word",
+       "tone": "brand"
+      },
+      "unk": {
+       "label": "[UNK], id 1",
+       "tone": "warn"
+      },
+      "pad": {
+       "label": "padding, id 0",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "The kettle is NOT great!",
+       "cells": [
+        "word",
+        "word",
+        "word",
+        "word",
+        "word",
+        "pad"
+       ],
+       "value": "2 3 6 5 4 0"
+      },
+      {
+       "label": "A shiny new toaster",
+       "cells": [
+        "unk",
+        "unk",
+        "unk",
+        "unk",
+        "pad",
+        "pad"
+       ],
+       "value": "1 1 1 1 0 0"
+      }
+     ],
+     "note": "Every word outside the vocabulary becomes [UNK]: a toaster review the model can't tell apart from any other unknown text.",
+     "show_text": false
+    },
+    {
+     "type": "code",
+     "title": "TextVectorization does all three steps",
+     "lang": "python",
+     "code": "import keras\ntexts = [\"The kettle is great.\", \"The kettle broke!\",\n         \"Not great at all.\"]\nvec = keras.layers.TextVectorization(output_sequence_length=6)\nvec.adapt(texts)                           # training texts only\nprint(vec([\"The kettle is NOT great!\"]).numpy())   # [[2 3 6 5 4 0]]\nprint(vec([\"A shiny new toaster\"]).numpy())        # [[1 1 1 1 0 0]]",
+     "highlight": [
+      "output_sequence_length=6"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Choices that matter",
+     "items": [
+      {
+       "text": "TextVectorization(max_tokens=2000, output_sequence_length=30) keeps the 2,000 most frequent tokens and pads or cuts every text to 30.",
+       "icon": "check"
+      },
+      {
+       "text": "max_tokens trades coverage against model size: everything else becomes [UNK].",
+       "icon": "warn"
+      },
+      {
+       "text": "Transformer tokenisers (WordPiece, byte-pair encoding) split rare words into known subwords instead.",
+       "icon": "tip"
+      },
+      {
+       "text": "Keep the vectoriser inside the model: it then takes raw strings and tokenises them exactly as in training.",
+       "icon": "check"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Standardise, split and map to ids from a training vocabulary: 0 pads, 1 is [UNK], and the vectoriser travels inside the model."
+  },
+  "course-applied-ml-tensorflow-4-2": {
+   "title": "Stop words, stemming and lemmatisation",
+   "subtitle": "When removing common words helps, when it destroys meaning, and two ways to cut words down to a root",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "What gets removed",
+     "term": "Stop words",
+     "text": "Common words often removed in preprocessing, such as 'the', 'is' and 'and', to shrink a bag-of-words vocabulary. scikit-learn's ENGLISH_STOP_WORDS list holds 318 of them.",
+     "example": "The list also holds 'not', 'no' and 'never', so 'not good' becomes 'good'."
+    },
+    {
+     "type": "compare",
+     "title": "One positive review, before and after",
+     "left": {
+      "label": "Stop words kept",
+      "tone": "good",
+      "points": [
+       "My new kettle. It is great. Not flimsy at all."
+      ]
+     },
+     "right": {
+      "label": "Stop words removed",
+      "tone": "bad",
+      "points": [
+       "new kettle great flimsy",
+       "'not' is gone: the praise now reads like a complaint"
+      ]
+     },
+     "note": "The lab's remove_stop_words() with scikit-learn's list."
+    },
+    {
+     "type": "bars",
+     "title": "Lab: multi-hot bag of words, 160 test reviews",
+     "items": [
+      {
+       "label": "Stop words kept",
+       "value": 0.831,
+       "display": "0.831",
+       "tone": "good"
+      },
+      {
+       "label": "Stop words removed",
+       "value": 0.812,
+       "display": "0.812",
+       "tone": "bad"
+      }
+     ],
+     "note": "Test accuracy on the course's machine: removing stop words cost three of the 160 reviews here. One review is 0.006 of accuracy.",
+     "max": 1
+    },
+    {
+     "type": "table",
+     "title": "Stemming or lemmatisation",
+     "columns": [
+      "Question",
+      "Stemming",
+      "Lemmatisation"
+     ],
+     "rows": [
+      [
+       "How",
+       "cuts a word to a root by rule",
+       "looks up the dictionary form"
+      ],
+      [
+       "connected, connecting",
+       "connect",
+       "connect"
+      ],
+      [
+       "studies",
+       "studi",
+       "study"
+      ],
+      [
+       "Tool",
+       "NLTK's Porter stemmer",
+       "a dictionary lookup"
+      ]
+     ]
+    },
+    {
+     "type": "list",
+     "title": "When to use them",
+     "items": [
+      {
+       "text": "Sentiment models and most neural models keep stop words.",
+       "icon": "check"
+      },
+      {
+       "text": "Stop-word removal, stemming and lemmatisation all shrink the vocabulary, which can help bag-of-words models on small datasets.",
+       "icon": "tip"
+      },
+      {
+       "text": "Embedding models and transformer tokenisers generally work on the original words or subwords.",
+       "icon": "dot"
+      },
+      {
+       "text": "Read a stop-word list before you use it.",
+       "icon": "warn"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Stop-word lists can delete 'not': keep stop words for sentiment, and shrink words to roots only when a small bag-of-words model needs it."
+  },
+  "course-applied-ml-tensorflow-4-3": {
+   "title": "Bag-of-words, n-grams and TF-IDF",
+   "subtitle": "Represent each review as a vector of word weights, and build a fast, strong text classifier in Keras",
+   "panels": [
+    {
+     "type": "blocks",
+     "title": "multi_hot: one position per vocabulary word",
+     "legend": {
+      "one": {
+       "label": "1: the word is there",
+       "tone": "brand"
+      },
+      "zero": {
+       "label": "0",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "the cat sat",
+       "cells": [
+        "zero",
+        "one",
+        "one",
+        "one",
+        "zero",
+        "zero",
+        "zero",
+        "zero"
+       ]
+      },
+      {
+       "label": "the dog sat",
+       "cells": [
+        "zero",
+        "one",
+        "one",
+        "zero",
+        "zero",
+        "one",
+        "zero",
+        "zero"
+       ]
+      },
+      {
+       "label": "the cat ran",
+       "cells": [
+        "zero",
+        "one",
+        "zero",
+        "one",
+        "one",
+        "zero",
+        "zero",
+        "zero"
+       ]
+      },
+      {
+       "label": "a bird",
+       "cells": [
+        "zero",
+        "zero",
+        "zero",
+        "zero",
+        "zero",
+        "zero",
+        "one",
+        "one"
+       ]
+      }
+     ],
+     "note": "Positions: [UNK], the, sat, cat, ran, dog, bird, a. Word order is lost: 'sat the cat' gets the same vector as 'the cat sat'. count mode holds how many times instead.",
+     "show_text": false
+    },
+    {
+     "type": "code",
+     "title": "TF-IDF weights and bigrams",
+     "lang": "python",
+     "code": "import keras\ndocs = [\"the cat sat\", \"the dog sat\", \"the cat ran\", \"a bird\"]\ntfidf = keras.layers.TextVectorization(output_mode=\"tf_idf\")\ntfidf.adapt(docs)\nprint(tfidf.get_vocabulary())\n# [UNK], the, sat, cat, ran, dog, bird, a\nprint(tfidf([\"the cat cat\"]).numpy().round(3))\n# [[0.    0.693 0.    1.695 0.    0.    0.    0.   ]]\nbigrams = keras.layers.TextVectorization(output_mode=\"multi_hot\",\n                                         ngrams=2)\nbigrams.adapt([\"not good\", \"very good\"])\nprint(bigrams.get_vocabulary())\n# [UNK], good, very good, very, not good, not",
+     "note": "'the' is in 3 of the 4 documents: IDF log(1 + 4/4) = 0.693. 'cat' is in 2, and counts twice: 2 × log(1 + 4/3) = 1.695.",
+     "highlight": [
+      "output_mode=\"tf_idf\"",
+      "ngrams=2"
+     ]
+    },
+    {
+     "type": "stats",
+     "title": "Lab: IDF weights on 480 training reviews",
+     "items": [
+      {
+       "value": "0.964",
+       "label": "'it': in most reviews",
+       "tone": "muted"
+      },
+      {
+       "value": "2.865",
+       "label": "'flimsy'",
+       "tone": "info"
+      },
+      {
+       "value": "4.111",
+       "label": "the bigram 'not flimsy': rare and telling",
+       "tone": "accent"
+      }
+     ],
+     "note": "Keras's IDF is log(1 + N/(1 + df)); scikit-learn's TfidfVectorizer uses ln((1 + N)/(1 + df)) + 1 and normalises rows: other numbers, same idea."
+    },
+    {
+     "type": "bars",
+     "title": "Lab: test accuracy on 160 reviews",
+     "items": [
+      {
+       "label": "multi-hot words",
+       "value": 0.831,
+       "display": "0.831",
+       "tone": "muted"
+      },
+      {
+       "label": "word counts",
+       "value": 0.806,
+       "display": "0.806",
+       "tone": "muted"
+      },
+      {
+       "label": "TF-IDF words and bigrams",
+       "value": 0.913,
+       "display": "0.913",
+       "tone": "brand"
+      },
+      {
+       "label": "scikit-learn TF-IDF + logistic",
+       "value": 0.925,
+       "display": "0.925",
+       "tone": "info"
+      }
+     ],
+     "note": "On the course's machine. A linear or small dense model on TF-IDF features is the baseline a sequence model has to beat.",
+     "max": 1
+    },
+    {
+     "type": "list",
+     "title": "Modes and n-grams",
+     "items": [
+      {
+       "text": "multi_hot: 1 or 0 per word. count: how many times. tf_idf: the count times the word's IDF.",
+       "icon": "check"
+      },
+      {
+       "text": "ngrams=2 adds pairs of neighbouring words, such as 'not good': some order comes back, for a bigger vocabulary.",
+       "icon": "check"
+      },
+      {
+       "text": "In multi_hot, count and tf_idf modes index 0 is [UNK]; in int mode 0 is padding and [UNK] is 1.",
+       "icon": "tip"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Bags of words lose order, bigrams win some back, and TF-IDF lifts rare, telling words: the baseline a sequence model must beat."
+  },
+  "course-applied-ml-tensorflow-5-1": {
+   "title": "Word embeddings",
+   "subtitle": "Learn a dense vector for every word, skip the padding, and know when to borrow pre-trained vectors",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "A trainable lookup table",
+     "term": "Embedding(input_dim=2000, output_dim=32)",
+     "text": "One row of 32 numbers for each of the 2,000 token ids in the vocabulary: 64,000 weights, adjusted in training like any other layer's. Token ids in, dense vectors out.",
+     "example": "A review of 30 token ids, shape (30,), becomes 30 vectors, shape (30, 32)."
+    },
+    {
+     "type": "stats",
+     "title": "Lab: cosine similarity of learned vectors",
+     "items": [
+      {
+       "value": "0.92",
+       "label": "great and excellent",
+       "tone": "good"
+      },
+      {
+       "value": "−0.95",
+       "label": "great and terrible",
+       "tone": "bad"
+      }
+     ],
+     "note": "1 means the same direction, −1 opposite. Training put words used the same way close together, for the task it learned: sentiment."
+    },
+    {
+     "type": "blocks",
+     "title": "mask_zero=True: skip the padding",
+     "legend": {
+      "word": {
+       "label": "a word: read",
+       "tone": "brand"
+      },
+      "pad": {
+       "label": "0: masked",
+       "tone": "muted"
+      }
+     },
+     "rows": [
+      {
+       "label": "Not great at all.",
+       "cells": [
+        "word",
+        "word",
+        "word",
+        "word",
+        "pad",
+        "pad",
+        "pad",
+        "pad"
+       ],
+       "value": "… to 30"
+      },
+      {
+       "label": "Really great.",
+       "cells": [
+        "word",
+        "word",
+        "pad",
+        "pad",
+        "pad",
+        "pad",
+        "pad",
+        "pad"
+       ],
+       "value": "… to 30"
+      }
+     ],
+     "note": "Reviews are padded with 0s to 30 ids. Masking tells later layers to skip them, so a recurrent layer doesn't read padding as words. It relies on 0 being padding, as in TextVectorization.",
+     "show_text": false
+    },
+    {
+     "type": "code",
+     "title": "An embedding inside the model",
+     "lang": "python",
+     "code": "import keras\nfrom keras import layers\n\nMAX_TOKENS, SEQ_LEN, EMBED = 2000, 30, 32\nvectorizer = layers.TextVectorization(max_tokens=MAX_TOKENS,\n                                      output_sequence_length=SEQ_LEN)\nvectorizer.adapt(train_texts)\ninputs = keras.Input(shape=(1,), dtype=\"string\")\nx = vectorizer(inputs)             # (batch, 30) ids, 0 for padding\nx = layers.Embedding(MAX_TOKENS, EMBED, mask_zero=True)(x)\nx = layers.LSTM(32)(x)             # (batch, 30, 32) in, padding skipped\noutputs = layers.Dense(1, activation=\"sigmoid\")(x)\nmodel = keras.Model(inputs, outputs)",
+     "highlight": [
+      "mask_zero=True"
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Learned, pre-trained or contextual",
+     "columns": [
+      "Embeddings",
+      "One vector per",
+      "Note"
+     ],
+     "rows": [
+      [
+       "Embedding layer",
+       "word",
+       "learned from your labelled data"
+      ],
+      [
+       "word2vec, GloVe",
+       "word",
+       "pre-trained on billions of words: a start when labels are scarce"
+      ],
+      [
+       "fastText",
+       "word",
+       "also builds vectors for unseen words from character n-grams"
+      ],
+      [
+       "Transformer models",
+       "word in its context",
+       "'river bank' and 'bank account' get different vectors"
+      ]
+     ],
+     "note": "The first three are static: a word has the same vector in every sentence."
+    }
+   ],
+   "takeaway": "An embedding is a trainable table of word vectors: mask the padding, and borrow pre-trained vectors when labelled data is scarce."
+  },
+  "course-applied-ml-tensorflow-5-2": {
+   "title": "Recurrent networks: SimpleRNN, LSTM and GRU",
+   "subtitle": "How a hidden state carries a sequence forward, why gates help it remember, and what each layer costs",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "A SimpleRNN reads one step at a time",
+     "items": [
+      {
+       "title": "Start",
+       "text": "the hidden state h is all zeros"
+      },
+      {
+       "title": "Each step",
+       "text": "h_t = tanh(W x_t + U h_(t−1) + b), with the same W, U and b at every step"
+      },
+      {
+       "title": "The last step",
+       "text": "the final state summarises the whole sequence, for the layers after it"
+      },
+      {
+       "title": "Training",
+       "text": "unrolls the steps and backpropagates through them, multiplying by the same weights again and again"
+      }
+     ],
+     "note": "So gradients tend to vanish, or explode, over long sequences: a SimpleRNN forgets what came many steps before."
+    },
+    {
+     "type": "compare",
+     "title": "Gates against vanishing gradients",
+     "left": {
+      "label": "SimpleRNN",
+      "tone": "warn",
+      "points": [
+       "One hidden state, rewritten at every step",
+       "Forgets early steps of long sequences"
+      ]
+     },
+     "right": {
+      "label": "LSTM and GRU",
+      "tone": "good",
+      "points": [
+       "LSTM: a cell state carried forward by additive updates",
+       "Forget, input and output gates control it",
+       "GRU: update and reset gates, fewer parameters"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "Parameters: u units, d input features",
+     "columns": [
+      "Layer",
+      "Formula",
+      "u 32, d 16",
+      "u 32, d 32 (lab)"
+     ],
+     "rows": [
+      [
+       "SimpleRNN",
+       "u(u + d + 1)",
+       "1,568",
+       "2,080"
+      ],
+      [
+       "GRU (reset_after=True)",
+       "3u(u + d + 2)",
+       "4,800",
+       "6,336"
+      ],
+      [
+       "LSTM",
+       "4u(u + d + 1)",
+       "6,272",
+       "8,320"
+      ],
+      [
+       "Bidirectional(LSTM)",
+       "2 × LSTM",
+       "12,544",
+       "16,640"
+      ]
+     ],
+     "note": "Keras's GRU has a second bias because of its default reset_after=True. In the lab, d is the embedding's 32 dimensions."
+    },
+    {
+     "type": "code",
+     "title": "Count them, and return every step",
+     "lang": "python",
+     "code": "import keras\nfrom keras import layers\n\nfor layer in (layers.SimpleRNN(32), layers.LSTM(32), layers.GRU(32),\n              layers.Bidirectional(layers.LSTM(32))):\n    model = keras.Sequential([keras.Input((30, 16)), layer])\n    print(type(layer).__name__, model.count_params(),\n          model.output_shape)\n# SimpleRNN 1568 (None, 32)        LSTM 6272 (None, 32)\n# GRU 4800 (None, 32)              Bidirectional 12544 (None, 64)\nseq = layers.LSTM(32, return_sequences=True)\nprint(keras.Sequential([keras.Input((30, 16)), seq]).output_shape)\n# (None, 30, 32): every step's output, for a stacked layer",
+     "note": "Bidirectional(LSTM(32)) runs one LSTM forwards and one backwards and joins their outputs: 64 values.",
+     "highlight": [
+      "return_sequences=True"
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "Lab: sentiment test accuracy",
+     "items": [
+      {
+       "label": "SimpleRNN",
+       "value": 0.812,
+       "display": "0.812",
+       "tone": "muted"
+      },
+      {
+       "label": "GRU",
+       "value": 0.856,
+       "display": "0.856",
+       "tone": "info"
+      },
+      {
+       "label": "LSTM",
+       "value": 0.863,
+       "display": "0.863",
+       "tone": "brand"
+      },
+      {
+       "label": "Bidirectional LSTM",
+       "value": 0.9,
+       "display": "0.900",
+       "tone": "good"
+      }
+     ],
+     "note": "On the course's machine, just below Module 4's TF-IDF model. Recurrent layers vary between runs: rerun with another seed before trusting a point or two.",
+     "max": 1
+    }
+   ],
+   "takeaway": "An RNN carries a hidden state through the sequence; LSTM and GRU gates ease vanishing gradients, for four and about three times the parameters."
+  },
+  "course-applied-ml-tensorflow-5-3": {
+   "title": "Sequence-to-sequence models and attention",
+   "subtitle": "How an encoder and a decoder translate, why attention removed the bottleneck, and why transformers took over",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "Encoder-decoder",
+     "items": [
+      {
+       "title": "Encode",
+       "text": "an encoder reads the whole input sequence into a representation"
+      },
+      {
+       "title": "Decode",
+       "text": "a decoder generates the output one token at a time"
+      },
+      {
+       "title": "Use it for",
+       "text": "translation and summarisation: a sequence in, a sequence out"
+      }
+     ]
+    },
+    {
+     "type": "definition",
+     "title": "How the decoder learns",
+     "term": "Teacher forcing",
+     "text": "In training, the decoder is fed the correct previous token rather than its own guess, which speeds learning. At inference there is no correct token, so it feeds back its own outputs, often with beam search.",
+     "example": "Target 'the cat sat': in training the decoder's inputs are start, 'the', 'cat', whatever it guessed at each step."
+    },
+    {
+     "type": "compare",
+     "title": "The bottleneck, and attention",
+     "left": {
+      "label": "Plain RNN encoder",
+      "tone": "bad",
+      "points": [
+       "Squeezes the whole input into one fixed-size state",
+       "A bottleneck for long inputs"
+      ]
+     },
+     "right": {
+      "label": "With attention",
+      "tone": "good",
+      "points": [
+       "The decoder looks back at every encoder state",
+       "and weights the relevant ones at each step",
+       "Bahdanau et al., 2014"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "RNNs and transformers",
+     "columns": [
+      "Question",
+      "RNN encoder-decoder",
+      "Transformer"
+     ],
+     "rows": [
+      [
+       "Reads a sequence",
+       "one step at a time",
+       "with attention alone, no recurrence"
+      ],
+      [
+       "Training",
+       "step by step",
+       "in parallel over long sequences"
+      ],
+      [
+       "Arrived",
+       "attention added in 2014",
+       "2017 (Vaswani et al.)"
+      ],
+      [
+       "Today",
+       "small, streaming or on-device tasks",
+       "dominates translation and language modelling"
+      ]
+     ]
+    }
+   ],
+   "takeaway": "An encoder reads, a decoder writes one token at a time; attention lets it look back at every input, and transformers keep only the attention."
+  },
+  "course-applied-ml-tensorflow-5-4": {
+   "title": "Saving, exporting and serving models",
+   "subtitle": "Save a model with its vocabulary, export a SavedModel, and serve it over REST so clients send raw text",
+   "panels": [
+    {
+     "type": "table",
+     "title": "Save, export, convert",
+     "columns": [
+      "Format",
+      "Made with",
+      "Runs in"
+     ],
+     "rows": [
+      [
+       ".keras file",
+       "model.save(\"sentiment.keras\")",
+       "Python, via keras.models.load_model"
+      ],
+      [
+       "SavedModel",
+       "model.export(\"sentiment_savedmodel\")",
+       "TensorFlow Serving, or tf.saved_model.load"
+      ],
+      [
+       ".tflite file",
+       "the LiteRT converter, from a SavedModel",
+       "phones and embedded devices"
+      ]
+     ],
+     "note": "A .keras file holds the architecture, the weights, the compile settings and the state of preprocessing layers. A .tflite file can be quantised to smaller integer weights."
+    },
+    {
+     "type": "code",
+     "title": "Save, reload and export",
+     "lang": "python",
+     "code": "import keras\nimport numpy as np\nimport tensorflow as tf\n\ntexts = tf.constant([[\"Really great.\"], [\"Not great at all.\"]])\nmodel.save(\"sentiment.keras\")      # architecture, weights, vocabulary\nreloaded = keras.models.load_model(\"sentiment.keras\")\nprint(np.allclose(model.predict(texts), reloaded.predict(texts)))\nmodel.export(\"sentiment_savedmodel\")   # a SavedModel: graph + weights\nserved = tf.saved_model.load(\"sentiment_savedmodel\")\nprint(served.serve(texts).shape)       # (2, 1), no model code needed",
+     "note": "The reloaded model gives the same predictions, and the SavedModel's serve() runs without the model's Python code.",
+     "highlight": [
+      "model.save(\"sentiment.keras\")",
+      "model.export(\"sentiment_savedmodel\")"
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Serve it with TensorFlow Serving",
+     "lang": "bash",
+     "code": "model.export(\"models/sentiment/1\")        # in Python: version 1\n\n# Terminal 1: TensorFlow Serving, REST on port 8501\nSRC=\"$(pwd)/models/sentiment\"\ndocker run -p 8501:8501 \\\n  --mount type=bind,source=\"$SRC\",target=/models/sentiment \\\n  -e MODEL_NAME=sentiment tensorflow/serving\n\n# Terminal 2: is it loaded? Then two raw reviews\ncurl localhost:8501/v1/models/sentiment    # \"state\": \"AVAILABLE\"\ncurl -X POST localhost:8501/v1/models/sentiment:predict \\\n  -d '{\"instances\": [[\"Really great.\"], [\"Not great at all.\"]]}'\n# {\"predictions\": [[0.764126301], [0.830061436]]}",
+     "note": "The same values serve() gives in Python. 'Not great at all.' scoring high is the model's mistake, not the server's: the lab's probes show it hasn't learned negation.",
+     "highlight": [
+      "models/sentiment/1",
+      "MODEL_NAME=sentiment"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "What the server expects",
+     "items": [
+      {
+       "text": "Numbered version folders: models/sentiment/1, models/sentiment/2 and so on.",
+       "icon": "check"
+      },
+      {
+       "text": "POST /v1/models/sentiment:predict with {\"instances\": […]}: each instance is one row of the model's (batch, 1) string input.",
+       "icon": "check"
+      },
+      {
+       "text": "Preprocessing inside the export means clients send raw text, and the server applies exactly the transformations used in training.",
+       "icon": "tip"
+      },
+      {
+       "text": "model.export() needs TensorFlow as Keras's backend, as it is when Keras comes with TensorFlow.",
+       "icon": "warn"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Save to .keras to keep working in Python, export a SavedModel to serve, and keep preprocessing inside so clients send raw text."
+  }
+ },
+ "explainers": {
+  "course-applied-ml-tensorflow-1-1": {
+   "title": "Tensors and graphs",
+   "subtitle": "TensorFlow Foundations: what every project runs on",
+   "scenes": [
+    {
+     "heading": "Rows that don't match",
+     "say": "Three kettle reviews, of two, four and one words. Before a model can learn from them, they must become a tensor. But what shape is a tensor whose rows don't match?",
+     "visual": {
+      "type": "hook",
+      "big": "2, 4, 1",
+      "text": "words in 'Great kettle', 'Broke after a week' and 'Fine'. What shape is that tensor?",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "A platform",
+     "say": "First, TensorFlow is a platform, not only a library. Keras builds models, and t f dot data feeds them. TensorBoard watches training. TensorFlow Serving, Lite R T and TensorFlow dot j s take a model to servers, phones and browsers.",
+     "captions": [
+      "First, TensorFlow is a platform, not only a library.",
+      "Keras builds models, and tf.data feeds them.",
+      "TensorBoard watches training.",
+      "TensorFlow Serving, LiteRT and TensorFlow.js take a model to servers, phones and browsers."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Part",
+       "What it's for"
+      ],
+      "rows": [
+       [
+        "Keras",
+        "building models"
+       ],
+       [
+        "tf.data",
+        "feeding them data"
+       ],
+       [
+        "TensorBoard",
+        "watching training"
+       ],
+       [
+        "TensorFlow Serving",
+        "servers"
+       ],
+       [
+        "LiteRT",
+        "phones and microcontrollers"
+       ],
+       [
+        "TensorFlow.js",
+        "browsers"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Tensors hold text too",
+     "say": "Every tensor has a single data type. Models usually compute in float thirty-two. But a string tensor holds text, and splitting our reviews into words gives a ragged tensor, with rows of two, four and one.",
+     "captions": [
+      "Every tensor has a single dtype.",
+      "Models usually compute in float32.",
+      "But a tf.string tensor holds text, and splitting our reviews into words gives a RaggedTensor, with rows of 2, 4 and 1."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "float32",
+        "label": "what models usually compute in",
+        "tone": "brand"
+       },
+       {
+        "value": "tf.string",
+        "label": "a tensor of text: our three reviews",
+        "tone": "info"
+       },
+       {
+        "value": "[2 4 1]",
+        "label": "a RaggedTensor's row lengths, from tf.strings.split",
+        "tone": "accent"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Padding to a rectangle",
+     "say": "To batch the reviews, pad the ragged rows into a rectangle: three rows of four, with empty strings filling the gaps.",
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "word": {
+        "label": "word",
+        "tone": "brand"
+       },
+       "pad": {
+        "label": "\"\" (padding)",
+        "tone": "muted"
+       }
+      },
+      "rows": [
+       {
+        "label": "Great kettle",
+        "cells": [
+         "word",
+         "word",
+         "pad",
+         "pad"
+        ]
+       },
+       {
+        "label": "Broke after a week",
+        "cells": [
+         "word",
+         "word",
+         "word",
+         "word"
+        ]
+       },
+       {
+        "label": "Fine",
+        "cells": [
+         "word",
+         "pad",
+         "pad",
+         "pad"
+        ]
+       }
+      ],
+      "note": "words.to_tensor(default_value=\"\"): shape (3, 4)"
+     }
+    },
+    {
+     "heading": "Trace once, run many times",
+     "say": "Now, graphs. A chess player plays a known opening from memory, without rethinking each move. T f dot function is the same. The first call traces your Python into a graph, so a print inside runs only then. Later calls just run the graph.",
+     "captions": [
+      "Now, graphs.",
+      "A chess player plays a known opening from memory, without rethinking each move.",
+      "tf.function is the same.",
+      "The first call traces your Python into a graph, so a print inside runs only then.",
+      "Later calls just run the graph."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "@tf.function\ndef word_counts(texts):\n    print(\"tracing\")              # runs only while tracing\n    return tf.strings.split(texts).row_lengths()\n\nprint(word_counts(reviews).numpy())\n# tracing\n# [2 4 1]\nmore = tf.constant([\"One more review\", \"And another\", \"Last\"])\nprint(word_counts(more).numpy())\n# [3 2 1]     no \"tracing\": the graph is reused",
+      "highlight": [
+       "@tf.function",
+       "print(\"tracing\")"
+      ]
+     }
+    },
+    {
+     "heading": "Graphs travel",
+     "say": "And graphs travel. A saved model stores the graph with its weights. TensorFlow Serving or Lite R T can then run it without your training code, and without Python at all.",
+     "captions": [
+      "And graphs travel.",
+      "A SavedModel stores the graph with its weights.",
+      "TensorFlow Serving or LiteRT can then run it without your training code, and without Python at all."
+     ],
+     "visual": {
+      "type": "statement",
+      "text": "A SavedModel is a graph plus its weights",
+      "sub": "TensorFlow Serving and LiteRT run it without the training code or a Python interpreter."
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: TensorFlow is a platform. Tensors hold numbers, strings and ragged rows. And graphs, traced once, run without Python. Doveryay, no proveryay. Trust, but verify.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "A platform, not only a library",
+        "icon": "check"
+       },
+       {
+        "text": "Tensors of numbers, strings and ragged rows",
+        "icon": "check"
+       },
+       {
+        "text": "Graphs: traced once, run without Python",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-applied-ml-tensorflow-2-1": {
+   "title": "Convolutions",
+   "subtitle": "Computer Vision Basics: how a filter finds edges",
+   "scenes": [
+    {
+     "heading": "A puzzle",
+     "say": "A puzzle for you. A layer scans a colour photo with sixteen filters, yet it has only four hundred and forty-eight numbers to learn. A dense layer with sixteen units needs nearly two hundred thousand. How?",
+     "captions": [
+      "A puzzle for you.",
+      "A layer scans a colour photo with 16 filters, yet it has only 448 numbers to learn.",
+      "A Dense layer with 16 units needs nearly 200,000.",
+      "How?"
+     ],
+     "visual": {
+      "type": "hook",
+      "big": "448 v 196,624",
+      "text": "parameters on a 64 × 64 colour image: Conv2D with 16 filters, and Dense with 16 units",
+      "tone": "accent"
+     }
+    },
+    {
+     "heading": "An image is a tensor",
+     "say": "First, what the layer sees. To the computer, a photo of my morning filter coffee is a tensor: sixty-four by sixty-four pixels, by three colour channels. Each value runs from zero to two hundred and fifty-five.",
+     "captions": [
+      "First, what the layer sees.",
+      "To the computer, a photo of my morning filter coffee is a tensor: 64 by 64 pixels, by 3 colour channels.",
+      "Each value runs from 0 to 255."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "(64, 64, 3)",
+        "label": "height, width, and 3 colour channels: red, green, blue",
+        "tone": "brand"
+       },
+       {
+        "value": "0 to 255",
+        "label": "each pixel value, usually rescaled to 0 to 1",
+        "tone": "info"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Slide and sum",
+     "say": "A convolution slides a small filter, say three by three, over the image. At each position, it takes the weighted sum of the pixels underneath. Those sums form a new image: a feature map.",
+     "captions": [
+      "A convolution slides a small filter, say 3 × 3, over the image.",
+      "At each position, it takes the weighted sum of the pixels underneath.",
+      "Those sums form a new image: a feature map."
+     ],
+     "visual": {
+      "type": "steps",
+      "items": [
+       {
+        "title": "Slide a 3 × 3 filter",
+        "text": "over the image, one position at a time"
+       },
+       {
+        "title": "Take a weighted sum",
+        "text": "the 9 pixels underneath, times the filter's 9 weights, added up"
+       },
+       {
+        "title": "Get a feature map",
+        "text": "one sum per position: a new, smaller image"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "An edge lights up",
+     "say": "Try it. Take a six by six image, dark on the left and bright on the right, and a filter for vertical edges. The feature map is four by four. Every row reads zero, three, three, zero: it lights up only at the edge.",
+     "captions": [
+      "Try it.",
+      "Take a 6 × 6 image, dark on the left and bright on the right, and a filter for vertical edges.",
+      "The feature map is 4 × 4.",
+      "Every row reads 0, 3, 3, 0: it lights up only at the edge."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "dark": {
+        "label": "dark pixel, 0",
+        "tone": "muted"
+       },
+       "bright": {
+        "label": "bright pixel, 1",
+        "tone": "warn"
+       },
+       "zero": {
+        "label": "output 0",
+        "tone": "info"
+       },
+       "three": {
+        "label": "output 3",
+        "tone": "accent"
+       }
+      },
+      "rows": [
+       {
+        "label": "Image, every row",
+        "cells": [
+         "dark",
+         "dark",
+         "dark",
+         "bright",
+         "bright",
+         "bright"
+        ],
+        "value": "6 × 6"
+       },
+       {
+        "label": "Feature map, every row",
+        "cells": [
+         "zero",
+         "three",
+         "three",
+         "zero"
+        ],
+        "value": "4 × 4"
+       }
+      ],
+      "note": "The filter's three rows: [-1, 0, 1]",
+      "show_text": false
+     }
+    },
+    {
+     "heading": "Output size",
+     "say": "Why four by four? Six minus three, plus one. Without padding, a sixty-four pixel side shrinks to sixty-two. Same padding keeps sixty-four. And a stride of two roughly halves it.",
+     "captions": [
+      "Why 4 × 4?",
+      "6 − 3, + 1.",
+      "Without padding, a 64-pixel side shrinks to 62.",
+      "padding=\"same\" keeps 64.",
+      "And a stride of 2 roughly halves it."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Padding, stride",
+       "6-pixel side",
+       "64-pixel side"
+      ],
+      "rows": [
+       [
+        "\"valid\" (none), 1",
+        "4",
+        "62"
+       ],
+       [
+        "\"same\", 1",
+        "6",
+        "64"
+       ],
+       [
+        "\"valid\", 2",
+        "2",
+        "31"
+       ]
+      ],
+      "note": "Output side = ⌊(n + 2p − k)/s⌋ + 1, with k = 3"
+     }
+    },
+    {
+     "heading": "Shared weights",
+     "say": "Now, the puzzle. The same filter weights are used at every position. So each of sixteen filters has three by three by three weights, plus a bias. That's four hundred and forty-eight, whatever the image size.",
+     "captions": [
+      "Now, the puzzle.",
+      "The same filter weights are used at every position.",
+      "So each of 16 filters has 3 × 3 × 3 weights, plus a bias.",
+      "That's (3 × 3 × 3 + 1) × 16 = 448, whatever the image size."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "import keras\nconv = keras.Sequential([keras.Input((64, 64, 3)),\n                         keras.layers.Conv2D(16, 3)])\nprint(conv.count_params())   # 448\nprint((3 * 3 * 3 + 1) * 16)  # 448: (k * k * channels + 1) * filters"
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: slide a filter and sum, to get a feature map. Padding and stride set its size. And shared weights keep it small. Katrathu kai mann alavu. What we know is a handful of sand.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Slide and sum: a feature map",
+        "icon": "check"
+       },
+       {
+        "text": "Padding and stride set its size",
+        "icon": "check"
+       },
+       {
+        "text": "Shared weights keep it small",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-applied-ml-tensorflow-3-1": {
+   "title": "Transfer learning",
+   "subtitle": "Advanced Computer Vision: reuse what ImageNet taught",
+   "scenes": [
+    {
+     "heading": "Ninety images",
+     "say": "Ninety training images, for three classes. A small network trained from scratch learns almost nothing from so few. Yet we can reach a perfect validation score, without one new photo. How?",
+     "captions": [
+      "90 training images, for 3 classes.",
+      "A small network trained from scratch learns almost nothing from so few.",
+      "Yet we can reach a perfect validation score, without one new photo.",
+      "How?"
+     ],
+     "visual": {
+      "type": "hook",
+      "big": "90 images",
+      "text": "for three classes: too few to train from scratch. Yet a perfect validation score is possible.",
+      "tone": "accent"
+     }
+    },
+    {
+     "heading": "A dancer's basics",
+     "say": "Think of a ballerina at the Mariinsky learning a new ballet. She doesn't relearn how to stand, turn and balance. Networks trained on ImageNet's one point two million photos have basics too: edges, textures and shapes, useful almost everywhere.",
+     "captions": [
+      "Think of a ballerina at the Mariinsky learning a new ballet.",
+      "She doesn't relearn how to stand, turn and balance.",
+      "Networks trained on ImageNet's 1.2 million photos have basics too: edges, textures and shapes, useful almost everywhere."
+     ],
+     "visual": {
+      "type": "statement",
+      "text": "Early layers learn edges, textures and shapes",
+      "sub": "Learned from ImageNet's 1.2 million labelled photos, they are useful almost everywhere."
+     }
+    },
+    {
+     "heading": "Freeze the base, add a head",
+     "say": "So take MobileNet V2 without its top, the old thousand-class classifier, and freeze it. Then add a new head: global average pooling, dropout, and a softmax over your three classes. Only the head trains.",
+     "captions": [
+      "So take MobileNetV2 without its top, the old 1,000-class classifier, and freeze it.",
+      "Then add a new head: GlobalAveragePooling2D, Dropout and a softmax over your 3 classes.",
+      "Only the head trains."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "base": {
+        "label": "frozen",
+        "tone": "muted"
+       },
+       "pool": {
+        "label": "pooling",
+        "tone": "info"
+       },
+       "drop": {
+        "label": "dropout",
+        "tone": "warn"
+       },
+       "soft": {
+        "label": "softmax",
+        "tone": "accent"
+       }
+      },
+      "rows": [
+       {
+        "label": "MobileNetV2 base",
+        "cells": [
+         "base",
+         "base",
+         "base",
+         "base"
+        ],
+        "value": "frozen"
+       },
+       {
+        "label": "New head",
+        "cells": [
+         "pool",
+         "drop",
+         "soft"
+        ],
+        "value": "trained"
+       }
+      ],
+      "note": "include_top=False · base.trainable = False"
+     }
+    },
+    {
+     "heading": "The numbers",
+     "say": "The base has a hundred and fifty-four layers and over two point two million parameters, all frozen. The new head has just three thousand, eight hundred and forty-three to train.",
+     "captions": [
+      "The base has 154 layers and over 2.2 million parameters, all frozen.",
+      "The new head has just 3,843 to train."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "154",
+        "label": "layers in the base",
+        "tone": "brand"
+       },
+       {
+        "value": "2,257,984",
+        "label": "parameters, frozen",
+        "tone": "muted"
+       },
+       {
+        "value": "3,843",
+        "label": "trainable, in the new head",
+        "tone": "accent"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "The result",
+     "say": "The result, on our ninety images? From scratch, point three: pure chance for three classes. The frozen MobileNet with its new head: one point zero. Every validation image right.",
+     "captions": [
+      "The result, on our 90 images?",
+      "From scratch, 0.300: pure chance for 3 classes.",
+      "The frozen MobileNetV2 with its new head: 1.000.",
+      "Every validation image right."
+     ],
+     "visual": {
+      "type": "bars",
+      "items": [
+       {
+        "label": "CNN trained from scratch",
+        "value": 0.3,
+        "display": "0.300",
+        "tone": "bad"
+       },
+       {
+        "label": "Frozen MobileNetV2 + new head",
+        "value": 1.0,
+        "display": "1.000",
+        "tone": "good"
+       }
+      ],
+      "note": "Validation accuracy, 30 images",
+      "max": 1
+     }
+    },
+    {
+     "heading": "Two traps",
+     "say": "Now, the traps. Prepare inputs as the base expects: MobileNet wants pixels from minus one to one. And call the base with training set to false, so its batch normalisation keeps its ImageNet statistics.",
+     "captions": [
+      "Now, the traps.",
+      "Prepare inputs as the base expects: MobileNetV2 wants pixels from −1 to 1.",
+      "And call the base with training=False, so its batch normalisation keeps its ImageNet statistics."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "import keras\nfrom keras import layers\n\nbase = keras.applications.MobileNetV2(\n    input_shape=(96, 96, 3), include_top=False, weights=\"imagenet\")\nbase.trainable = False\ninputs = keras.Input(shape=(96, 96, 3))\nx = layers.Rescaling(1.0 / 127.5, offset=-1)(inputs)   # 0-255 to -1..1\nx = base(x, training=False)\nx = layers.GlobalAveragePooling2D()(x)\nx = layers.Dropout(0.2)(x)\noutputs = layers.Dense(3, activation=\"softmax\")(x)\nmodel = keras.Model(inputs, outputs)",
+      "highlight": [
+       "Rescaling(1.0 / 127.5, offset=-1)",
+       "training=False"
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: borrow a pre-trained base, freeze it, prepare inputs its way, and train only a small head. Doveryay, no proveryay. Trust, but verify.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Borrow a pre-trained base",
+        "icon": "check"
+       },
+       {
+        "text": "Freeze it",
+        "icon": "check"
+       },
+       {
+        "text": "Prepare inputs its way",
+        "icon": "check"
+       },
+       {
+        "text": "Train only a small head",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-applied-ml-tensorflow-4-1": {
+   "title": "Tokenisation",
+   "subtitle": "NLP Fundamentals: turning text into numbers",
+   "scenes": [
+    {
+     "heading": "A puzzle",
+     "say": "A puzzle. A neural network only does arithmetic. So how can it read a review like: the kettle is not great? The answer is six numbers.",
+     "captions": [
+      "A puzzle.",
+      "A neural network only does arithmetic.",
+      "So how can it read a review like “The kettle is NOT great!”?",
+      "The answer is six numbers."
+     ],
+     "visual": {
+      "type": "hook",
+      "big": "2 3 6 5 4 0",
+      "text": "“The kettle is NOT great!”, as the model sees it",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "Three steps",
+     "say": "Three steps get us there. Standardise: lower case, and strip the punctuation. Split the text into tokens, here words. Then map each token to an id from a vocabulary.",
+     "visual": {
+      "type": "steps",
+      "items": [
+       {
+        "title": "Standardise",
+        "text": "the kettle is not great"
+       },
+       {
+        "title": "Split into tokens",
+        "text": "the | kettle | is | not | great"
+       },
+       {
+        "title": "Map to ids",
+        "text": "2 | 3 | 6 | 5 | 4"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "The vocabulary",
+     "say": "The vocabulary is built from the training texts, most frequent words first. Two ids are reserved: zero for padding, and one for unknown words.",
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Id",
+       "Token",
+       "Id",
+       "Token"
+      ],
+      "rows": [
+       [
+        "0",
+        "'' (padding)",
+        "5",
+        "not"
+       ],
+       [
+        "1",
+        "[UNK]",
+        "6",
+        "is"
+       ],
+       [
+        "2",
+        "the",
+        "7",
+        "broke"
+       ],
+       [
+        "3",
+        "kettle",
+        "8",
+        "at"
+       ],
+       [
+        "4",
+        "great",
+        "9",
+        "all"
+       ]
+      ],
+      "note": "Adapted on three short reviews"
+     }
+    },
+    {
+     "heading": "Six numbers",
+     "say": "So our review becomes two, three, six, five, four: the, kettle, is, not, great. Then one zero of padding, so every review is six long, and reviews can be batched together.",
+     "captions": [
+      "So our review becomes 2, 3, 6, 5, 4: the, kettle, is, not, great.",
+      "Then one 0 of padding, so every review is 6 long, and reviews can be batched together."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "2 3 6 5 4",
+        "label": "the, kettle, is, not, great",
+        "tone": "brand"
+       },
+       {
+        "value": "0",
+        "label": "padding, up to output_sequence_length=6",
+        "tone": "muted"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "Unknown words",
+     "say": "And words the vocabulary has never seen? Each becomes one, the unknown token. Next to our kettle review, a shiny new toaster is just one, one, one, one. So max tokens trades coverage against model size.",
+     "captions": [
+      "And words the vocabulary has never seen?",
+      "Each becomes 1, the [UNK] token.",
+      "Next to our kettle review, “A shiny new toaster” is just 1, 1, 1, 1.",
+      "So max_tokens trades coverage against model size."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "word": {
+        "label": "known word",
+        "tone": "brand"
+       },
+       "unk": {
+        "label": "[UNK], id 1",
+        "tone": "warn"
+       },
+       "pad": {
+        "label": "padding, id 0",
+        "tone": "muted"
+       }
+      },
+      "rows": [
+       {
+        "label": "The kettle is NOT great!",
+        "cells": [
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "pad"
+        ],
+        "value": "2 3 6 5 4 0"
+       },
+       {
+        "label": "A shiny new toaster",
+        "cells": [
+         "unk",
+         "unk",
+         "unk",
+         "unk",
+         "pad",
+         "pad"
+        ],
+        "value": "1 1 1 1 0 0"
+       }
+      ],
+      "show_text": false
+     }
+    },
+    {
+     "heading": "Inside the model",
+     "say": "In Keras, the Text Vectorization layer does all three steps. Adapt it on the training texts, then put it inside the model. The deployed model then takes raw strings, and tokenises them exactly as in training.",
+     "captions": [
+      "In Keras, the TextVectorization layer does all three steps.",
+      "Adapt it on the training texts, then put it inside the model.",
+      "The deployed model then takes raw strings, and tokenises them exactly as in training."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "import keras\nvec = keras.layers.TextVectorization(max_tokens=2000,\n                                     output_sequence_length=30)\nvec.adapt(train_texts)                    # training texts only\ninputs = keras.Input(shape=(1,), dtype=\"string\")\nx = vec(inputs)                           # raw strings in, ids out",
+      "highlight": [
+       "vec.adapt(train_texts)",
+       "x = vec(inputs)"
+      ]
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: standardise, split, and map to ids. Zero pads, one is unknown. And keep the vectoriser in the model. Katrathu kai mann alavu. What we know is a handful of sand.",
+     "captions": [
+      "So: standardise, split, and map to ids.",
+      "0 pads, 1 is [UNK].",
+      "And keep the vectoriser in the model.",
+      "Katrathu kai mann alavu.",
+      "What we know is a handful of sand."
+     ],
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "Standardise, split, map to ids",
+        "icon": "check"
+       },
+       {
+        "text": "0 pads, 1 is [UNK]",
+        "icon": "check"
+       },
+       {
+        "text": "Keep the vectoriser in the model",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-applied-ml-tensorflow-5-1": {
+   "title": "Word embeddings",
+   "subtitle": "Embeddings and RNNs: words as learned vectors",
+   "scenes": [
+    {
+     "heading": "Two banks",
+     "say": "Walk along the Neva in Saint Petersburg, and you're on a river bank. Cross the street to change money, and you're in a bank. Same word, two meanings. So how should a model represent a word at all?",
+     "visual": {
+      "type": "hook",
+      "big": "bank",
+      "text": "a river bank, or a bank account? One word, two meanings.",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "A lookup table",
+     "say": "Start with an embedding layer. It's a trainable lookup table: one row of numbers for every token id. With two thousand tokens and thirty-two numbers each, that's sixty-four thousand weights to learn.",
+     "captions": [
+      "Start with an Embedding layer.",
+      "It's a trainable lookup table: one row of numbers for every token id.",
+      "With 2,000 tokens and 32 numbers each, that's 64,000 weights to learn."
+     ],
+     "visual": {
+      "type": "definition",
+      "term": "Embedding(2000, 32)",
+      "text": "A trainable lookup table: one row of 32 numbers for each of 2,000 token ids.",
+      "example": "2,000 × 32 = 64,000 weights, learned in training."
+     }
+    },
+    {
+     "heading": "Close vectors",
+     "say": "Training moves words used in similar ways close together. In our sentiment lab, great and excellent ended with a cosine similarity of point nine two. Great and terrible: minus point nine five, nearly opposite.",
+     "captions": [
+      "Training moves words used in similar ways close together.",
+      "In our sentiment lab, “great” and “excellent” ended with a cosine similarity of 0.92.",
+      "“Great” and “terrible”: −0.95, nearly opposite."
+     ],
+     "visual": {
+      "type": "stats",
+      "items": [
+       {
+        "value": "0.92",
+        "label": "great and excellent",
+        "tone": "good"
+       },
+       {
+        "value": "−0.95",
+        "label": "great and terrible",
+        "tone": "bad"
+       }
+      ],
+      "note": "Cosine similarity: 1 is the same direction, −1 opposite"
+     }
+    },
+    {
+     "heading": "Skip the padding",
+     "say": "One detail matters. Reviews are padded with zeros, up to thirty ids. Mask zero equal to true tells later layers to skip them, so a recurrent layer never reads padding as words.",
+     "captions": [
+      "One detail matters.",
+      "Reviews are padded with 0s, up to 30 ids.",
+      "mask_zero=True tells later layers to skip them, so a recurrent layer never reads padding as words."
+     ],
+     "visual": {
+      "type": "blocks",
+      "legend": {
+       "word": {
+        "label": "a word: read",
+        "tone": "brand"
+       },
+       "pad": {
+        "label": "0: masked",
+        "tone": "muted"
+       }
+      },
+      "rows": [
+       {
+        "label": "Not great at all.",
+        "cells": [
+         "word",
+         "word",
+         "word",
+         "word",
+         "pad",
+         "pad",
+         "pad",
+         "pad"
+        ],
+        "value": "… to 30"
+       },
+       {
+        "label": "Really great.",
+        "cells": [
+         "word",
+         "word",
+         "pad",
+         "pad",
+         "pad",
+         "pad",
+         "pad",
+         "pad"
+        ],
+        "value": "… to 30"
+       }
+      ],
+      "show_text": false
+     }
+    },
+    {
+     "heading": "In Keras",
+     "say": "In Keras, it's one line: an embedding layer with the vocabulary size, thirty-two dimensions, and mask zero set to true. A recurrent layer then reads the vectors in order.",
+     "captions": [
+      "In Keras, it's one line: an Embedding layer with the vocabulary size, 32 dimensions, and mask_zero=True.",
+      "A recurrent layer then reads the vectors in order."
+     ],
+     "visual": {
+      "type": "code",
+      "lang": "python",
+      "code": "x = vectorizer(inputs)        # (batch, 30) token ids, 0 for padding\nx = layers.Embedding(2000, 32, mask_zero=True)(x)   # (batch, 30, 32)\nx = layers.LSTM(32)(x)        # reads the 30 vectors in order",
+      "highlight": [
+       "mask_zero=True"
+      ]
+     }
+    },
+    {
+     "heading": "Borrowed vectors",
+     "say": "Short of labelled data? Start from pre-trained vectors, like word to vec, GloVe or fast text, learned from billions of words. Fast text can even build vectors for unseen words, from pieces of them.",
+     "captions": [
+      "Short of labelled data?",
+      "Start from pre-trained vectors, like word2vec, GloVe or fastText, learned from billions of words.",
+      "fastText can even build vectors for unseen words, from pieces of them."
+     ],
+     "visual": {
+      "type": "table",
+      "columns": [
+       "Vectors",
+       "Learned from",
+       "Note"
+      ],
+      "rows": [
+       [
+        "Your Embedding layer",
+        "your labelled data",
+        "fits your task"
+       ],
+       [
+        "word2vec, GloVe",
+        "billions of words",
+        "a head start when labels are scarce"
+       ],
+       [
+        "fastText",
+        "billions of words",
+        "builds unseen words from character n-grams"
+       ]
+      ]
+     }
+    },
+    {
+     "heading": "Back to the bank",
+     "say": "But these are static: one vector per word, in every sentence. Transformers give contextual embeddings, so the river bank and the bank for money get different vectors.",
+     "visual": {
+      "type": "compare",
+      "left": {
+       "label": "Static",
+       "tone": "muted",
+       "points": [
+        "One vector per word, in every sentence",
+        "Embedding layer, word2vec, GloVe, fastText"
+       ]
+      },
+      "right": {
+       "label": "Contextual",
+       "tone": "brand",
+       "points": [
+        "A vector for the word in its sentence",
+        "'river bank' and 'bank account' differ",
+        "Transformer models"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "Recap",
+     "say": "So: an embedding is a learned table of word vectors. Mask the padding. Borrow pre-trained vectors when labels are scarce. Doveryay, no proveryay. Trust, but verify.",
+     "visual": {
+      "type": "list",
+      "items": [
+       {
+        "text": "A learned table of word vectors",
+        "icon": "check"
+       },
+       {
+        "text": "Mask the padding",
+        "icon": "check"
+       },
+       {
+        "text": "Borrow pre-trained vectors when labels are scarce",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
