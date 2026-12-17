@@ -66,8 +66,7 @@ def test_a_lesson_shows_its_infographic_and_explainer(client):
 
 
 def test_captions_snap_to_the_narrations_pauses():
-    sys.path.insert(0, str(ROOT / "scripts" / "visuals"))
-    import build_audio
+    from app import narration as build_audio
 
     cues = build_audio.scene_cues(["One short sentence.", "And a second, about as long."], 6.0, [2.9, 5.95])
     assert [round(a, 2) for a, _, _ in cues] == [0.0, 2.9] and cues[-1][1] == 6.0

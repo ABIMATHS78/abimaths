@@ -124,6 +124,19 @@ CREATE TABLE IF NOT EXISTS module_explainers (
     created_at TEXT NOT NULL,
     PRIMARY KEY (companion_id, lesson_id)
 );
+
+-- Explainers narrated on the server with ElevenLabs (app/narration.py): owner is 'course' for a reviewed explainer,
+-- else the id of the instructor companion that wrote it. charged_at and characters are what was sent to be charged.
+CREATE TABLE IF NOT EXISTS explainer_audio (
+    owner TEXT NOT NULL,
+    lesson_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    characters INTEGER NOT NULL DEFAULT 0,
+    charged_at TEXT NOT NULL,
+    timing TEXT,
+    PRIMARY KEY (owner, lesson_id)
+);
 CREATE TABLE IF NOT EXISTS lesson_progress (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lesson_id TEXT NOT NULL,

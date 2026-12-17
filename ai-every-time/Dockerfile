@@ -10,6 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     AIET_DATABASE=/data/ai_every_time.db
 
 WORKDIR /app
+# ffmpeg builds explainers' narration into the track the player follows (app/narration.py).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY app ./app

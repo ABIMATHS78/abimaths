@@ -10,9 +10,10 @@ from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app import auth, billing, catalog, companions, content, db, tutor, usage, visuals
+from app import auth, billing, catalog, companions, content, db, narration, tutor, usage, visuals
 from app.curriculum import PATHS, PATHS_BY_ID, LearningPath, Lesson, find_lesson, lesson_brief, path_from_dict
 
 router = APIRouter(prefix="/api")
@@ -385,6 +386,8 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
                          "module_title": place.module.title},
               "walkthrough": place.lesson.walkthrough.model_dump() if place.lesson.walkthrough else None,
               "video": place.lesson.video} | visuals.for_lesson(lesson_id) | ({"infographic": info} if info else {}) if place and place.lesson else {}
+    if (ex := course.get("explainer")) and ex.get("voice") == "device":  # a reviewed explainer not narrated by hand
+        course["explainer"] = narration.narrated("course", lesson_id, ex, narration.voice_for(catalog.instructor_for(lesson_id)))
     return course | {
         "id": lesson.id, "title": lesson.title, "minutes": lesson.minutes, "objectives": list(lesson.objectives),
         "body": body, "status": stats.get("status", "started"), "best_score": stats.get("best"), "reading": reading,
@@ -444,6 +447,8 @@ async def lesson_explainer(request: Request, lesson_id: str, companion_id: int |
         return {"explainer": None}
     own = visuals.for_lesson(lesson_id).get("explainer")
     if own:
+        if own.get("voice") == "device":
+            own = narration.narrated("course", lesson_id, own, narration.voice_for(catalog.instructor_for(lesson_id)))
         return {"explainer": own}
     p = catalog.place(lesson_id)
     if visuals.module_has_explainer(p.course.slug, p.m):  # reviewed, in another of the module's lessons
@@ -451,8 +456,9 @@ async def lesson_explainer(request: Request, lesson_id: str, companion_id: int |
     teacher = teacher_for(user, companion_id, lesson_id)
     with db.connect() as conn:
         row = conn.execute("SELECT spec FROM module_explainers WHERE companion_id = ? AND lesson_id = ?", (teacher["id"], lesson_id)).fetchone()
+    voice = narration.voice_for(teacher["slug"]) if teacher.get("is_starter") else None
     if row:
-        return {"explainer": json.loads(row["spec"]) | {"voice": "device"}}
+        return {"explainer": narration.narrated(str(teacher["id"]), lesson_id, json.loads(row["spec"]), voice)}
     if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
         raise HTTPException(403, "Open this lesson in AI Every Time.")
     mod = p.course.modules[p.m - 1]
@@ -464,7 +470,18 @@ async def lesson_explainer(request: Request, lesson_id: str, companion_id: int |
     with db.connect() as conn:
         conn.execute("INSERT OR REPLACE INTO module_explainers (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
                      (teacher["id"], lesson_id, json.dumps(spec), db.now()))
-    return {"explainer": spec | {"voice": "device"}}
+    return {"explainer": narration.narrated(str(teacher["id"]), lesson_id, spec, voice)}
+
+
+@router.get("/explainer-audio/{owner}/{lesson_id}.m4a")
+def explainer_audio(owner: str, lesson_id: str, user: dict = User):
+    """An explainer's narration, made on the server (app/narration.py)."""
+    if not (owner == "course" or owner.isdigit()) or catalog.place(lesson_id) is None:
+        raise HTTPException(404, "Not found")
+    path = narration.track(owner, lesson_id)
+    if not path.exists():
+        raise HTTPException(404, "Not found")
+    return FileResponse(path, media_type="audio/mp4", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/lessons/{lesson_id}/reading", status_code=204)
