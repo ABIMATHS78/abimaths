@@ -352,7 +352,7 @@ def test_course_lessons_are_written_around_their_walkthrough(client, claude):
 
     onboard(client)
     # A course with no infographics of its own: the instructor designs the lesson's figures as it writes it.
-    asked = _asking(claude, tutor.LessonWithFigures(body="Let's open PyCharm together.\n\n[[figure 1]]", figures=FIGURES))
+    asked = _asking(claude, tutor.LessonWithFigures(body="Let's open PyCharm together.\n\n[[figure 1]]", figures_json=FIGURES.model_dump_json()))
     lesson = client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 1, 2)}").json()
     assert lesson["body"] == "Let's open PyCharm together.\n\n[[figure 1]]"
     assert lesson["infographic"]["title"] == "Projects and environments"
@@ -463,7 +463,7 @@ def test_a_lesson_written_before_its_course_had_figures_gets_them_from_its_instr
     assert "infographic" not in lesson
     with db.connect() as conn:
         conn.execute("UPDATE lesson_progress SET figures_seen_at = NULL")  # as if they'd opened it before
-    asked = _asking(claude, tutor.Figures(figures=FIGURES))
+    asked = _asking(claude, tutor.Figures(figures_json=FIGURES.model_dump_json()))
     got = client.post(f"/api/lessons/{lid}/figures?companion_id={teacher['id']}").json()
     assert got["infographic"]["title"] == "Projects and environments" and got["figures_added"] is True
     assert "You already wrote this lesson" in asked[0] and "An older lesson." in asked[0]
@@ -471,3 +471,31 @@ def test_a_lesson_written_before_its_course_had_figures_gets_them_from_its_instr
     again = client.post(f"/api/lessons/{lid}/figures?companion_id={teacher['id']}").json()
     assert again["infographic"] == got["infographic"] and len(asked) == 1
     assert client.get(f"/api/lessons/{lid}").json()["infographic"]["title"] == "Projects and environments"
+
+
+def test_a_lesson_is_never_lost_to_its_figures(client, claude):
+    """Figures that don't fit the format are dropped with their markers, and a lesson whose combined request fails
+    is written on its own."""
+    from app import catalog, tutor
+
+    onboard(client)
+    _asking(claude, tutor.LessonWithFigures(body="#### Start\n\nHello.\n\n[[figure 1]]\n\nMore.", figures_json='{"title": "x"}'))
+    lesson = client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 1, 3)}").json()
+    assert "[[figure" not in lesson["body"] and "Hello." in lesson["body"] and "infographic" not in lesson
+
+    calls = []
+
+    async def create(*, output_config, messages, **kwargs):
+        calls.append(output_config["format"]["schema"].get("title", ""))
+        if len(calls) == 1:
+            return _broken()
+        return answer(tutor.LessonText(body="Just the lesson."))
+
+    def _broken():
+        from types import SimpleNamespace
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text="not json")], stop_reason="end_turn",
+                               usage=SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0))
+
+    claude.create = create
+    lesson = client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 2, 1)}").json()
+    assert lesson["body"] == "Just the lesson." and len(calls) == 2

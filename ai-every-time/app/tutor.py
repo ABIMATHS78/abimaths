@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 from typing import TypeVar
 
 import anthropic
@@ -151,13 +152,41 @@ beside the paragraph it illustrates, so each panel teaches one idea and has a sh
   plainly an example. When unsure, leave it out. Plain, warm English; no emoji, no markdown in the figures."""
 
 
+# The figures come back as a JSON string checked against app.visuals.Infographic here, not as a structured-output
+# schema: that schema (nine kinds of panel, each with its own fields) is too large for structured outputs, and a
+# lesson must never fail because its figures didn't fit. Figures that don't check out are dropped.
+FIGURES_JSON = ('The figures as one JSON object: {"title": ..., "subtitle": ..., "takeaway": ..., "panels": [...]}, each '
+                'panel an object with "type" (steps, compare, stats, blocks, bars, code, list, definition or table), a '
+                '"title", an optional "note", and its own fields, e.g. {"type": "steps", "title": "...", "items": '
+                '[{"title": "...", "text": "..."}]}, {"type": "list", "title": "...", "items": [{"text": "...", "icon": "check"}]}, '
+                '{"type": "compare", "title": "...", "left": {"label": "...", "tone": "bad", "points": ["..."]}, "right": {...}}, '
+                '{"type": "stats", "title": "...", "items": [{"value": "0.82", "label": "...", "tone": "brand"}]}, '
+                '{"type": "definition", "title": "...", "term": "...", "text": "...", "example": "..."}, '
+                '{"type": "table", "title": "...", "columns": ["...", "..."], "rows": [["...", "..."]]}, '
+                '{"type": "code", "title": "...", "lang": "python", "code": "...", "highlight": ["..."]}, '
+                '{"type": "bars", "title": "...", "items": [{"label": "...", "value": 3, "display": "3", "tone": "good"}]}, '
+                '{"type": "blocks", "title": "...", "legend": {"a": {"label": "...", "tone": "brand"}}, "rows": [{"label": "...", "cells": ["a", "a"], "value": "..."}]}.')
+
+
 class LessonWithFigures(BaseModel):
-    figures: visuals.Infographic = Field(description="The lesson's figures, designed first.")
+    figures_json: str = Field(description=FIGURES_JSON)
     body: str = Field(description="The lesson in markdown, with [[figure n]] lines placing the figures.")
 
 
 class Figures(BaseModel):
-    figures: visuals.Infographic
+    figures_json: str = Field(description=FIGURES_JSON)
+
+
+MARKER = re.compile(r"^[ \t]*\[\[\s*figure\s*\d+\s*\]\][ \t]*\n?", re.I | re.M)
+
+
+def checked_figures(raw: str) -> dict | None:
+    """The figures, if they fit app.visuals.Infographic; else None (logged)."""
+    try:
+        return visuals.Infographic.model_validate_json(raw).model_dump()
+    except ValueError as e:
+        log.warning("Designed figures didn't fit the format: %s", str(e)[:300])
+        return None
 
 
 def _lesson_prompt(where: str, path: LearningPath, lesson: Lesson, demo: str, extra: str) -> str:
@@ -180,15 +209,18 @@ async def teach_lesson(persona: Persona, path: LearningPath, lesson: Lesson) -> 
 
 async def teach_lesson_with_figures(persona: Persona, path: LearningPath, lesson: Lesson) -> tuple[str, dict | None] | None:
     """A course lesson with no infographic of its own: the instructor designs its figures and writes the lesson
-    around them, in one go. (lesson text, figures); None if it couldn't be written."""
+    around them, in one go. (lesson text, figures or None); None if the lesson couldn't be written. Figures that
+    don't fit the format are dropped, with their markers, and the lesson is kept."""
     if settings.offline:
         return _offline_lesson(persona, lesson, figures=True), offline_figures(lesson)
     where, demo = _course_setting(lesson)
-    extra = f"\n\nFirst, {FIGURE_RULES[0].lower()}{FIGURE_RULES[1:]}\n\nThen write the lesson around them, the figures numbered in order. {PLACE_FIGURES}"
+    extra = (f"\n\nFirst, {FIGURE_RULES[0].lower()}{FIGURE_RULES[1:]}\n\nThen write the lesson around them, the figures "
+             f"numbered in order. {PLACE_FIGURES}")
     out = await _parse(persona, _lesson_prompt(where, path, lesson, demo, extra), LessonWithFigures, effort="high")
-    if out is None:
+    if out is None or not out.body.strip():
         return None
-    return out.body, out.figures.model_dump()
+    figures = checked_figures(out.figures_json)
+    return (out.body if figures else MARKER.sub("", out.body)), figures
 
 
 async def figures_for_text(persona: Persona, lesson: Lesson, body: str) -> dict | None:
@@ -199,7 +231,7 @@ async def figures_for_text(persona: Persona, lesson: Lesson, body: str) -> dict 
     prompt = (f"{where}\n\n{lesson_brief(lesson)}\n\nYou already wrote this lesson:\n<lesson>\n{body}\n</lesson>\n\n"
               f"{FIGURE_RULES}\nFollow the lesson's sections, in their order, and use only what it and the key points say.")
     out = await _parse(persona, prompt, Figures, effort="medium")
-    return out.figures.model_dump() if out else None
+    return checked_figures(out.figures_json) if out else None
 
 
 def offline_figures(lesson: Lesson) -> dict:

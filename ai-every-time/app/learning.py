@@ -354,8 +354,11 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
                 body, figures = out if out else (None, None)
                 if figures:
                     _save_figures(teacher["id"], lesson_id, figures)
-            else:
-                body = await tutor.teach_lesson(persona, path, lesson)
+            # The lesson matters more than its figures: without them, or on a second try, just the lesson (its
+            # figures are designed from its text when the page asks for them).
+            for _ in range(2):
+                if body is None:
+                    body = await tutor.teach_lesson(persona, path, lesson)
         if body is None:
             raise HTTPException(502, "Your companion couldn't prepare this lesson right now. Try again.")
         with db.connect() as conn:
