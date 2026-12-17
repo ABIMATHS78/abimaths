@@ -94,3 +94,29 @@ def test_the_lesson_page_places_figures_between_paragraphs():
     js = (Path(__file__).resolve().parent.parent / "static")
     assert "function placeFigures" in (js / "app.js").read_text()
     assert "function figure(" in (js / "visuals.js").read_text()
+
+
+def test_figures_added_to_a_lesson_already_opened_and_reading_is_recorded(client):
+    """A learner who opened a lesson before its figures existed is told about them once; how far they read
+    only goes up; someone opening it for the first time isn't told anything is new."""
+    from app import db
+
+    signup(client)
+    client.post("/api/courses/feature-engineering-model-evaluation/enroll")
+    first = client.get(f"/api/lessons/{PILOT}").json()
+    assert first["reading"] == {"read_to": -1, "completed": False, "figures_added": False}
+    assert client.post(f"/api/lessons/{PILOT}/reading", json={"read_to": 2}).status_code == 204
+    client.post(f"/api/lessons/{PILOT}/reading", json={"read_to": 1})
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["read_to"] == 2
+    # As if they'd opened it before its figures were added.
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET figures_seen_at = NULL WHERE lesson_id = ?", (PILOT,))
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["figures_added"] is True
+    assert client.post(f"/api/lessons/{PILOT}/figures-seen").status_code == 204
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["figures_added"] is False
+    # A lesson written with the instructor's figure markers isn't "added to".
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET figures_seen_at = NULL WHERE lesson_id = ?", (PILOT,))
+        conn.execute("UPDATE lesson_content SET body = body || '\n\n[[figure 1]]' WHERE lesson_id = ?", (PILOT,))
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["figures_added"] is False
+    assert client.post(f"/api/lessons/{PILOT}/reading", json={"read_to": 500}).status_code == 422

@@ -4365,42 +4365,122 @@ async function lessonVisuals(box, lesson, t) {
     after.insertAdjacentElement("afterend", holder);
     V.explainer(holder, lesson.explainer, ctx);
   }
-  if (lesson.infographic) placeFigures($("#lessonBody", art), lesson.infographic, V);
+  const body = $("#lessonBody", art), reading = lesson.reading || {};
+  let sections = lessonSections(body).sections;
+  if (lesson.infographic) {
+    const added = reading.figures_added;
+    const r = placeFigures(body, lesson.infographic, V, added ? reading : {});
+    sections = r.sections;
+    if (added) figuresNotice(art, lesson, r.shown, V, ctx);
+  }
+  trackReading(body, lesson.id, sections, reading.read_to ?? -1);
 }
 
 /* The infographic's panels as numbered figures between the lesson's paragraphs, as tutorials place their diagrams.
    Where the instructor wrote "[[figure n]]" on a line of its own (app/tutor.py asks for it), figure n goes there.
-   The rest are spread through the lesson's sections in order: at the end of each section, never in "What you'll
-   learn" or "Check yourself". The takeaway closes the teaching, just before "Check yourself". */
-function placeFigures(body, info, V) {
-  const n = info.panels.length, fig = (i) => V.figure(info.panels[i], i + 1, n, info), placed = new Set();
+   Any other figure goes at the end of the section whose words it shares most: in a lesson written before its
+   figures existed, only in the sections the learner hasn't read yet (lesson.reading), with a note that their
+   instructor added them. Never in "What you'll learn" or "Check yourself". Figures are numbered in reading order. */
+const STOP = new Set("about after also and are because been before being between both but can could does each every from have here into its just more most much must not one only other over same should some such than that the their them then there these they this those through under used uses using very was well were what when where which while will with without would your you".split(" "));
+const words = (text) => new Set((String(text).toLowerCase().match(/[a-z0-9][a-z0-9.+#/_-]{2,}/g) || []).map((w) => w.replace(/[.]+$/, "")).filter((w) => !STOP.has(w)));
+const panelText = (p) => JSON.stringify(p).replace(/"(type|tone|icon|lang|wide|show_text|max|value|cells)"\s*:\s*("[^"]*"|\w+)/g, " ").replace(/[{}[\]",:]/g, " ");
+function lessonSections(body) {
+  const kids = [...body.children], isHead = (el) => /^H[1-6]$/.test(el.tagName);
+  const check = kids.find((el) => isHead(el) && /check yourself|test yourself|quick quiz|questions/i.test(el.textContent));
+  const intro = (el) => /what you('|’)ll learn|in this lesson|objectives/i.test(el.textContent);
+  const end = check ? kids.indexOf(check) : kids.length, sections = [];
+  let cur = null;
+  kids.slice(0, end).forEach((el) => {
+    if (isHead(el)) { cur = intro(el) ? null : { head: el, els: [] }; if (cur) sections.push(cur); }
+    else if (cur) cur.els.push(el);
+    else if (!sections.length && !kids.slice(0, end).some(isHead)) { cur = { head: null, els: [el] }; sections.push(cur); }
+  });
+  // No headings at all: each paragraph is a section.
+  if (sections.length === 1 && !sections[0].head) return { check, sections: sections[0].els.map((el) => ({ head: null, els: [el] })) };
+  return { check, sections };
+}
+function placeFigures(body, info, V, reading = {}) {
+  const n = info.panels.length, spots = [], placed = new Set();
   const marker = /^\s*\[\[\s*figure\s*(\d+)\s*\]\]\s*$/i;
   for (const p of [...body.querySelectorAll("p")]) {
     const m = marker.exec(p.textContent);
     if (!m) continue;
     const i = +m[1] - 1;
-    if (i >= 0 && i < n && !placed.has(i)) { p.insertAdjacentHTML("beforebegin", fig(i)); placed.add(i); }
-    p.remove();
+    if (i >= 0 && i < n && !placed.has(i)) { const slot = document.createElement("div"); p.replaceWith(slot); spots.push({ i, slot }); placed.add(i); }
+    else p.remove();
   }
-  // Where a figure can go: the end of each teaching section (before the next heading), or between paragraphs.
-  const kids = [...body.children], isHead = (el) => /^H[1-6]$/.test(el.tagName);
-  const check = kids.find((el) => isHead(el) && /check yourself|test yourself|quick quiz|questions/i.test(el.textContent));
-  const end = check ? kids.indexOf(check) : kids.length;
-  const intro = (el) => isHead(el) && /what you('|’)ll learn|in this lesson|objectives/i.test(el.textContent);
-  let teach = kids.slice(0, end), start = teach.findIndex((el) => isHead(el) && !intro(el));
-  if (start < 0) start = teach.findIndex((el, k) => k > 0 && intro(teach[k - 1]) === false && !isHead(el));
-  teach = teach.slice(Math.max(0, start));
-  let gaps = teach.filter((el, k) => k > 0 && isHead(el));  // insert before each later section's heading
-  if (gaps.length < 2) gaps = teach.filter((el, k) => k > 0 && !isHead(el) && !isHead(teach[k - 1]));  // or between paragraphs
+  const { check, sections } = lessonSections(body);
+  // Sections the learner has already read get nothing new (a finished lesson: all of them).
+  const firstUnread = reading.completed ? sections.length : Math.max(0, reading.read_to ?? -1);
   const rest = [...Array(n).keys()].filter((i) => !placed.has(i));
-  const before = (el, html) => (el ? el.insertAdjacentHTML("beforebegin", html) : body.insertAdjacentHTML("beforeend", html));
-  const tail = check || null;  // after the last section: just before "Check yourself", or at the end
-  rest.forEach((i, k) => {
-    // spread over the gaps and the end of the last section, in order
-    const slots = gaps.length + 1, at = Math.min(slots - 1, Math.floor(((k + 1) * slots) / (rest.length + 1)));
-    before(at < gaps.length ? gaps[at] : tail, fig(i));
+  if (sections.length && rest.length) {
+    const sw = sections.map((sec) => words([sec.head?.textContent || "", ...sec.els.map((el) => el.textContent)].join(" ")));
+    let last = 0;  // keep the figures in the course's order: never before the section the previous one went to
+    for (const i of rest) {
+      const pw = words(panelText(info.panels[i]));
+      let best = -1, score = 0;
+      sw.forEach((w, k) => { if (k < last) return; let s = 0; pw.forEach((x) => { if (w.has(x)) s++; }); if (s > score) { score = s; best = k; } });
+      if (best < 0) best = Math.max(last, sections.length - 1);  // nothing in common: the end of the teaching
+      last = best;
+      if (best < firstUnread) continue;
+      const sec = sections[best], after = sec.els.at(-1) || sec.head, slot = document.createElement("div");
+      // after any figure already put at the end of this section
+      let at = after; while (at.nextElementSibling?.matches?.(".fig-slot")) at = at.nextElementSibling;
+      at.insertAdjacentElement("afterend", slot); slot.className = "fig-slot";
+      spots.push({ i, slot });
+    }
+  }
+  // Number them as they're read.
+  const order = [...body.querySelectorAll("div")].filter((el) => spots.some((s) => s.slot === el));
+  order.forEach((slot, k) => { const { i } = spots.find((s) => s.slot === slot); slot.outerHTML = V.figure(info.panels[i], k + 1, order.length, info); });
+  if (info.takeaway && (order.length || !reading.completed)) {
+    const html = `<p class="vi-take-box"><b>Takeaway</b>${esc(info.takeaway)}</p>`;
+    check ? check.insertAdjacentHTML("beforebegin", html) : body.insertAdjacentHTML("beforeend", html);
+  }
+  return { shown: order.length, sections };
+}
+/* Report how far the learner reads: a section counts once the next one's heading (or "Check yourself", or the end of
+   the lesson) comes into view. Only ever goes up; sent when it does. */
+function trackReading(body, lessonId, sections, from = -1) {
+  if (!sections.length || !("IntersectionObserver" in window)) return;
+  let best = from;
+  const ends = sections.map((sec, k) => sections[k + 1]?.head || sections[k + 1]?.els[0] || null);
+  const marks = ends.map((el, k) => {
+    if (el) return el;
+    const m = document.createElement("span"); m.className = "read-mark";
+    (sections[k].els.at(-1) || sections[k].head).insertAdjacentElement("afterend", m); return m;
   });
-  if (info.takeaway) before(tail, `<p class="vi-take-box"><b>Takeaway</b>${esc(info.takeaway)}</p>`);
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const k = marks.indexOf(e.target) + 1;
+      if (k > best) { best = k; api(`/api/lessons/${lessonId}/reading`, { method: "POST", body: { read_to: best } }).catch(() => {}); }
+      seen.unobserve(e.target);
+    }
+  }, { rootMargin: "0px 0px -35% 0px" });
+  marks.forEach((m) => seen.observe(m));
+}
+/* The note at the top of a lesson the learner had opened before its instructor's figures were added. */
+function figuresNotice(art, lesson, shown, V, ctx) {
+  const note = document.createElement("div");
+  note.className = "fig-notice"; note.setAttribute("role", "status");
+  note.innerHTML = `<span class="fig-notice-ic" aria-hidden="true">✨</span><div><b>New in this lesson</b>
+    <div>Your instructor has added explainer graphics to this lesson to make learning easier for you.${shown ? ` You'll find ${shown === 1 ? "one" : shown} in the part you haven't read yet.` : ""}</div></div>
+    <div class="row">${shown ? `<button class="btn primary" data-fig-go>Show me</button>` : `<button class="btn primary" data-fig-all>See them</button>`}<button class="btn" data-fig-ok>Got it</button></div>`;
+  const after = $(".row.spread", art);
+  after.insertAdjacentElement("afterend", note);
+  $("[data-fig-ok]", note).addEventListener("click", () => note.remove());
+  $("[data-fig-go]", note)?.addEventListener("click", () => $(".vi-fig", art)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  $("[data-fig-all]", note)?.addEventListener("click", () => {
+    const d = document.createElement("dialog"); d.className = "vi-dialog";
+    d.innerHTML = `<button type="button" class="vi-close" aria-label="Close">✕</button>${V.infographic(lesson.infographic, ctx)}`;
+    d.querySelector(".vi-zoom")?.remove(); document.body.appendChild(d);
+    d.addEventListener("close", () => d.remove());
+    d.addEventListener("click", (ev) => { if (ev.target === d || ev.target.closest(".vi-close")) d.close(); });
+    d.showModal();
+  });
+  toast("Your instructor added explainer graphics to this lesson");
+  api(`/api/lessons/${lesson.id}/figures-seen`, { method: "POST" }).catch(() => {});
 }
 
 async function playerLab({ slug, item, nav, box }) {
