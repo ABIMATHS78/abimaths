@@ -4340,8 +4340,8 @@ async function playerLesson({ c, slug, item, next, nav, box, go }) {
 }
 
 /* A lesson's infographic and explainer video (app/visuals.py), drawn by static/visuals.js, which loads with its styles
-   the first time a lesson has them. The explainer plays under the instructor's name; the infographic follows the
-   lesson's key ideas, or ends the lesson where it has no such section. */
+   the first time a lesson has them. The explainer plays under the instructor's name; the infographic's panels sit
+   between the lesson's paragraphs as figures (placeFigures). */
 const loadVisuals = (() => {
   let ready = null;
   return () => ready ||= new Promise((resolve, reject) => {
@@ -4365,13 +4365,42 @@ async function lessonVisuals(box, lesson, t) {
     after.insertAdjacentElement("afterend", holder);
     V.explainer(holder, lesson.explainer, ctx);
   }
-  if (lesson.infographic) {
-    const body = $("#lessonBody", art), heads = [...body.querySelectorAll("h2, h3")];
-    const key = heads.findIndex((h) => /key ideas|key points/i.test(h.textContent));
-    const html = V.infographic(lesson.infographic, ctx);
-    if (key >= 0 && heads[key + 1]) heads[key + 1].insertAdjacentHTML("beforebegin", html);
-    else body.insertAdjacentHTML("beforeend", html);
+  if (lesson.infographic) placeFigures($("#lessonBody", art), lesson.infographic, V);
+}
+
+/* The infographic's panels as numbered figures between the lesson's paragraphs, as tutorials place their diagrams.
+   Where the instructor wrote "[[figure n]]" on a line of its own (app/tutor.py asks for it), figure n goes there.
+   The rest are spread through the lesson's sections in order: at the end of each section, never in "What you'll
+   learn" or "Check yourself". The takeaway closes the teaching, just before "Check yourself". */
+function placeFigures(body, info, V) {
+  const n = info.panels.length, fig = (i) => V.figure(info.panels[i], i + 1, n, info), placed = new Set();
+  const marker = /^\s*\[\[\s*figure\s*(\d+)\s*\]\]\s*$/i;
+  for (const p of [...body.querySelectorAll("p")]) {
+    const m = marker.exec(p.textContent);
+    if (!m) continue;
+    const i = +m[1] - 1;
+    if (i >= 0 && i < n && !placed.has(i)) { p.insertAdjacentHTML("beforebegin", fig(i)); placed.add(i); }
+    p.remove();
   }
+  // Where a figure can go: the end of each teaching section (before the next heading), or between paragraphs.
+  const kids = [...body.children], isHead = (el) => /^H[1-6]$/.test(el.tagName);
+  const check = kids.find((el) => isHead(el) && /check yourself|test yourself|quick quiz|questions/i.test(el.textContent));
+  const end = check ? kids.indexOf(check) : kids.length;
+  const intro = (el) => isHead(el) && /what you('|’)ll learn|in this lesson|objectives/i.test(el.textContent);
+  let teach = kids.slice(0, end), start = teach.findIndex((el) => isHead(el) && !intro(el));
+  if (start < 0) start = teach.findIndex((el, k) => k > 0 && intro(teach[k - 1]) === false && !isHead(el));
+  teach = teach.slice(Math.max(0, start));
+  let gaps = teach.filter((el, k) => k > 0 && isHead(el));  // insert before each later section's heading
+  if (gaps.length < 2) gaps = teach.filter((el, k) => k > 0 && !isHead(el) && !isHead(teach[k - 1]));  // or between paragraphs
+  const rest = [...Array(n).keys()].filter((i) => !placed.has(i));
+  const before = (el, html) => (el ? el.insertAdjacentHTML("beforebegin", html) : body.insertAdjacentHTML("beforeend", html));
+  const tail = check || null;  // after the last section: just before "Check yourself", or at the end
+  rest.forEach((i, k) => {
+    // spread over the gaps and the end of the last section, in order
+    const slots = gaps.length + 1, at = Math.min(slots - 1, Math.floor(((k + 1) * slots) / (rest.length + 1)));
+    before(at < gaps.length ? gaps[at] : tail, fig(i));
+  });
+  if (info.takeaway) before(tail, `<p class="vi-take-box"><b>Takeaway</b>${esc(info.takeaway)}</p>`);
 }
 
 async function playerLab({ slug, item, nav, box }) {

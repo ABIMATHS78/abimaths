@@ -14,7 +14,7 @@ from typing import TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from app import catalog, llm, usage
+from app import catalog, llm, usage, visuals
 from app.config import settings
 from app.curriculum import PATHS, LearningPath, Lesson, lesson_brief
 from app.persona import Persona
@@ -111,13 +111,30 @@ def _course_setting(lesson: Lesson) -> tuple[str, str]:
     return where, demo
 
 
+def figures_brief(lesson_id: str) -> str:
+    """For a course lesson with an infographic: its panels, which the lesson page shows as numbered figures between
+    the paragraphs, and how to say where each one goes (a line "[[figure n]]", which static/app.js replaces with it).
+    Figures the lesson doesn't place are spread through its sections by the page. "" when there are none."""
+    info = visuals.for_lesson(lesson_id).get("infographic")
+    if not info:
+        return ""
+    lines = "\n".join(f"{i}. {p.get('title') or p['type']} ({p['type']})" for i, p in enumerate(info["panels"], 1))
+    return (
+        "\n\nThe lesson page shows these figures between your paragraphs, drawn from this lesson:\n" + lines + "\n"
+        "Organise the lesson in short sections, each under a #### heading. Place every figure, once and in this order, "
+        "on a line of its own written exactly [[figure n]] (n its number), right after the paragraph that teaches what "
+        "it shows, and never inside 'Check yourself'. Refer to it naturally (\"the figure below\") instead of "
+        "repeating its contents."
+    )
+
+
 async def teach_lesson(persona: Persona, path: LearningPath, lesson: Lesson) -> str | None:
     if settings.offline:
         return _offline_lesson(persona, lesson)
     where, demo = _course_setting(lesson)
     prompt = (
         (where or f"Teach this lesson from the '{path.title}' learning path to your followers.")
-        + f"\n\n{lesson_brief(lesson)}{demo}\n\n"
+        + f"\n\n{lesson_brief(lesson)}{demo}{figures_brief(lesson.id)}\n\n"
         f"Write it in markdown, about {lesson.minutes * 60} words at most, in your own voice and teaching style. "
         "Cover every key point accurately, use a concrete example or analogy, and finish with a short "
         "'Check yourself' section of two questions (no answers). Don't add facts you aren't sure of."
