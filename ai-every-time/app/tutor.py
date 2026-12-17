@@ -234,6 +234,64 @@ async def figures_for_text(persona: Persona, lesson: Lesson, body: str) -> dict 
     return checked_figures(out.figures_json) if out else None
 
 
+EXPLAINER_RULES = """Write a short explainer video for this module, in your own voice: 5 to 8 scenes, about 220 to 270
+words of narration in all, at most 45 words a scene, so it runs 80 to 110 seconds. The page animates each scene's
+visual part by part as you speak, and reads your narration aloud.
+- title: the module's concept (2-5 words). subtitle: its angle, one line.
+- The arc: 1 a hook (a question, a surprising number or a short story from your own world), 2 why it matters, 3 the
+  mechanism step by step, 4 a concrete example with numbers, 5 in practice (the code or tool, or the pitfalls),
+  6 a recap of 3-4 checks; you may end with your signature phrase.
+- Each scene: heading (the chapter name, a few words), say (the narration), visual (one panel), and captions when
+  the written form of a sentence differs from the spoken one (one caption per sentence of say, e.g. code).
+- say is read aloud: no code, brackets, underscores, symbols or markdown; say "cross val score", "ninety-five percent".
+  Short sentences, each ending in . ? or !
+- visual kinds: those of the figures, plus hook {big (at most about 8 characters, e.g. "95%"), text, tone} and
+  statement {text, sub}. Use a different visual for each scene, showing exactly what's said, in the order it's said.
+- Every fact, number and line of code comes from this module's lessons; a toy example's numbers are fine when
+  they're plainly an example. When unsure, leave it out."""
+
+EXPLAINER_JSON = ('The explainer as one JSON object: {"title": ..., "subtitle": ..., "scenes": [{"heading": ..., "say": ..., '
+                  '"captions": [...], "visual": {"type": "hook", "big": "95%", "text": "...", "tone": "brand"}}, ...]}, each '
+                  'visual a panel as for figures (steps, compare, stats, blocks, bars, code, list, definition, table) or hook '
+                  'or statement {"type": "statement", "text": "...", "sub": "..."}.')
+
+
+class ExplainerDraft(BaseModel):
+    explainer_json: str = Field(description=EXPLAINER_JSON)
+
+
+def checked_explainer(raw: str) -> dict | None:
+    """The explainer, if it fits app.visuals.Explainer; else None (logged)."""
+    try:
+        return visuals.Explainer.model_validate_json(raw).model_dump(exclude={"timing"})
+    except ValueError as e:
+        log.warning("Designed explainer didn't fit the format: %s", str(e)[:300])
+        return None
+
+
+async def design_explainer(persona: Persona, course: str, module: str, briefs: list[str]) -> dict | None:
+    """A module's explainer video, by its instructor: scenes to animate and narration to read aloud."""
+    if settings.offline:
+        return offline_explainer(module, briefs)
+    prompt = (f"You teach the course '{course}'. Its module '{module}' has these lessons:\n\n" + "\n\n".join(briefs)
+              + f"\n\n{FIGURE_RULES}\n\n{EXPLAINER_RULES}")
+    out = await _parse(persona, prompt, ExplainerDraft, effort="medium")
+    return checked_explainer(out.explainer_json) if out else None
+
+
+def offline_explainer(module: str, briefs: list[str]) -> dict:
+    """Demo mode's explainer: a scene for the module and one for each of its first lessons."""
+    titles = [b.splitlines()[0].replace("Lesson: ", "") for b in briefs][:4] or [module]
+    scenes = [{"heading": "This module", "say": f"Welcome to {module}. Here is what we will cover together.",
+               "visual": {"type": "hook", "big": str(len(titles)), "text": "lessons in this module", "tone": "brand"}}]
+    scenes += [{"heading": t[:60], "say": f"Next, {t}. We will take it one step at a time.",
+                "visual": {"type": "statement", "text": t[:170]}} for t in titles]
+    while len(scenes) < 4:
+        scenes.append({"heading": "Your turn", "say": "Then you will practise it yourself, and check what you learned.",
+                       "visual": {"type": "list", "items": [{"text": "Practise", "icon": "check"}, {"text": "Check yourself", "icon": "tip"}]}})
+    return visuals.Explainer.model_validate({"title": module[:60], "subtitle": "The module at a glance", "scenes": scenes[:8]}).model_dump(exclude={"timing"})
+
+
 def offline_figures(lesson: Lesson) -> dict:
     """Demo mode's figures, from the lesson's objectives and key points."""
     goals = [{"title": o[:60], "text": ""} for o in lesson.objectives[:6]] or [{"title": lesson.title[:60], "text": ""}]

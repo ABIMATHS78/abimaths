@@ -85,6 +85,16 @@ lesson's id. 80–110 seconds: **5 to 8 scenes**, about **220–270 words** of n
 - The visual shows exactly what's being said, appearing part by part as the scene plays (so put a scene's parts
   in the order they're mentioned).
 
+### Instructor-written explainers
+
+A module with no reviewed explainer (in any of its lessons) gets one from its instructor the first time a learner
+opens the module's first lesson: `POST /api/lessons/{id}/explainer` asks `tutor.design_explainer` (the rules above,
+in `EXPLAINER_RULES`, returned as a JSON string and checked against `visuals.Explainer`), keeps it in
+`module_explainers` per instructor, and returns it with `"voice": "device"`. Demo mode uses `offline_explainer`.
+If it doesn't fit the format the lesson simply shows no video. An explainer without narration (reviewed or written
+this way) plays on the learner's device voice: `visuals.js` estimates the timing from the words and paces the scenes
+to the speech, using the instructor's `persona.voice` (language, rate, pitch).
+
 ## Narrating and building an explainer
 
 1. The voice: `app/course_visuals/voices.json` gives each instructor's ElevenLabs `voice_id` (the module's

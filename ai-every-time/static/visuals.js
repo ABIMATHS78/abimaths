@@ -95,8 +95,88 @@
 
   /* ------------------------------------------------------------ explainer */
 
+  /* Timing for an explainer that isn't narrated yet, from its words (about 2.5 a second), for the device to read. */
+  function estimate(s) {
+    let t = 3;
+    const scenes = [], cues = [];
+    for (const sc of s.scenes) {
+      const said = sc.say.match(/[^.!?]+[.!?]+["')]*/g) || [sc.say];
+      const shown = sc.captions && sc.captions.length === said.length ? sc.captions : said;
+      const words = (x) => x.trim().split(/\s+/).length, all = said.reduce((a, x) => a + words(x), 0);
+      const d = Math.max(3, all / 2.5);
+      scenes.push([t, d]);
+      let u = t;
+      said.forEach((x, k) => { const dd = (d * words(x)) / all; cues.push([u, u + dd, shown[k].trim()]); u += dd; });
+      t += d + 0.6;
+    }
+    return { intro: 3, outro: 3.8, total: t + 3.2, scenes, cues };
+  }
+
+  /* A stand-in for the <audio> element when the learner's device reads the narration aloud (speechSynthesis): the
+     same currentTime, paused, playbackRate, play(), pause() and events. The picture keeps to the voice scene by
+     scene: each scene starts when its narration does, and waits at its end until the voice gets there. Without a
+     voice on the device it keeps time on its own, with the captions. */
+  function speechClock(T, scenes, voice = {}) {
+    const ev = new EventTarget(), synth = window.speechSynthesis || null, n = scenes.length;
+    let t = 0, paused = true, rate = 1, last = 0, raf = 0, speaking = -1, done = new Set();
+    const end = T.total - T.outro;
+    const pick = () => {
+      const voices = synth ? synth.getVoices() : [], lang = voice.lang || "en-US";
+      return voices.find((v) => v.lang === lang) || voices.find((v) => v.lang.startsWith(lang.split("-")[0])) || null;
+    };
+    const say = (i) => {
+      if (!synth || i < 0 || i >= n) return;
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(scenes[i].say);
+      u.voice = pick(); u.lang = voice.lang || "en-US"; u.rate = (voice.rate ?? 1) * rate; u.pitch = voice.pitch ?? 1;
+      u.onend = () => { if (speaking === i) { done.add(i); speaking = -1; } };
+      speaking = i;
+      synth.speak(u);
+    };
+    const sceneAt = (x) => { let i = -1; T.scenes.forEach(([a], k) => { if (x >= a - 0.05) i = k; }); return x >= end ? -1 : i; };
+    const frame = (now) => {
+      if (paused) return;
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      let next = t + dt * rate;
+      const i = sceneAt(t);
+      if (synth && i >= 0) {
+        if (speaking !== i && !done.has(i)) say(i);
+        // Wait at the end of a scene until its narration is over; then go straight on to the next one.
+        const stop = i + 1 < n ? T.scenes[i + 1][0] - 0.05 : end;
+        if (!done.has(i) && next > stop) next = stop;
+        if (done.has(i) && next < stop) next = Math.max(next, Math.min(stop + 0.06, next + dt * 3));
+      }
+      t = Math.min(next, T.total);
+      if (t >= T.total) { paused = true; ev.dispatchEvent(new Event("pause")); ev.dispatchEvent(new Event("ended")); return; }
+      raf = requestAnimationFrame(frame);
+    };
+    const clock = {
+      get currentTime() { return t; },
+      set currentTime(x) {
+        synth?.cancel(); speaking = -1; done = new Set([...Array(n).keys()].filter((k) => T.scenes[k][0] + T.scenes[k][1] < x));
+        const i = sceneAt(x); t = i >= 0 ? T.scenes[i][0] : Math.max(0, Math.min(x, T.total));
+        ev.dispatchEvent(new Event("seeked"));
+      },
+      get paused() { return paused; },
+      get playbackRate() { return rate; },
+      set playbackRate(r) { rate = r; if (speaking >= 0) { const i = speaking; done.delete(i); t = T.scenes[i][0]; say(i); } },
+      play() {
+        if (!paused) return Promise.resolve();
+        if (t >= T.total) { t = 0; done = new Set(); }
+        paused = false; last = performance.now();
+        const i = sceneAt(t); if (i >= 0) { done.delete(i); t = T.scenes[i][0]; }
+        ev.dispatchEvent(new Event("play")); raf = requestAnimationFrame(frame);
+        return Promise.resolve();
+      },
+      pause() { if (paused) return; paused = true; synth?.cancel(); speaking = -1; cancelAnimationFrame(raf); ev.dispatchEvent(new Event("pause")); },
+      addEventListener: (k, f) => ev.addEventListener(k, f),
+    };
+    return clock;
+  }
+
   function explainer(box, s, ctx = {}, opts = {}) {
-    const T = s.timing, n = s.scenes.length, render_ = Boolean(opts.render);
+    const device = !s.audio && !opts.render;  // read aloud by the learner's device
+    const T = s.timing || estimate(s), n = s.scenes.length, render_ = Boolean(opts.render);
     const first = (ctx.teacher?.name || "").split(" ")[0];
     box.classList.add(render_ ? "xr" : "xp");
     box.innerHTML = `
@@ -189,8 +269,11 @@
       }
     }
     if (render_) { render(0); return { render, total: T.total }; }
+    if (device) box.classList.add("xp-device");
 
-    const audio = box.querySelector("audio"), play = box.querySelector(".xp-play"), seek = box.querySelector(".xp-seek");
+    const audio = device ? speechClock(T, s.scenes, opts.voice) : box.querySelector("audio");
+    const play = box.querySelector(".xp-play"), seek = box.querySelector(".xp-seek");
+    if (device) box.querySelector("audio")?.remove();
     const now = box.querySelector(".xp-time"), big = box.querySelector(".xp-big");
     let raf = 0;
     const tick = () => { render(audio.currentTime); seek.value = audio.currentTime; now.textContent = clock(audio.currentTime); raf = audio.paused ? 0 : requestAnimationFrame(tick); };
