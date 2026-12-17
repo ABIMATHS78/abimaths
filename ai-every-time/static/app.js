@@ -5244,7 +5244,8 @@ async function padShow(wanted) {
   const offer = padOn(p.offer) ? p.offer : null, code = offer?.code || "";
   // Every card leads with a deal: the coupon code; else the deal, which needs no code; else the partner's latest deals.
   const cta = code ? "Copy code & shop" : offer ? "Claim the deal" : "Show me the deals";
-  const title = offer?.headline || `Latest deals at ${p.name}`, about = offer ? p.about : `${p.pitch}.`;
+  // The headline: the offer, else the partner's pitch; under it, two sentences that sell it (partners.json "hook").
+  const title = offer?.headline || p.pitch || `Latest deals at ${p.name}`, about = p.hook || p.about || `${p.pitch}.`;
   const box = code ? `<div class="pad-code"><span class="pad-code-k">Code</span><b class="pad-code-v">${esc(code)}</b><button type="button" class="pad-copy" data-copy>Copy</button></div>`
     : `<div class="pad-code pad-deal"><span class="pad-code-k">${offer ? "Deal" : "Deals"}</span><b class="pad-deal-v">${offer ? "No code needed" : "See what's on sale now"}</b><span class="pad-deal-i" aria-hidden="true">${PAD_TAG}</span></div>`;
   const link = (cls, inner, extra = "") => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="sponsored noopener"${extra}>${inner}</a>`;

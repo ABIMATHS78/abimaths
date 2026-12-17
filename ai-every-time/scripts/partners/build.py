@@ -21,6 +21,9 @@ from pathlib import Path
 import openpyxl
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).parent))
+from hooks import HOOKS  # noqa: E402  (the pitch on each card)
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "static" / "partners"
 CJ_ENDS = "-08:00"  # CJ's start and end dates are midnight Pacific time
@@ -263,7 +266,7 @@ def main(sheet: Path) -> None:
                 offer = {"headline": headline, "code": (row["Coupon code"] or "").strip() or None,
                          "starts": when(row["Valid from"]), "ends": when(row["Expires"])}
         partners.append({
-            "id": pid, "name": shown, "category": label, "group": group, "pitch": pitch, "about": about,
+            "id": pid, "name": shown, "category": label, "group": group, "pitch": pitch, "about": about, "hook": HOOKS[pid],
             "logo": f"/static/partners/logos/{pid}.webp" if r in images else None, "logo_bg": bg,
             "url": row["CJ referral link"], "region": REGIONS.get(name) or region_of(row["Targeted countries"]),
             "weight": WEIGHTS[group], "offer": offer,
