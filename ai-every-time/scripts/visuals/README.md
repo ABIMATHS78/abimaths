@@ -42,6 +42,11 @@ Lesson ids are `course-<course-slug>-<module>-<lesson>`, e.g. `course-feature-en
   - `list`: 2–6 `{text, icon}` with icon `check`, `cross`, `warn`, `tip` or `dot`: rules, pitfalls, a checklist.
   - `definition`: `{term, text, example}`.
   - `table`: 2–4 `columns`, 2–6 `rows`.
+- Layout: `code`, `blocks` and `table` panels always take the full width and the rest sit two to a row, so an odd
+  number of half-width panels leaves a hole: make one `wide`. Keep text short where space is fixed: `blocks` cell
+  labels about 6 characters when a row has more than 4 cells (else `"show_text": false` and let the legend
+  explain; cells stretch, so 2 cells look as wide as 7), `stats` values about 6 characters (words go in the label),
+  and a `hook`'s `big` about 8 characters. `preview.js` flags what doesn't fit.
 - Tones: `brand` (violet, the main thing), `accent` (coral, the highlighted or tested part), `good` (green), `bad`
   (red), `warn` (amber), `info` (sky), `muted` (grey). Use them consistently: good is good, bad is bad.
 

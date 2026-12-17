@@ -1,0 +1,2556 @@
+{
+ "infographics": {
+  "course-classical-classification-clustering-1-1": {
+   "title": "Logistic regression: probabilities, log-odds and regularisation",
+   "subtitle": "How a weighted sum becomes a probability, what the weights mean, and how C keeps them in check",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "The sigmoid squashes any score into 0 to 1",
+     "items": [
+      {
+       "label": "z = −4",
+       "value": 0.018,
+       "display": "0.018",
+       "tone": "bad"
+      },
+      {
+       "label": "z = −1",
+       "value": 0.269,
+       "display": "0.269",
+       "tone": "warn"
+      },
+      {
+       "label": "z = 0",
+       "value": 0.5,
+       "display": "0.5",
+       "tone": "muted"
+      },
+      {
+       "label": "z = 1",
+       "value": 0.731,
+       "display": "0.731",
+       "tone": "info"
+      },
+      {
+       "label": "z = 4",
+       "value": 0.982,
+       "display": "0.982",
+       "tone": "good"
+      }
+     ],
+     "max": 1,
+     "note": "σ(z) = 1 / (1 + e^(−z)). A score of 0 is a coin toss; the log-odds log(p / (1 − p)) give the scores back."
+    },
+    {
+     "type": "definition",
+     "title": "Read a coefficient",
+     "term": "Log-odds and odds ratio",
+     "text": "The score is the log-odds: log(p / (1 − p)) = w · x + b. A coefficient is the change in log-odds when its feature rises by one unit; e to its power multiplies the odds.",
+     "example": "Lab: proline's class-0 coefficient is 0.98 on standardised data, odds x2.67 per standard deviation of proline."
+    },
+    {
+     "type": "stats",
+     "title": "C sets the size of the weights (wine data)",
+     "items": [
+      {
+       "value": "0.25",
+       "label": "largest coefficient at C = 0.01: strong penalty, simple model",
+       "tone": "muted"
+      },
+      {
+       "value": "1.14",
+       "label": "largest coefficient at C = 1, the default",
+       "tone": "brand"
+      },
+      {
+       "value": "3.41",
+       "label": "largest coefficient at C = 100: weak penalty, big weights",
+       "tone": "accent"
+      }
+     ],
+     "note": "C is the inverse of the penalty's strength: smaller C, smaller weights."
+    },
+    {
+     "type": "compare",
+     "title": "Two penalties",
+     "left": {
+      "label": "L2 (the default)",
+      "tone": "brand",
+      "points": [
+       "Shrinks every coefficient towards zero",
+       "Keeps all 13 wine features in play"
+      ]
+     },
+     "right": {
+      "label": "L1",
+      "tone": "accent",
+      "points": [
+       "Sets some coefficients exactly to zero: feature selection",
+       "l1_ratio=1 in scikit-learn 1.8+ (earlier: penalty='l1'), with solver='saga'",
+       "Lab: 6, 10 and 14 of 39 non-zero at C = 0.05, 0.2 and 1"
+      ]
+     }
+    },
+    {
+     "type": "code",
+     "title": "In scikit-learn",
+     "lang": "python",
+     "code": "from sklearn.datasets import load_wine\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nwine = load_wine()\nmodel = make_pipeline(StandardScaler(),\n                      LogisticRegression(C=1, max_iter=5000))\nmodel.fit(wine.data, wine.target)\nprint(model.predict_proba(wine.data[:3]).round(3))  # rows sum to 1\nprint(model[-1].coef_.shape)  # (3, 13): one vector per class",
+     "highlight": [
+      "StandardScaler()",
+      "max_iter=5000"
+     ]
+    }
+   ],
+   "takeaway": "Sigmoid for probabilities, coefficients as log-odds, C for complexity: and always scale in a pipeline."
+  },
+  "course-classical-classification-clustering-1-2": {
+   "title": "k-nearest neighbours: distance metrics, k and weights",
+   "subtitle": "Classify by a vote of the closest examples, and tune what 'closest' and 'vote' mean",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "Two distances between (0, 0) and (3, 4)",
+     "items": [
+      {
+       "value": "5.0",
+       "label": "Euclidean: Minkowski with p=2, the default",
+       "tone": "brand"
+      },
+      {
+       "value": "7",
+       "label": "Manhattan: p=1, the sum of absolute differences",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "k and vote weights, 5-fold accuracy (wine)",
+     "columns": [
+      "k",
+      "uniform",
+      "distance"
+     ],
+     "rows": [
+      [
+       "1",
+       "0.955",
+       "0.955"
+      ],
+      [
+       "15",
+       "0.967",
+       "0.961"
+      ],
+      [
+       "51",
+       "0.961",
+       "0.972"
+      ]
+     ],
+     "note": "Small k: low bias, high variance. At k=51, weights='distance' (votes in proportion to 1/distance) stops the crowd washing out the local pattern."
+    },
+    {
+     "type": "bars",
+     "title": "Irrelevant features crowd the distances",
+     "items": [
+      {
+       "label": "wine, 13 features, k=15",
+       "value": 96.7,
+       "display": "0.967",
+       "tone": "good"
+      },
+      {
+       "label": "plus 50 columns of random noise",
+       "value": 91.6,
+       "display": "0.916",
+       "tone": "bad"
+      }
+     ],
+     "max": 100,
+     "note": "Every feature counts in the distance, useful or not."
+    },
+    {
+     "type": "code",
+     "title": "Tune k and weights with cross-validation",
+     "lang": "python",
+     "code": "from sklearn.datasets import load_wine\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nX, y = load_wine(return_X_y=True)\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nfor k in (1, 15, 51):\n    for weights in (\"uniform\", \"distance\"):\n        model = make_pipeline(StandardScaler(),\n            KNeighborsClassifier(n_neighbors=k, weights=weights))\n        print(k, weights, cross_val_score(model, X, y, cv=cv).mean())",
+     "highlight": [
+      "make_pipeline(StandardScaler(),",
+      "weights=weights"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Rules of thumb",
+     "items": [
+      {
+       "text": "Keep the scaler inside the pipeline, so each fold is scaled on its own training part.",
+       "icon": "check"
+      },
+      {
+       "text": "Tune k, the metric and the weights together.",
+       "icon": "tip"
+      },
+      {
+       "text": "Drop features that don't help: they add noise to every distance.",
+       "icon": "warn"
+      },
+      {
+       "text": "Prediction compares each query with the training set: best for small to medium data.",
+       "icon": "dot"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "k-NN is only as good as its distances: scale, tune k with its metric and weights, and drop the noise."
+  },
+  "course-classical-classification-clustering-1-3": {
+   "title": "Comparing classifiers: ROC curves and AUC",
+   "subtitle": "Rank models by how well they score, not by one threshold, and compare them on the same folds",
+   "panels": [
+    {
+     "type": "table",
+     "title": "Two models, three metrics (10% positives)",
+     "columns": [
+      "Metric",
+      "Logistic",
+      "k-NN"
+     ],
+     "rows": [
+      [
+       "Accuracy",
+       "0.907",
+       "0.912"
+      ],
+      [
+       "ROC AUC",
+       "0.733",
+       "0.892"
+      ],
+      [
+       "Average precision",
+       "0.485",
+       "0.635"
+      ]
+     ],
+     "note": "Accuracy barely beats always saying no and hides the gap; the rankings are very different."
+    },
+    {
+     "type": "definition",
+     "title": "What AUC means",
+     "term": "AUC",
+     "text": "The area under the ROC curve: the probability that a random positive is scored higher than a random negative, whatever threshold you use later.",
+     "example": "0.5 is chance; 1.0 is a perfect ranking."
+    },
+    {
+     "type": "bars",
+     "title": "Reading the logistic model's ROC curve",
+     "items": [
+      {
+       "label": "allow 5% false positives (threshold 0.24)",
+       "value": 49,
+       "display": "49% caught",
+       "tone": "info"
+      },
+      {
+       "label": "allow 10% (threshold 0.189)",
+       "value": 59,
+       "display": "59% caught",
+       "tone": "brand"
+      },
+      {
+       "label": "allow 20% (threshold 0.143)",
+       "value": 67,
+       "display": "67% caught",
+       "tone": "accent"
+      }
+     ],
+     "max": 100,
+     "note": "Each point of the curve is a threshold: true positive rate (recall) against false positive rate."
+    },
+    {
+     "type": "code",
+     "title": "AUC needs scores, not labels",
+     "lang": "python",
+     "code": "from sklearn.metrics import average_precision_score, roc_auc_score\n\nfor name, m in models.items():\n    score = m.predict_proba(X_test)[:, 1]  # probability of class 1\n    print(name,\n          round(roc_auc_score(y_test, score), 3),\n          round(average_precision_score(y_test, score), 3),\n          round(m.score(X_test, y_test), 3))",
+     "highlight": [
+      "predict_proba(X_test)[:, 1]"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Compare fairly",
+     "items": [
+      {
+       "text": "Same folds, same metric: a StratifiedKFold with shuffle=True and a random_state.",
+       "icon": "check"
+      },
+      {
+       "text": "Report the mean and the spread; keep the test set for the final model.",
+       "icon": "check"
+      },
+      {
+       "text": "Rare positives? Average precision shows the difference more clearly than ROC AUC.",
+       "icon": "tip"
+      },
+      {
+       "text": "More than two classes: roc_auc_score(y, proba, multi_class='ovr').",
+       "icon": "dot"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Compare models by ROC AUC or average precision on the same folds; accuracy alone can hide a weak model."
+  },
+  "course-classical-classification-clustering-2-1": {
+   "title": "Maximum margins and support vectors",
+   "subtitle": "Why an SVM picks the widest street between classes, and how C softens it",
+   "panels": [
+    {
+     "type": "definition",
+     "title": "The idea",
+     "term": "Margin and support vectors",
+     "text": "A linear SVM separates two classes with the hyperplane w · x + b = 0 that leaves the widest margin, 2 / ‖w‖, to the nearest points of each class. Those points, on or inside the margin, are the support vectors.",
+     "example": "Seven points, hard margin: two support vectors, (2.5, 2.5) and (4, 4); w = [0.667 0.667], b = −4.333, margin 2.121."
+    },
+    {
+     "type": "blocks",
+     "title": "Only the points on the margin matter",
+     "legend": {
+      "far": {
+       "label": "beyond the margin",
+       "tone": "muted"
+      },
+      "sv": {
+       "label": "support vector",
+       "tone": "accent"
+      }
+     },
+     "rows": [
+      {
+       "label": "Class 0",
+       "cells": [
+        "far",
+        "far",
+        "far",
+        "sv"
+       ],
+       "value": "−3 … −1"
+      },
+      {
+       "label": "Class 1",
+       "cells": [
+        "sv",
+        "far",
+        "far"
+       ],
+       "value": "1 … 1.67"
+      }
+     ],
+     "show_text": false,
+     "note": "Decision function of the seven points: the support vectors (2.5, 2.5) and (4, 4) sit exactly at −1 and +1. Move any other point, without crossing the margin, and nothing changes."
+    },
+    {
+     "type": "bars",
+     "title": "Lower C, wider margin (seven points)",
+     "items": [
+      {
+       "label": "C = 0.01: 6 support vectors",
+       "value": 18.856,
+       "display": "18.856",
+       "tone": "info"
+      },
+      {
+       "label": "C = 0.1: 4 support vectors",
+       "value": 4.243,
+       "display": "4.243",
+       "tone": "brand"
+      },
+      {
+       "label": "C = 1000: 2 support vectors",
+       "value": 2.121,
+       "display": "2.121",
+       "tone": "accent"
+      }
+     ],
+     "note": "Margin width 2 / ‖w‖. Small C: wide, soft margin, more regularisation. Large C: narrow margin that fits the points harder."
+    },
+    {
+     "type": "code",
+     "title": "Find the support vectors",
+     "lang": "python",
+     "code": "import numpy as np\nfrom sklearn.svm import SVC\n\nX = np.array([[1, 1], [2, 1], [1, 2], [4, 4], [5, 4], [4, 5],\n              [2.5, 2.5]])\ny = np.array([0, 0, 0, 1, 1, 1, 0])\nsvm = SVC(kernel=\"linear\", C=1000).fit(X, y)  # huge C: hard margin\nprint(svm.support_vectors_.tolist(), svm.n_support_)\nprint(2 / np.linalg.norm(svm.coef_))  # margin width: 2.121",
+     "highlight": [
+      "support_vectors_",
+      "n_support_"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Good to know",
+     "items": [
+      {
+       "text": "Soft-margin SVMs minimise the hinge loss, max(0, 1 − y · f(x)): points beyond the margin on the right side cost nothing.",
+       "icon": "dot"
+      },
+      {
+       "text": "SVMs are distance-based: standardise the features.",
+       "icon": "warn"
+      },
+      {
+       "text": "For large data, LinearSVC fits a linear SVM much faster than SVC(kernel='linear').",
+       "icon": "tip"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "The widest margin wins, a few support vectors define it, and C trades its width against training errors."
+  },
+  "course-classical-classification-clustering-2-2": {
+   "title": "The kernel trick",
+   "subtitle": "Curved boundaries from a linear method, and how gamma sets how far each point reaches",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "Two rings, 5-fold accuracy",
+     "items": [
+      {
+       "label": "linear SVM",
+       "value": 54.8,
+       "display": "0.548",
+       "tone": "bad"
+      },
+      {
+       "label": "linear SVM + squared radius feature",
+       "value": 100,
+       "display": "1.0",
+       "tone": "good"
+      },
+      {
+       "label": "RBF SVM",
+       "value": 100,
+       "display": "1.0",
+       "tone": "good"
+      }
+     ],
+     "max": 100,
+     "note": "Add x₁² + x₂² by hand and a straight line works. A kernel computes dot products in that bigger space without building the features."
+    },
+    {
+     "type": "table",
+     "title": "Three kernels: k(x, x′) measures similarity",
+     "columns": [
+      "Kernel",
+      "Formula"
+     ],
+     "rows": [
+      [
+       "Linear",
+       "x · x′"
+      ],
+      [
+       "Polynomial",
+       "(γ x · x′ + coef0)^degree"
+      ],
+      [
+       "RBF (Gaussian), SVC's default",
+       "exp(−γ ‖x − x′‖²)"
+      ]
+     ]
+    },
+    {
+     "type": "stats",
+     "title": "gamma: how far one point's influence reaches",
+     "items": [
+      {
+       "value": "400",
+       "label": "support vectors at gamma 0.01: smooth, underfits (CV 0.68)",
+       "tone": "muted"
+      },
+      {
+       "value": "46",
+       "label": "at gamma 1: a perfect fit on the rings",
+       "tone": "good"
+      },
+      {
+       "value": "258",
+       "label": "at gamma 100: a boundary drawn around single points",
+       "tone": "bad"
+      }
+     ],
+     "note": "The default, gamma='scale', is 1 / (n_features × X.var())."
+    },
+    {
+     "type": "code",
+     "title": "Do by hand what the kernel automates",
+     "lang": "python",
+     "code": "import numpy as np\nfrom sklearn.datasets import make_circles\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.svm import SVC\n\nX, y = make_circles(n_samples=400, noise=0.1, factor=0.4,\n                    random_state=0)\nfor kernel in (\"linear\", \"rbf\"):\n    scores = cross_val_score(SVC(kernel=kernel), X, y, cv=5)\n    print(kernel, scores.mean())  # linear 0.548, rbf 1.0\nr2 = (X ** 2).sum(axis=1, keepdims=True)  # the squared radius\nX2 = np.column_stack([X, r2])\nprint(cross_val_score(SVC(kernel=\"linear\"), X2, y, cv=5).mean())  # 1.0",
+     "highlight": [
+      "r2 = (X ** 2).sum(axis=1, keepdims=True)"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Costs to know",
+     "items": [
+      {
+       "text": "The decision function is a weighted sum of kernel similarities to the support vectors: more of them, slower predictions.",
+       "icon": "dot"
+      },
+      {
+       "text": "SVC's fit time grows at least quadratically with the samples: impractical beyond tens of thousands.",
+       "icon": "warn"
+      },
+      {
+       "text": "LinearSVC or SGDClassifier scale much further.",
+       "icon": "tip"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Kernels give a linear SVM curved boundaries; gamma decides how wiggly they get."
+  },
+  "course-classical-classification-clustering-2-3": {
+   "title": "Tuning C and gamma, and getting probabilities",
+   "subtitle": "Search the two together, then turn SVM scores into probabilities you can use",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "A tuning recipe",
+     "items": [
+      {
+       "title": "Scale in a pipeline",
+       "text": "make_pipeline(StandardScaler(), SVC())"
+      },
+      {
+       "title": "Log-spaced grids",
+       "text": "C from 0.1 to 100, gamma from 0.01 to 10: they interact, so tune them together."
+      },
+      {
+       "title": "Cross-validate",
+       "text": "GridSearchCV with a StratifiedKFold."
+      },
+      {
+       "title": "Calibrate",
+       "text": "Wrap the best model in CalibratedClassifierCV for probabilities."
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Grid search, then calibrate",
+     "lang": "python",
+     "code": "from sklearn.calibration import CalibratedClassifierCV\nfrom sklearn.datasets import make_moons\nfrom sklearn.model_selection import GridSearchCV, StratifiedKFold\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\nX, y = make_moons(n_samples=300, noise=0.25, random_state=0)\ngrid = {\"svc__C\": [0.1, 1, 10, 100], \"svc__gamma\": [0.01, 0.1, 1, 10]}\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\npipe = make_pipeline(StandardScaler(), SVC())\nbest = GridSearchCV(pipe, grid, cv=cv).fit(X, y).best_estimator_\ncalibrated = CalibratedClassifierCV(best, ensemble=False).fit(X, y)\nprint(calibrated.predict_proba(X[:3]).round(3))",
+     "highlight": [
+      "svc__C",
+      "CalibratedClassifierCV(best, ensemble=False)"
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Scores are not probabilities",
+     "left": {
+      "label": "decision_function",
+      "tone": "muted",
+      "points": [
+       "Signed distances from the boundary: 1.38, 1.51, −1.48",
+       "The sign gives the class: 1, 1, 0"
+      ]
+     },
+     "right": {
+      "label": "CalibratedClassifierCV",
+      "tone": "good",
+      "points": [
+       "Learns a mapping from scores to probabilities by internal cross-validation",
+       "Such as 0.987 for class 1",
+       "SVC(probability=True) is deprecated from scikit-learn 1.9"
+      ]
+     }
+    },
+    {
+     "type": "stats",
+     "title": "Lab: tuned on two moons",
+     "items": [
+      {
+       "value": "0.957",
+       "label": "cross-validated accuracy at C = 1, gamma = 10",
+       "tone": "brand"
+      },
+      {
+       "value": "0.944",
+       "label": "on the test set, used once",
+       "tone": "good"
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Multiclass and imbalance",
+     "items": [
+      {
+       "text": "With more than two classes SVC trains one classifier per pair (one-vs-one) and combines their votes.",
+       "icon": "dot"
+      },
+      {
+       "text": "decision_function_shape='ovr', the default, reports one score per class.",
+       "icon": "dot"
+      },
+      {
+       "text": "class_weight='balanced' raises the penalty for errors on rarer classes: a simple first fix.",
+       "icon": "tip"
+      }
+     ]
+    }
+   ],
+   "takeaway": "Tune C and gamma together on log grids, then calibrate when you need probabilities."
+  },
+  "course-classical-classification-clustering-3-1": {
+   "title": "Decision trees: information gain and pruning",
+   "subtitle": "How a tree picks its questions, and how to stop it memorising",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "How a tree grows",
+     "items": [
+      {
+       "title": "Ask",
+       "text": "A yes/no question about one feature, such as proline <= 755."
+      },
+      {
+       "title": "Score",
+       "text": "Keep the split with the largest information gain: the fall in impurity (Gini by default, or entropy)."
+      },
+      {
+       "title": "Repeat",
+       "text": "On each side, until the leaves are pure or a limit stops it."
+      }
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Read a tree",
+     "lang": "python",
+     "code": "from sklearn.datasets import load_wine\nfrom sklearn.tree import DecisionTreeClassifier, export_text\n\nwine = load_wine()\ntree = DecisionTreeClassifier(max_depth=2, random_state=0)\ntree.fit(wine.data, wine.target)\nprint(export_text(tree, feature_names=list(wine.feature_names)))\n# |--- proline <= 755.00 ...",
+     "highlight": [
+      "export_text",
+      "max_depth=2"
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Walking the pruning path (wine data)",
+     "columns": [
+      "ccp_alpha",
+      "Leaves",
+      "CV accuracy"
+     ],
+     "rows": [
+      [
+       "0",
+       "12",
+       "0.888"
+      ],
+      [
+       "0.011",
+       "8",
+       "0.888"
+      ],
+      [
+       "0.0217",
+       "5",
+       "0.877"
+      ],
+      [
+       "0.2054",
+       "2",
+       "0.735"
+      ]
+     ],
+     "note": "Alpha 0.011 removes a third of the leaves for free; 0.2054 prunes too far."
+    },
+    {
+     "type": "stats",
+     "title": "Lab: a round boundary (make_hastie_10_2)",
+     "items": [
+      {
+       "value": "244",
+       "label": "leaves in the unlimited tree: 1.000 on training, 0.749 on test",
+       "tone": "bad"
+      },
+      {
+       "value": "47",
+       "label": "leaves after pruning (ccp_alpha 0.00216): 0.750 on test",
+       "tone": "good"
+      }
+     ],
+     "note": "A fifth of the leaves for the same accuracy."
+    },
+    {
+     "type": "compare",
+     "title": "Strengths and limits",
+     "left": {
+      "label": "Strengths",
+      "tone": "good",
+      "points": [
+       "No scaling needed",
+       "Captures interactions and non-linear effects",
+       "Easy to read with export_text or plot_tree"
+      ]
+     },
+     "right": {
+      "label": "Limits",
+      "tone": "bad",
+      "points": [
+       "Fully grown, it overfits",
+       "Unstable: small changes, a different tree",
+       "Boundaries are axis-aligned steps: round ones are hard"
+      ]
+     },
+     "note": "Pre-prune with max_depth, min_samples_leaf or max_leaf_nodes; post-prune with ccp_alpha chosen by cross-validation.",
+     "wide": true
+    }
+   ],
+   "takeaway": "Trees split on the biggest information gain; prune them with ccp_alpha chosen by cross-validation."
+  },
+  "course-classical-classification-clustering-3-2": {
+   "title": "Random forests: bagging and random features",
+   "subtitle": "Average many different trees to cut variance, and get a test score for free",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "The bootstrap",
+     "items": [
+      {
+       "value": "63%",
+       "label": "of the distinct rows land in a bootstrap sample (0.635 measured; 1 − 1/e ≈ 0.632)",
+       "tone": "brand"
+      },
+      {
+       "value": "≈ 1/3",
+       "label": "of the rows each tree never sees: its out-of-bag rows",
+       "tone": "accent"
+      }
+     ]
+    },
+    {
+     "type": "blocks",
+     "title": "Out-of-bag: each row is scored by the trees that missed it",
+     "legend": {
+      "in": {
+       "label": "in the bootstrap sample",
+       "tone": "brand"
+      },
+      "oob": {
+       "label": "out of bag",
+       "tone": "accent"
+      }
+     },
+     "rows": [
+      {
+       "label": "Tree 1",
+       "cells": [
+        "in",
+        "oob",
+        "in",
+        "in",
+        "oob",
+        "in",
+        "in",
+        "oob",
+        "in"
+       ],
+       "value": ""
+      },
+      {
+       "label": "Tree 2",
+       "cells": [
+        "oob",
+        "in",
+        "in",
+        "oob",
+        "in",
+        "in",
+        "in",
+        "in",
+        "oob"
+       ],
+       "value": ""
+      },
+      {
+       "label": "Tree 3",
+       "cells": [
+        "in",
+        "in",
+        "oob",
+        "in",
+        "in",
+        "oob",
+        "oob",
+        "in",
+        "in"
+       ],
+       "value": ""
+      }
+     ],
+     "show_text": false,
+     "note": "Illustrative: nine rows, three trees. oob_score=True gives a free estimate of test accuracy: 0.96 on the wine data (test 1.0)."
+    },
+    {
+     "type": "bars",
+     "title": "Round boundary, test accuracy (lab)",
+     "items": [
+      {
+       "label": "one pruned tree",
+       "value": 75.0,
+       "display": "0.750",
+       "tone": "muted"
+      },
+      {
+       "label": "bagging trees",
+       "value": 83.8,
+       "display": "0.838",
+       "tone": "brand"
+      },
+      {
+       "label": "random forest",
+       "value": 85.1,
+       "display": "0.851",
+       "tone": "good"
+      }
+     ],
+     "max": 100,
+     "note": "Random features at each split (max_features='sqrt') make the trees less alike, so averaging helps more. 50 and 200 trees score 0.854 and 0.851: more trees level off, they don't overfit."
+    },
+    {
+     "type": "code",
+     "title": "Out-of-bag score and permutation importance",
+     "lang": "python",
+     "code": "from sklearn.ensemble import RandomForestClassifier\nfrom sklearn.inspection import permutation_importance\n\nforest = RandomForestClassifier(n_estimators=300, oob_score=True,\n                                random_state=0).fit(X_train, y_train)\nprint(forest.oob_score_, forest.score(X_test, y_test))  # 0.96 1.0\nresult = permutation_importance(forest, X_test, y_test,\n                                n_repeats=20, random_state=0)\nprint(result.importances_mean)",
+     "highlight": [
+      "oob_score=True",
+      "permutation_importance(forest, X_test, y_test,"
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Which importance to trust",
+     "left": {
+      "label": "Impurity-based",
+      "tone": "warn",
+      "points": [
+       "feature_importances_, computed on training data",
+       "Biased towards features with many distinct values",
+       "Wine: proline first (0.185)"
+      ]
+     },
+     "right": {
+      "label": "Permutation",
+      "tone": "good",
+      "points": [
+       "permutation_importance on held-out data: the score drop when one feature is shuffled",
+       "More trustworthy",
+       "Wine: color_intensity first (0.124)"
+      ]
+     },
+     "wide": true
+    }
+   ],
+   "takeaway": "Bag deep trees, pick random features at each split, read the out-of-bag score and trust permutation importance."
+  },
+  "course-classical-classification-clustering-3-3": {
+   "title": "Boosting, voting and stacking",
+   "subtitle": "Add weak trees one after another to cut bias, and mix different models",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "Boosting stumps on make_hastie_10_2 (learning rate 0.5)",
+     "items": [
+      {
+       "label": "after 1 stump",
+       "value": 0.532,
+       "display": "0.532",
+       "tone": "muted"
+      },
+      {
+       "label": "after 10",
+       "value": 0.676,
+       "display": "0.676",
+       "tone": "info"
+      },
+      {
+       "label": "after 50",
+       "value": 0.833,
+       "display": "0.833",
+       "tone": "brand"
+      },
+      {
+       "label": "after 200",
+       "value": 0.914,
+       "display": "0.914",
+       "tone": "good"
+      },
+      {
+       "label": "after 400",
+       "value": 0.924,
+       "display": "0.924",
+       "tone": "good"
+      }
+     ],
+     "max": 1,
+     "note": "Each new small tree fits the gradient of the loss (for squared error, the residuals) and is added, scaled by the learning rate."
+    },
+    {
+     "type": "compare",
+     "title": "Two ways to combine trees",
+     "left": {
+      "label": "Bagging and forests",
+      "tone": "brand",
+      "points": [
+       "Mainly reduce variance",
+       "Average deep, noisy trees"
+      ]
+     },
+     "right": {
+      "label": "Boosting",
+      "tone": "accent",
+      "points": [
+       "Mainly reduces bias",
+       "Adds up shallow, weak trees, each correcting the last",
+       "Often strongest on tabular data, but needs more tuning"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "Mixing different models (wine, 5-fold)",
+     "columns": [
+      "Model",
+      "CV accuracy"
+     ],
+     "rows": [
+      [
+       "Logistic regression",
+       "0.983"
+      ],
+      [
+       "k-NN",
+       "0.961"
+      ],
+      [
+       "Random forest",
+       "0.972"
+      ],
+      [
+       "Soft voting",
+       "0.977"
+      ],
+      [
+       "Stacking",
+       "0.983"
+      ]
+     ],
+     "note": "On easy data a combination can't beat its best member by much. Voting and stacking help most when the models make different mistakes."
+    },
+    {
+     "type": "code",
+     "title": "Watch the ensemble grow",
+     "lang": "python",
+     "code": "from sklearn.ensemble import GradientBoostingClassifier\n\ngb = GradientBoostingClassifier(n_estimators=400, max_depth=1,\n                                learning_rate=0.5, random_state=0)\ngb.fit(X_train, y_train)\nfor i, pred in enumerate(gb.staged_predict(X_test), 1):\n    if i in (1, 10, 50, 200, 400):\n        print(i, round((pred == y_test).mean(), 3))",
+     "highlight": [
+      "max_depth=1",
+      "staged_predict"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "In practice",
+     "items": [
+      {
+       "text": "Smaller learning rates need more trees and usually generalise better.",
+       "icon": "tip"
+      },
+      {
+       "text": "HistGradientBoostingClassifier bins each feature into at most 255 bins: fast on large data.",
+       "icon": "check"
+      },
+      {
+       "text": "It handles missing values natively, with early stopping on automatically above 10,000 samples.",
+       "icon": "check"
+      },
+      {
+       "text": "Voting averages votes or probabilities (voting='soft'); stacking trains a final model on cross-validated predictions.",
+       "icon": "dot"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Bagging averages away variance, boosting adds away bias, and voting or stacking mixes models that err differently."
+  },
+  "course-classical-classification-clustering-4-1": {
+   "title": "How k-means works, and how to use it well",
+   "subtitle": "Find groups in unlabelled data: run k-means properly and describe what it found",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "The k-means loop",
+     "items": [
+      {
+       "title": "Start",
+       "text": "Choose K. k-means++ (the default) spreads out the starting centroids."
+      },
+      {
+       "title": "Assign",
+       "text": "Each point joins its nearest centroid."
+      },
+      {
+       "title": "Update",
+       "text": "Each centroid moves to the mean of its points."
+      },
+      {
+       "title": "Repeat",
+       "text": "Until nothing moves. n_init runs several starts and keeps the lowest inertia."
+      }
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "Unscaled, one feature takes over",
+     "items": [
+      {
+       "label": "passes per 90 minutes",
+       "value": 17.0,
+       "display": "17.0",
+       "tone": "bad"
+      },
+      {
+       "label": "each of the other five stats",
+       "value": 1.34,
+       "display": "0.73–1.34",
+       "tone": "muted"
+      }
+     ],
+     "note": "Standard deviations in the player data. Unscaled clusters sit at about 20, 33, 48 and 67 passes: slices of one feature."
+    },
+    {
+     "type": "compare",
+     "title": "Scaling decides what the clusters mean (lab)",
+     "left": {
+      "label": "Unscaled",
+      "tone": "bad",
+      "points": [
+       "Clusters are mostly slices of passes",
+       "Adjusted Rand index with the true roles: 0.496"
+      ]
+     },
+     "right": {
+      "label": "Standardised",
+      "tone": "good",
+      "points": [
+       "Each role falls almost entirely in one cluster",
+       "Adjusted Rand index: 0.945"
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "title": "Profile the clusters in real units (lab)",
+     "columns": [
+      "What stands out",
+      "Size",
+      "A name to check"
+     ],
+     "rows": [
+      [
+       "62.5 passes",
+       "about 60",
+       "the passers"
+      ],
+      [
+       "3.2 tackles, 3.4 aerial duels won",
+       "about 60",
+       "defenders"
+      ],
+      [
+       "3.2 shots",
+       "about 60",
+       "strikers"
+      ],
+      [
+       "3.3 dribbles",
+       "about 60",
+       "dribblers"
+      ]
+     ],
+     "note": "Cluster numbers are arbitrary. Read the centres with inverse_transform, per 90 minutes, and name the cluster before you peek at the roles."
+    },
+    {
+     "type": "code",
+     "title": "Scale, cluster, read the centres",
+     "lang": "python",
+     "code": "import pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.preprocessing import StandardScaler\n\ndf = pd.read_csv(\"players.csv\")\nX = df[[\"passes\", \"tackles\", \"shots\", \"dribbles\", \"aerials_won\",\n        \"key_passes\"]]\nscaler = StandardScaler().fit(X)\nkm = KMeans(n_clusters=4, n_init=10, random_state=0)\nkm.fit(scaler.transform(X))\ncentres = scaler.inverse_transform(km.cluster_centers_)\nprint(pd.DataFrame(centres, columns=X.columns).round(1))",
+     "highlight": [
+      "StandardScaler().fit(X)",
+      "n_init=10",
+      "inverse_transform"
+     ]
+    }
+   ],
+   "takeaway": "Scale first, start well (k-means++ and n_init), then describe clusters in real units with names someone can check."
+  },
+  "course-classical-classification-clustering-4-2": {
+   "title": "Choosing K: the elbow and the silhouette",
+   "subtitle": "Two ways to pick the number of clusters, and what to do when they disagree",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "The elbow: inertia by K (lab players)",
+     "items": [
+      {
+       "label": "K = 1",
+       "value": 1440.0,
+       "display": "1440.0",
+       "tone": "muted"
+      },
+      {
+       "label": "K = 2",
+       "value": 830.6,
+       "display": "830.6",
+       "tone": "muted"
+      },
+      {
+       "label": "K = 3",
+       "value": 588.5,
+       "display": "588.5",
+       "tone": "muted"
+      },
+      {
+       "label": "K = 4",
+       "value": 385.9,
+       "display": "385.9",
+       "tone": "accent"
+      },
+      {
+       "label": "K = 5",
+       "value": 352.1,
+       "display": "352.1",
+       "tone": "muted"
+      }
+     ],
+     "note": "Inertia always falls as K grows, so its minimum can't choose K. Look for the bend: here at K = 4, where the silhouette also peaks (0.436)."
+    },
+    {
+     "type": "definition",
+     "title": "The silhouette",
+     "term": "s = (b − a) / max(a, b)",
+     "text": "a is a sample's mean distance to its own cluster, b to the nearest other cluster. silhouette_score averages it over all samples (K ≥ 2); higher is better.",
+     "example": "Near 1: well inside its cluster. Near 0: on a border. Below 0: probably in the wrong one."
+    },
+    {
+     "type": "compare",
+     "title": "They can disagree: three blobs, two close together",
+     "left": {
+      "label": "Elbow",
+      "tone": "brand",
+      "points": [
+       "Inertia falls steeply from 3740.4 at K = 2 to 1367.2 at K = 3, then slowly",
+       "Points at K = 3"
+      ]
+     },
+     "right": {
+      "label": "Silhouette",
+      "tone": "warn",
+      "points": [
+       "Highest at K = 2 (0.748)",
+       "Merges the two close blobs"
+      ]
+     },
+     "note": "Use domain sense too: clusters must be useful to someone and stable across random starts and samples."
+    },
+    {
+     "type": "stats",
+     "title": "When true groups are known: adjusted Rand index",
+     "items": [
+      {
+       "value": "0.97",
+       "label": "K = 3 against the true blobs: it recovers them",
+       "tone": "good"
+      },
+      {
+       "value": "−0.002",
+       "label": "random labels: about 0",
+       "tone": "muted"
+      }
+     ],
+     "note": "1 means the same groups, whatever their numbers."
+    },
+    {
+     "type": "code",
+     "title": "Score K = 2 to 6",
+     "lang": "python",
+     "code": "from sklearn.cluster import KMeans\nfrom sklearn.datasets import make_blobs\nfrom sklearn.metrics import silhouette_score\n\nX, true = make_blobs(n_samples=500, centers=3, cluster_std=1.2,\n                     random_state=1)\nfor k in range(2, 7):\n    km = KMeans(n_clusters=k, n_init=10, random_state=0).fit(X)\n    print(k, round(km.inertia_, 1), silhouette_score(X, km.labels_))",
+     "highlight": [
+      "km.inertia_",
+      "silhouette_score(X, km.labels_)"
+     ]
+    }
+   ],
+   "takeaway": "Read the elbow and the silhouette together, check with known groups when you have them, and keep clusters useful."
+  },
+  "course-classical-classification-clustering-4-3": {
+   "title": "When k-means fails, and alternatives",
+   "subtitle": "Spot data k-means can't cluster, and reach for DBSCAN, hierarchical clustering or mixtures",
+   "panels": [
+    {
+     "type": "list",
+     "title": "Where k-means breaks",
+     "items": [
+      {
+       "text": "Long, curved, nested or very unequal clusters: every point goes to its nearest centroid.",
+       "icon": "cross"
+      },
+      {
+       "text": "Every point is forced into some cluster, even outliers.",
+       "icon": "cross"
+      },
+      {
+       "text": "Outliers pull centroids towards themselves.",
+       "icon": "warn"
+      },
+      {
+       "text": "It assumes compact, roughly round clusters of similar size and spread.",
+       "icon": "check"
+      }
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "Two moons: adjusted Rand index with the true moons",
+     "items": [
+      {
+       "label": "k-means, K = 2",
+       "value": 0.475,
+       "display": "0.475",
+       "tone": "bad"
+      },
+      {
+       "label": "DBSCAN, eps 0.3",
+       "value": 1.0,
+       "display": "1.0",
+       "tone": "good"
+      },
+      {
+       "label": "single linkage",
+       "value": 1.0,
+       "display": "1.0",
+       "tone": "good"
+      }
+     ],
+     "max": 1,
+     "note": "k-means cuts the moons with a straight line; the other two follow the shapes."
+    },
+    {
+     "type": "stats",
+     "title": "DBSCAN's eps on the moons (min_samples 5)",
+     "items": [
+      {
+       "value": "6",
+       "label": "clusters at eps 0.05, with 367 of 400 points called noise",
+       "tone": "warn"
+      },
+      {
+       "value": "2",
+       "label": "clusters at eps 0.3: the two moons, no noise",
+       "tone": "good"
+      },
+      {
+       "value": "1",
+       "label": "cluster at eps 1.0: everything merged",
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Alternatives",
+     "columns": [
+      "Method",
+      "Needs",
+      "Gives"
+     ],
+     "rows": [
+      [
+       "DBSCAN",
+       "eps, min_samples",
+       "clusters of any shape; noise labelled −1"
+      ],
+      [
+       "Agglomerative",
+       "a linkage: ward, average, complete, single",
+       "merges step by step; a dendrogram"
+      ],
+      [
+       "GaussianMixture",
+       "a number of components",
+       "elliptical clusters, a probability per cluster"
+      ]
+     ]
+    },
+    {
+     "type": "code",
+     "title": "DBSCAN on two moons",
+     "lang": "python",
+     "code": "from sklearn.cluster import DBSCAN\nfrom sklearn.datasets import make_moons\nfrom sklearn.metrics import adjusted_rand_score\nfrom sklearn.preprocessing import StandardScaler\n\nX, y = make_moons(n_samples=400, noise=0.06, random_state=0)\nX = StandardScaler().fit_transform(X)\nlabels = DBSCAN(eps=0.3, min_samples=5).fit_predict(X)\nprint(adjusted_rand_score(y, labels), sorted(set(labels.tolist())))",
+     "highlight": [
+      "DBSCAN(eps=0.3, min_samples=5)"
+     ],
+     "note": "Prints 1.0 [0, 1]: two clusters and no noise (−1)."
+    }
+   ],
+   "takeaway": "k-means wants round blobs; for shapes, noise or soft membership, use DBSCAN, linkage clustering or a Gaussian mixture."
+  },
+  "course-classical-classification-clustering-5-1": {
+   "title": "What PCA finds",
+   "subtitle": "Principal components as directions of maximum variance, and how to read them",
+   "panels": [
+    {
+     "type": "steps",
+     "title": "How PCA finds its axes",
+     "items": [
+      {
+       "title": "Centre",
+       "text": "Subtract each feature's mean."
+      },
+      {
+       "title": "Covariance",
+       "text": "Work from the covariance matrix of the features."
+      },
+      {
+       "title": "Eigenvectors",
+       "text": "Its eigenvectors are the components; the eigenvalues, explained_variance_, rank them."
+      },
+      {
+       "title": "Project",
+       "text": "Keep the first few: as much of the spread as any linear projection can."
+      }
+     ],
+     "note": "scikit-learn computes the same thing with the singular value decomposition."
+    },
+    {
+     "type": "stats",
+     "title": "Two correlated features",
+     "items": [
+      {
+       "value": "95.2%",
+       "label": "of the variance on PC1, along the shared trend (0.877, 0.48)",
+       "tone": "brand"
+      },
+      {
+       "value": "1.331",
+       "label": "PC1's explained variance: the covariance matrix's top eigenvalue",
+       "tone": "info"
+      },
+      {
+       "value": "0.067",
+       "label": "PC2's: all that's left across the trend",
+       "tone": "muted"
+      }
+     ]
+    },
+    {
+     "type": "compare",
+     "title": "Standardise first when units differ (player data)",
+     "left": {
+      "label": "Raw",
+      "tone": "bad",
+      "points": [
+       "PC1 is almost exactly passes: loading 1.00",
+       "Passes has by far the largest variance, so it takes over"
+      ]
+     },
+     "right": {
+      "label": "Standardised",
+      "tone": "good",
+      "points": [
+       "Tackles and passes against shots, dribbles and key passes",
+       "A defending-to-attacking axis"
+      ]
+     }
+    },
+    {
+     "type": "code",
+     "title": "Components and their shares",
+     "lang": "python",
+     "code": "import numpy as np\nfrom sklearn.decomposition import PCA\n\nrng = np.random.default_rng(0)\nx = rng.normal(size=300)\nX = np.column_stack([x, 0.5 * x + rng.normal(scale=0.3, size=300)])\npca = PCA().fit(X)\nprint(pca.components_.round(3))  # loadings: one row per component\nprint(pca.explained_variance_ratio_.round(3))  # [0.952 0.048]",
+     "highlight": [
+      "components_",
+      "explained_variance_ratio_"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Keep in mind",
+     "items": [
+      {
+       "text": "Each component is a linear combination of the features; its weights, the loadings, are in components_.",
+       "icon": "dot"
+      },
+      {
+       "text": "PCA is unsupervised: it ignores the labels.",
+       "icon": "warn"
+      },
+      {
+       "text": "It is linear and can miss curved structure.",
+       "icon": "warn"
+      },
+      {
+       "text": "A component's sign is arbitrary: read the pattern, not the sign.",
+       "icon": "tip"
+      }
+     ]
+    }
+   ],
+   "takeaway": "PCA ranks orthogonal directions by variance; standardise first when units differ, then read the loadings."
+  },
+  "course-classical-classification-clustering-5-2": {
+   "title": "Choosing components, compressing data and pipelines",
+   "subtitle": "How many components to keep, what compression loses, and tuning PCA like any hyperparameter",
+   "panels": [
+    {
+     "type": "bars",
+     "title": "Digits (8 × 8 images): components needed",
+     "items": [
+      {
+       "label": "80% of the variance",
+       "value": 13,
+       "display": "13 of 64",
+       "tone": "info"
+      },
+      {
+       "label": "90%",
+       "value": 21,
+       "display": "21 of 64",
+       "tone": "brand"
+      },
+      {
+       "label": "95%",
+       "value": 29,
+       "display": "29 of 64",
+       "tone": "accent"
+      }
+     ],
+     "max": 64,
+     "note": "Read the cumulative explained variance. PCA(n_components=0.95) picks the count for you: 29 components, 0.955 kept."
+    },
+    {
+     "type": "steps",
+     "title": "Compress and reconstruct",
+     "items": [
+      {
+       "title": "Images",
+       "text": "1797 × 64 pixel values, from 0 to 16"
+      },
+      {
+       "title": "transform",
+       "text": "1797 × 29: each image as 29 numbers"
+      },
+      {
+       "title": "inverse_transform",
+       "text": "Back to 1797 × 64"
+      },
+      {
+       "title": "Measure the loss",
+       "text": "Mean squared reconstruction error: 0.849"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "What fewer components cost (lab)",
+     "columns": [
+      "Components",
+      "Reconstruction error",
+      "Accuracy"
+     ],
+     "rows": [
+      [
+       "5",
+       "8.54",
+       "0.823"
+      ],
+      [
+       "10",
+       "4.91",
+       "0.888"
+      ],
+      [
+       "20",
+       "1.98",
+       "0.895"
+      ],
+      [
+       "40",
+       "0.22",
+       "0.910"
+      ],
+      [
+       "all 64",
+       "0",
+       "0.915"
+      ]
+     ],
+     "note": "Logistic regression, cross-validated. Fewer features save time and memory and can remove noise, at a small cost in accuracy."
+    },
+    {
+     "type": "code",
+     "title": "Tune n_components in a pipeline",
+     "lang": "python",
+     "code": "from sklearn.datasets import load_digits\nfrom sklearn.decomposition import PCA\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import GridSearchCV\nfrom sklearn.pipeline import make_pipeline\n\nX, y = load_digits(return_X_y=True)\nprint(PCA(n_components=0.95).fit(X).n_components_)  # 29\npipe = make_pipeline(PCA(), LogisticRegression(max_iter=5000))\ngrid = {\"pca__n_components\": [10, 20, 30, 40]}\nsearch = GridSearchCV(pipe, grid, cv=5).fit(X, y)\nprint(search.best_params_, search.best_score_)  # 30 components, 0.91",
+     "highlight": [
+      "n_components=0.95",
+      "pca__n_components"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Rules",
+     "items": [
+      {
+       "text": "Put PCA inside the pipeline, so it is fitted on the training folds only.",
+       "icon": "check"
+      },
+      {
+       "text": "Tune n_components with GridSearchCV like any other hyperparameter.",
+       "icon": "tip"
+      },
+      {
+       "text": "whiten=True rescales components to unit variance, but also amplifies the noise in the small ones.",
+       "icon": "warn"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Keep enough components for the variance you need, measure what's lost, and tune the count inside a pipeline."
+  },
+  "course-classical-classification-clustering-5-3": {
+   "title": "Seeing high-dimensional data",
+   "subtitle": "Map data in two dimensions with PCA or t-SNE, and know what a map can and can't tell you",
+   "panels": [
+    {
+     "type": "stats",
+     "title": "Digits on two components",
+     "items": [
+      {
+       "value": "14.9%",
+       "label": "of the variance on PC1",
+       "tone": "brand"
+      },
+      {
+       "value": "13.6%",
+       "label": "on PC2",
+       "tone": "info"
+      }
+     ],
+     "note": "Enough for some digits to form clear groups (0s near (2.0, −21.1), 1s near (5.4, 12.7)) while others overlap."
+    },
+    {
+     "type": "compare",
+     "title": "Name the axes from the loadings: PC1 of the players",
+     "left": {
+      "label": "Defending side",
+      "tone": "info",
+      "points": [
+       "tackles 0.50",
+       "passes 0.35",
+       "aerial duels won 0.33"
+      ]
+     },
+     "right": {
+      "label": "Attacking side",
+      "tone": "accent",
+      "points": [
+       "dribbles −0.45",
+       "shots −0.42",
+       "key passes −0.37"
+      ]
+     },
+     "note": "Standardised lab data; two components keep 0.499 and 0.276 of the variance."
+    },
+    {
+     "type": "table",
+     "title": "Two kinds of map",
+     "columns": [
+      "Aspect",
+      "PCA",
+      "t-SNE"
+     ],
+     "rows": [
+      [
+       "Kind",
+       "linear projection",
+       "non-linear map"
+      ],
+      [
+       "Keeps",
+       "as much variance as possible",
+       "near neighbours together"
+      ],
+      [
+       "Distances between groups",
+       "follow the components",
+       "mean little, as do cluster sizes"
+      ],
+      [
+       "New points",
+       "transform",
+       "no transform method"
+      ],
+      [
+       "Changes with",
+       "nothing: it's fixed",
+       "perplexity and random_state"
+      ]
+     ]
+    },
+    {
+     "type": "code",
+     "title": "Two maps of the digits",
+     "lang": "python",
+     "code": "from sklearn.datasets import load_digits\nfrom sklearn.decomposition import PCA\nfrom sklearn.manifold import TSNE\n\nX, y = load_digits(return_X_y=True)\npca = PCA(n_components=2).fit(X)\ntwo = pca.transform(X)\nprint(pca.explained_variance_ratio_.round(3))  # [0.149 0.136]\nembedded = TSNE(n_components=2, perplexity=30,\n                random_state=0).fit_transform(X)\nprint(embedded.shape, hasattr(TSNE(), \"transform\"))  # (1797, 2) False",
+     "highlight": [
+      "perplexity=30",
+      "hasattr(TSNE(), \"transform\")"
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Using maps well",
+     "items": [
+      {
+       "text": "Use maps to explore data and check clusters and labels.",
+       "icon": "check"
+      },
+      {
+       "text": "Don't put t-SNE inside a model: it can't place new points.",
+       "icon": "cross"
+      },
+      {
+       "text": "A map is not evidence on its own: confirm it with numbers, such as cross-validated scores.",
+       "icon": "warn"
+      }
+     ],
+     "wide": true
+    }
+   ],
+   "takeaway": "Map with PCA for a fixed, readable view and t-SNE for neighbourhoods, then confirm what you see with numbers."
+  }
+ },
+ "explainers": {
+  "course-classical-classification-clustering-1-1": {
+   "title": "Logistic regression",
+   "subtitle": "From a weighted sum to a probability you can read",
+   "scenes": [
+    {
+     "heading": "Every shot has a number",
+     "say": "In football, every shot gets a number between zero and one: how likely it is to become a goal. That's a probability. One classic way to get one is logistic regression. And despite its name, it's a classifier.",
+     "visual": {
+      "type": "hook",
+      "big": "xG",
+      "text": "Every shot gets a probability of becoming a goal. Where does that number come from?",
+      "tone": "accent"
+     }
+    },
+    {
+     "heading": "Scores aren't probabilities",
+     "say": "A model starts with a weighted sum of the features: a score. That score can be minus four, or plus forty. A probability has to stay between zero and one. So we need a bridge.",
+     "visual": {
+      "type": "statement",
+      "text": "A score can be any number. A probability must stay between 0 and 1.",
+      "sub": "The score: z = w · x + b"
+     }
+    },
+    {
+     "heading": "The sigmoid",
+     "say": "The sigmoid is that bridge. Minus four becomes almost zero. Minus one, about a quarter. Zero is exactly one half. Plus one, about three quarters. And plus four is nearly certain.",
+     "visual": {
+      "type": "bars",
+      "title": "The sigmoid squashes any score into 0 to 1",
+      "items": [
+       {
+        "label": "z = −4",
+        "value": 0.018,
+        "display": "0.018",
+        "tone": "bad"
+       },
+       {
+        "label": "z = −1",
+        "value": 0.269,
+        "display": "0.269",
+        "tone": "warn"
+       },
+       {
+        "label": "z = 0",
+        "value": 0.5,
+        "display": "0.5",
+        "tone": "muted"
+       },
+       {
+        "label": "z = 1",
+        "value": 0.731,
+        "display": "0.731",
+        "tone": "info"
+       },
+       {
+        "label": "z = 4",
+        "value": 0.982,
+        "display": "0.982",
+        "tone": "good"
+       }
+      ],
+      "max": 1,
+      "note": "σ(z) = 1 / (1 + e^(−z)). A score of 0 is a coin toss; the log-odds log(p / (1 − p)) give the scores back."
+     }
+    },
+    {
+     "heading": "Reading the weights",
+     "say": "Run the sigmoid backwards, and the score is the log-odds. So each coefficient is a change in log-odds. Raise e to its power for an odds ratio. In the wine lab, one standard deviation more proline multiplies the odds by two point six seven.",
+     "visual": {
+      "type": "definition",
+      "title": "",
+      "term": "Log-odds and odds ratio",
+      "text": "log(p / (1 − p)) = w · x + b. A coefficient is the change in log-odds per unit of its feature; e to its power multiplies the odds.",
+      "example": "Proline, class 0: coefficient 0.98, odds x2.67 per standard deviation."
+     },
+     "captions": [
+      "Run the sigmoid backwards, and the score is the log-odds.",
+      "So each coefficient is a change in log-odds.",
+      "Raise e to its power for an odds ratio.",
+      "In the wine lab, one standard deviation more proline multiplies the odds by 2.67."
+     ]
+    },
+    {
+     "heading": "C keeps it simple",
+     "say": "There's also C, the inverse of the penalty's strength. At C equal to point zero one, the largest weight is point two five. At one, it's one point one four. At a hundred, three point four one. Smaller C, simpler model.",
+     "visual": {
+      "type": "stats",
+      "title": "C sets the size of the weights (wine data)",
+      "items": [
+       {
+        "value": "0.25",
+        "label": "largest coefficient at C = 0.01: strong penalty, simple model",
+        "tone": "muted"
+       },
+       {
+        "value": "1.14",
+        "label": "largest coefficient at C = 1, the default",
+        "tone": "brand"
+       },
+       {
+        "value": "3.41",
+        "label": "largest coefficient at C = 100: weak penalty, big weights",
+        "tone": "accent"
+       }
+      ],
+      "note": "C is the inverse of the penalty's strength: smaller C, smaller weights."
+     },
+     "captions": [
+      "There's also C, the inverse of the penalty's strength.",
+      "At C = 0.01, the largest weight is 0.25.",
+      "At 1, it's 1.14.",
+      "At 100, 3.41.",
+      "Smaller C, simpler model."
+     ]
+    },
+    {
+     "heading": "L2 or L1",
+     "say": "The penalty comes in two flavours. L2 shrinks every weight towards zero. L1 sets some exactly to zero, so it picks features for you.",
+     "visual": {
+      "type": "compare",
+      "title": "Two penalties",
+      "left": {
+       "label": "L2 (the default)",
+       "tone": "brand",
+       "points": [
+        "Shrinks every coefficient towards zero",
+        "Keeps all 13 wine features in play"
+       ]
+      },
+      "right": {
+       "label": "L1",
+       "tone": "accent",
+       "points": [
+        "Sets some coefficients exactly to zero: feature selection",
+        "l1_ratio=1 in scikit-learn 1.8+ (earlier: penalty='l1'), with solver='saga'",
+        "Lab: 6, 10 and 14 of 39 non-zero at C = 0.05, 0.2 and 1"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In scikit-learn, put a Standard Scaler and Logistic Regression in one pipeline, so the penalty treats features equally. Raise max iter if it warns. With three wine classes, you get one coefficient vector per class.",
+     "visual": {
+      "type": "code",
+      "title": "In scikit-learn",
+      "lang": "python",
+      "code": "from sklearn.datasets import load_wine\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nwine = load_wine()\nmodel = make_pipeline(StandardScaler(),\n                      LogisticRegression(C=1, max_iter=5000))\nmodel.fit(wine.data, wine.target)\nprint(model.predict_proba(wine.data[:3]).round(3))  # rows sum to 1\nprint(model[-1].coef_.shape)  # (3, 13): one vector per class",
+      "highlight": [
+       "StandardScaler()",
+       "max_iter=5000"
+      ]
+     },
+     "captions": [
+      "In scikit-learn, put a StandardScaler and LogisticRegression in one pipeline, so the penalty treats features equally.",
+      "Raise max_iter if it warns.",
+      "With three wine classes, you get one coefficient vector per class."
+     ]
+    },
+    {
+     "heading": "Recap",
+     "say": "So: the sigmoid makes probabilities, coefficients are log-odds, C controls complexity, and scaling comes first. Paso a paso. Step by step.",
+     "visual": {
+      "type": "list",
+      "title": "",
+      "items": [
+       {
+        "text": "The sigmoid turns a score into a probability",
+        "icon": "check"
+       },
+       {
+        "text": "Coefficients are changes in log-odds",
+        "icon": "check"
+       },
+       {
+        "text": "Smaller C, simpler model",
+        "icon": "check"
+       },
+       {
+        "text": "Scale inside the pipeline",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-classical-classification-clustering-2-1": {
+   "title": "Support vector machines",
+   "subtitle": "The widest margin, and the few points that set it",
+   "scenes": [
+    {
+     "heading": "Which line?",
+     "say": "Picture two groups of camera-trap photos on a plot, nicely apart. I could draw many straight lines between them. Every one separates the training points perfectly. So which line should we trust?",
+     "visual": {
+      "type": "hook",
+      "big": "∞ lines",
+      "text": "separate the training points perfectly. Which one should we trust?",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "The widest street",
+     "say": "A support vector machine picks the line with the widest margin: the biggest gap to the nearest points of each class. A wide street leaves room for new photos that land a little off.",
+     "visual": {
+      "type": "statement",
+      "text": "Pick the boundary with the widest margin to the nearest points of each class.",
+      "sub": "Margin width = 2 / ‖w‖"
+     }
+    },
+    {
+     "heading": "Support vectors",
+     "say": "Only the points on the edge of that street matter. They're the support vectors. Move any other point, without crossing the margin, and the boundary doesn't change at all.",
+     "visual": {
+      "type": "blocks",
+      "title": "Only the points on the margin matter",
+      "legend": {
+       "far": {
+        "label": "beyond the margin",
+        "tone": "muted"
+       },
+       "sv": {
+        "label": "support vector",
+        "tone": "accent"
+       }
+      },
+      "rows": [
+       {
+        "label": "Class 0",
+        "cells": [
+         "far",
+         "far",
+         "far",
+         "sv"
+        ],
+        "value": "−3 … −1"
+       },
+       {
+        "label": "Class 1",
+        "cells": [
+         "sv",
+         "far",
+         "far"
+        ],
+        "value": "1 … 1.67"
+       }
+      ],
+      "show_text": false,
+      "note": "Decision function of the seven points: the support vectors (2.5, 2.5) and (4, 4) sit exactly at −1 and +1. Move any other point, without crossing the margin, and nothing changes."
+     }
+    },
+    {
+     "heading": "Seven points",
+     "say": "Take seven points and a hard margin. Scikit-learn finds just two support vectors, one per class. Their decision function is exactly minus one and plus one. And the margin is two point one two wide.",
+     "visual": {
+      "type": "stats",
+      "title": "",
+      "items": [
+       {
+        "value": "2",
+        "label": "support vectors, one per class: (2.5, 2.5) and (4, 4)",
+        "tone": "accent"
+       },
+       {
+        "value": "± 1",
+        "label": "their decision function: on the edges of the margin",
+        "tone": "brand"
+       },
+       {
+        "value": "2.121",
+        "label": "the margin's width, 2 / ‖w‖",
+        "tone": "good"
+       }
+      ]
+     },
+     "captions": [
+      "Take seven points and a hard margin.",
+      "scikit-learn finds just two support vectors, one per class.",
+      "Their decision function is exactly −1 and +1.",
+      "And the margin is 2.12 wide."
+     ]
+    },
+    {
+     "heading": "Soften it with C",
+     "say": "Real photos overlap, so we soften the margin with C. At C equal to point zero one, six support vectors and a very wide margin. At point one, four. At a thousand, just two, and a narrow margin.",
+     "visual": {
+      "type": "bars",
+      "title": "Lower C, wider margin (seven points)",
+      "items": [
+       {
+        "label": "C = 0.01: 6 support vectors",
+        "value": 18.856,
+        "display": "18.856",
+        "tone": "info"
+       },
+       {
+        "label": "C = 0.1: 4 support vectors",
+        "value": 4.243,
+        "display": "4.243",
+        "tone": "brand"
+       },
+       {
+        "label": "C = 1000: 2 support vectors",
+        "value": 2.121,
+        "display": "2.121",
+        "tone": "accent"
+       }
+      ],
+      "note": "Margin width 2 / ‖w‖. Small C: wide, soft margin, more regularisation. Large C: narrow margin that fits the points harder."
+     },
+     "captions": [
+      "Real photos overlap, so we soften the margin with C.",
+      "At C = 0.01, six support vectors and a very wide margin.",
+      "At 0.1, four.",
+      "At 1000, just two, and a narrow margin."
+     ]
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In code, it's S V C with a linear kernel. After fitting, read support vectors and n support. Standardise your features first. And for big data, Linear S V C is much faster.",
+     "visual": {
+      "type": "code",
+      "title": "Find the support vectors",
+      "lang": "python",
+      "code": "import numpy as np\nfrom sklearn.svm import SVC\n\nX = np.array([[1, 1], [2, 1], [1, 2], [4, 4], [5, 4], [4, 5],\n              [2.5, 2.5]])\ny = np.array([0, 0, 0, 1, 1, 1, 0])\nsvm = SVC(kernel=\"linear\", C=1000).fit(X, y)  # huge C: hard margin\nprint(svm.support_vectors_.tolist(), svm.n_support_)\nprint(2 / np.linalg.norm(svm.coef_))  # margin width: 2.121",
+      "highlight": [
+       "support_vectors_",
+       "n_support_"
+      ]
+     },
+     "captions": [
+      "In code, it's SVC with a linear kernel.",
+      "After fitting, read support_vectors_ and n_support_.",
+      "Standardise your features first.",
+      "And for big data, LinearSVC is much faster."
+     ]
+    },
+    {
+     "heading": "Recap",
+     "say": "So: widest margin, a few support vectors, and C to trade width against errors. Pole pole ndio mwendo. Slowly is the way.",
+     "visual": {
+      "type": "list",
+      "title": "",
+      "items": [
+       {
+        "text": "Choose the widest margin",
+        "icon": "check"
+       },
+       {
+        "text": "Support vectors alone define it",
+        "icon": "check"
+       },
+       {
+        "text": "Small C: wider, softer margin",
+        "icon": "check"
+       },
+       {
+        "text": "Standardise first",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-classical-classification-clustering-3-1": {
+   "title": "From trees to forests",
+   "subtitle": "Grow a tree, prune it, then let many trees vote",
+   "scenes": [
+    {
+     "heading": "Twenty questions",
+     "say": "Scouts love yes or no questions. Does he shoot often? Does he win his headers? A decision tree plays exactly that game, one feature at a time.",
+     "visual": {
+      "type": "hook",
+      "big": "Yes / No",
+      "text": "one question about one feature at a time",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "Choosing the question",
+     "say": "At each step, the tree tries the possible questions and keeps the one with the biggest information gain: the biggest fall in impurity. Scikit-learn measures it with Gini by default. Then it asks again on each side.",
+     "visual": {
+      "type": "steps",
+      "title": "",
+      "items": [
+       {
+        "title": "Ask",
+        "text": "A yes/no question about one feature"
+       },
+       {
+        "title": "Score",
+        "text": "Information gain: the fall in Gini impurity"
+       },
+       {
+        "title": "Repeat",
+        "text": "On each side, again"
+       }
+      ]
+     }
+    },
+    {
+     "heading": "A tree memorises",
+     "say": "Left alone, a tree memorises. In the lab's round-boundary data, a full tree scores one hundred percent on training. On the test set, only seventy-five. It grew two hundred forty-four leaves.",
+     "visual": {
+      "type": "bars",
+      "title": "",
+      "items": [
+       {
+        "label": "training accuracy",
+        "value": 100,
+        "display": "1.000",
+        "tone": "warn"
+       },
+       {
+        "label": "test accuracy",
+        "value": 74.9,
+        "display": "0.749",
+        "tone": "bad"
+       }
+      ],
+      "max": 100,
+      "note": "Unlimited tree, 244 leaves, make_hastie_10_2."
+     },
+     "captions": [
+      "Left alone, a tree memorises.",
+      "In the lab's round-boundary data, a full tree scores 100% on training.",
+      "On the test set, only 75%.",
+      "It grew 244 leaves."
+     ]
+    },
+    {
+     "heading": "Prune it",
+     "say": "So we prune. Cost complexity pruning, set by ccp alpha, cuts branches that don't earn their keep. On the wine data, alpha point zero one one cuts twelve leaves to eight, with no loss. Push too far, and two leaves score point seven three five.",
+     "visual": {
+      "type": "table",
+      "title": "Walking the pruning path (wine data)",
+      "columns": [
+       "ccp_alpha",
+       "Leaves",
+       "CV accuracy"
+      ],
+      "rows": [
+       [
+        "0",
+        "12",
+        "0.888"
+       ],
+       [
+        "0.011",
+        "8",
+        "0.888"
+       ],
+       [
+        "0.0217",
+        "5",
+        "0.877"
+       ],
+       [
+        "0.2054",
+        "2",
+        "0.735"
+       ]
+      ],
+      "note": "Alpha 0.011 removes a third of the leaves for free; 0.2054 prunes too far."
+     },
+     "captions": [
+      "So we prune.",
+      "Cost-complexity pruning, set by ccp_alpha, cuts branches that don't earn their keep.",
+      "On the wine data, alpha 0.011 cuts twelve leaves to eight, with no loss.",
+      "Push too far, and two leaves score 0.735."
+     ]
+    },
+    {
+     "heading": "Many trees",
+     "say": "But one tree still struggles with a round boundary. Many trees do better. A pruned tree scores point seven five. Bagging, point eight four. A random forest, point eight five. And boosting small trees, point nine two.",
+     "visual": {
+      "type": "bars",
+      "title": "",
+      "items": [
+       {
+        "label": "one pruned tree",
+        "value": 75.0,
+        "display": "0.750",
+        "tone": "muted"
+       },
+       {
+        "label": "bagging",
+        "value": 83.8,
+        "display": "0.838",
+        "tone": "brand"
+       },
+       {
+        "label": "random forest",
+        "value": 85.1,
+        "display": "0.851",
+        "tone": "good"
+       },
+       {
+        "label": "boosting 500 small trees",
+        "value": 91.8,
+        "display": "0.918",
+        "tone": "good"
+       }
+      ],
+      "max": 100,
+      "note": "Test accuracy on the lab's round boundary."
+     },
+     "captions": [
+      "But one tree still struggles with a round boundary.",
+      "Many trees do better.",
+      "A pruned tree scores 0.75.",
+      "Bagging, 0.84.",
+      "A random forest, 0.85.",
+      "And boosting small trees, 0.92."
+     ]
+    },
+    {
+     "heading": "Read your tree",
+     "say": "And a single tree is easy to read. Print it with export text. On the wine data, its first question is about proline.",
+     "visual": {
+      "type": "code",
+      "title": "Read a tree",
+      "lang": "python",
+      "code": "from sklearn.datasets import load_wine\nfrom sklearn.tree import DecisionTreeClassifier, export_text\n\nwine = load_wine()\ntree = DecisionTreeClassifier(max_depth=2, random_state=0)\ntree.fit(wine.data, wine.target)\nprint(export_text(tree, feature_names=list(wine.feature_names)))\n# |--- proline <= 755.00 ...",
+      "highlight": [
+       "export_text",
+       "max_depth=2"
+      ]
+     },
+     "captions": [
+      "And a single tree is easy to read.",
+      "Print it with export_text.",
+      "On the wine data, its first question is about proline."
+     ]
+    },
+    {
+     "heading": "Recap",
+     "say": "So: split on information gain, prune with alpha chosen by cross-validation, and when one tree isn't enough, grow a forest. Paso a paso. Step by step.",
+     "visual": {
+      "type": "list",
+      "title": "",
+      "items": [
+       {
+        "text": "Split on the biggest information gain",
+        "icon": "check"
+       },
+       {
+        "text": "Prune with ccp_alpha, chosen by cross-validation",
+        "icon": "check"
+       },
+       {
+        "text": "Forests cut variance",
+        "icon": "check"
+       },
+       {
+        "text": "Boosting cuts bias",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-classical-classification-clustering-4-1": {
+   "title": "K-means clustering",
+   "subtitle": "Find playing styles in data with no labels",
+   "scenes": [
+    {
+     "heading": "No labels",
+     "say": "Two hundred forty players. Six statistics each, per ninety minutes. Nobody tells us their roles. Can a model find the playing styles on its own? At my club in Seville, that's a real scouting question.",
+     "visual": {
+      "type": "hook",
+      "big": "240",
+      "text": "made-up players, six stats each, and no labels",
+      "tone": "brand"
+     }
+    },
+    {
+     "heading": "Two steps, repeated",
+     "say": "K-means does it in two steps. Assign each player to the nearest centroid. Then move each centroid to the mean of its players. Repeat until nothing moves. You choose K first, and n init keeps the best of several starts.",
+     "visual": {
+      "type": "steps",
+      "title": "The k-means loop",
+      "items": [
+       {
+        "title": "Start",
+        "text": "Choose K. k-means++ (the default) spreads out the starting centroids."
+       },
+       {
+        "title": "Assign",
+        "text": "Each point joins its nearest centroid."
+       },
+       {
+        "title": "Update",
+        "text": "Each centroid moves to the mean of its points."
+       },
+       {
+        "title": "Repeat",
+        "text": "Until nothing moves. n_init runs several starts and keeps the lowest inertia."
+       }
+      ]
+     },
+     "captions": [
+      "K-means does it in two steps.",
+      "Assign each player to the nearest centroid.",
+      "Then move each centroid to the mean of its players.",
+      "Repeat until nothing moves.",
+      "You choose K first, and n_init keeps the best of several starts."
+     ]
+    },
+    {
+     "heading": "Watch the units",
+     "say": "But watch the units. Passes have a standard deviation of seventeen. The other five stats sit around one. Unscaled, the clusters just slice players by how much they pass. That's a passing table, not a playing style.",
+     "visual": {
+      "type": "bars",
+      "title": "Unscaled, one feature takes over",
+      "items": [
+       {
+        "label": "passes per 90 minutes",
+        "value": 17.0,
+        "display": "17.0",
+        "tone": "bad"
+       },
+       {
+        "label": "each of the other five stats",
+        "value": 1.34,
+        "display": "0.73–1.34",
+        "tone": "muted"
+       }
+      ],
+      "note": "Standard deviations in the player data. Unscaled clusters sit at about 20, 33, 48 and 67 passes: slices of one feature."
+     }
+    },
+    {
+     "heading": "Scale first",
+     "say": "Standardise first, and everything changes. Compared with the true roles, the adjusted Rand index jumps from point five to point nine four five.",
+     "visual": {
+      "type": "stats",
+      "title": "",
+      "items": [
+       {
+        "value": "0.496",
+        "label": "adjusted Rand index with the roles, unscaled",
+        "tone": "bad"
+       },
+       {
+        "value": "0.945",
+        "label": "standardised: each role almost entirely in one cluster",
+        "tone": "good"
+       }
+      ]
+     },
+     "captions": [
+      "Standardise first, and everything changes.",
+      "Compared with the true roles, the adjusted Rand index jumps from 0.5 to 0.945."
+     ]
+    },
+    {
+     "heading": "Name the clusters",
+     "say": "Cluster numbers mean nothing, so read the centres in real units. One cluster makes sixty-two passes. One wins tackles and headers. One shoots, and one dribbles. Give each a name a coach can check, before you peek at the true roles.",
+     "visual": {
+      "type": "table",
+      "title": "Profile the clusters in real units (lab)",
+      "columns": [
+       "What stands out",
+       "Size",
+       "A name to check"
+      ],
+      "rows": [
+       [
+        "62.5 passes",
+        "about 60",
+        "the passers"
+       ],
+       [
+        "3.2 tackles, 3.4 aerial duels won",
+        "about 60",
+        "defenders"
+       ],
+       [
+        "3.2 shots",
+        "about 60",
+        "strikers"
+       ],
+       [
+        "3.3 dribbles",
+        "about 60",
+        "dribblers"
+       ]
+      ],
+      "note": "Cluster numbers are arbitrary. Read the centres with inverse_transform, per 90 minutes, and name the cluster before you peek at the roles."
+     }
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In scikit-learn, fit a Standard Scaler, then K Means with n init equal to ten. To read the centres in passes and tackles, use the scaler's inverse transform.",
+     "visual": {
+      "type": "code",
+      "title": "Scale, cluster, read the centres",
+      "lang": "python",
+      "code": "import pandas as pd\nfrom sklearn.cluster import KMeans\nfrom sklearn.preprocessing import StandardScaler\n\ndf = pd.read_csv(\"players.csv\")\nX = df[[\"passes\", \"tackles\", \"shots\", \"dribbles\", \"aerials_won\",\n        \"key_passes\"]]\nscaler = StandardScaler().fit(X)\nkm = KMeans(n_clusters=4, n_init=10, random_state=0)\nkm.fit(scaler.transform(X))\ncentres = scaler.inverse_transform(km.cluster_centers_)\nprint(pd.DataFrame(centres, columns=X.columns).round(1))",
+      "highlight": [
+       "StandardScaler().fit(X)",
+       "n_init=10",
+       "inverse_transform"
+      ]
+     },
+     "captions": [
+      "In scikit-learn, fit a StandardScaler, then KMeans with n_init=10.",
+      "To read the centres in passes and tackles, use the scaler's inverse_transform."
+     ]
+    },
+    {
+     "heading": "Recap",
+     "say": "So: scale first, start well, read the centres in real units, and give every cluster a name. Paso a paso. Step by step.",
+     "visual": {
+      "type": "list",
+      "title": "",
+      "items": [
+       {
+        "text": "Standardise first",
+        "icon": "check"
+       },
+       {
+        "text": "k-means++ and several starts",
+        "icon": "check"
+       },
+       {
+        "text": "Read centres in real units",
+        "icon": "check"
+       },
+       {
+        "text": "Name clusters someone can check",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "course-classical-classification-clustering-5-1": {
+   "title": "Principal components",
+   "subtitle": "Many features, a few directions that matter",
+   "scenes": [
+    {
+     "heading": "So many numbers",
+     "say": "In my work, every camera-trap photo is thousands of numbers. Even the tiny digit images in this module have sixty-four pixels each. Yet just twenty-nine directions keep ninety-five percent of their variance. How?",
+     "visual": {
+      "type": "hook",
+      "big": "64 → 29",
+      "text": "pixel features, and the directions that keep 95% of the variance",
+      "tone": "brand"
+     },
+     "captions": [
+      "In my work, every camera-trap photo is thousands of numbers.",
+      "Even the tiny digit images in this module have 64 pixels each.",
+      "Yet just 29 directions keep 95% of their variance.",
+      "How?"
+     ]
+    },
+    {
+     "heading": "New axes",
+     "say": "Principal component analysis finds new axes. They're at right angles to each other, ordered by how much of the data's spread each one captures. Keep the first few, and you keep most of the picture.",
+     "visual": {
+      "type": "statement",
+      "text": "PCA finds orthogonal axes, ordered by how much variance each captures.",
+      "sub": "Each component is a linear combination of the original features."
+     }
+    },
+    {
+     "heading": "How it works",
+     "say": "First, centre the data. Then take its covariance matrix. Its eigenvectors are the components, and its eigenvalues say how much variance each one explains. Finally, project onto the top few.",
+     "visual": {
+      "type": "steps",
+      "title": "How PCA finds its axes",
+      "items": [
+       {
+        "title": "Centre",
+        "text": "Subtract each feature's mean."
+       },
+       {
+        "title": "Covariance",
+        "text": "Work from the covariance matrix of the features."
+       },
+       {
+        "title": "Eigenvectors",
+        "text": "Its eigenvectors are the components; the eigenvalues, explained_variance_, rank them."
+       },
+       {
+        "title": "Project",
+        "text": "Keep the first few: as much of the spread as any linear projection can."
+       }
+      ],
+      "note": "scikit-learn computes the same thing with the singular value decomposition."
+     }
+    },
+    {
+     "heading": "Two features",
+     "say": "Take two features that move together. The first component points along their shared trend and keeps ninety-five point two percent of the variance. Its eigenvalue is one point three three. The second keeps almost nothing.",
+     "visual": {
+      "type": "stats",
+      "title": "Two correlated features",
+      "items": [
+       {
+        "value": "95.2%",
+        "label": "of the variance on PC1, along the shared trend (0.877, 0.48)",
+        "tone": "brand"
+       },
+       {
+        "value": "1.331",
+        "label": "PC1's explained variance: the covariance matrix's top eigenvalue",
+        "tone": "info"
+       },
+       {
+        "value": "0.067",
+        "label": "PC2's: all that's left across the trend",
+        "tone": "muted"
+       }
+      ]
+     },
+     "captions": [
+      "Take two features that move together.",
+      "The first component points along their shared trend and keeps 95.2% of the variance.",
+      "Its eigenvalue is 1.33.",
+      "The second keeps almost nothing."
+     ]
+    },
+    {
+     "heading": "Scale first",
+     "say": "Units matter. On the raw player stats, the first component is just passes, because passes vary the most. Standardise, and it becomes a real axis: from defending to attacking.",
+     "visual": {
+      "type": "compare",
+      "title": "Standardise first when units differ (player data)",
+      "left": {
+       "label": "Raw",
+       "tone": "bad",
+       "points": [
+        "PC1 is almost exactly passes: loading 1.00",
+        "Passes has by far the largest variance, so it takes over"
+       ]
+      },
+      "right": {
+       "label": "Standardised",
+       "tone": "good",
+       "points": [
+        "Tackles and passes against shots, dribbles and key passes",
+        "A defending-to-attacking axis"
+       ]
+      }
+     }
+    },
+    {
+     "heading": "In scikit-learn",
+     "say": "In scikit-learn, fit PCA, then read components for the loadings, and explained variance ratio for each component's share. Ask for n components equal to point nine five, and it picks the count for you.",
+     "visual": {
+      "type": "code",
+      "title": "Components and their shares",
+      "lang": "python",
+      "code": "import numpy as np\nfrom sklearn.decomposition import PCA\n\nrng = np.random.default_rng(0)\nx = rng.normal(size=300)\nX = np.column_stack([x, 0.5 * x + rng.normal(scale=0.3, size=300)])\npca = PCA().fit(X)\nprint(pca.components_.round(3))  # loadings: one row per component\nprint(pca.explained_variance_ratio_.round(3))  # [0.952 0.048]",
+      "highlight": [
+       "components_",
+       "explained_variance_ratio_"
+      ]
+     },
+     "captions": [
+      "In scikit-learn, fit PCA, then read components_ for the loadings, and explained_variance_ratio_ for each component's share.",
+      "Ask for n_components=0.95, and it picks the count for you."
+     ]
+    },
+    {
+     "heading": "Recap",
+     "say": "So: centre, find the directions of most variance, standardise when units differ, and read the loadings. Remember, PCA ignores the labels. Pole pole ndio mwendo. Slowly is the way.",
+     "visual": {
+      "type": "list",
+      "title": "",
+      "items": [
+       {
+        "text": "Components are directions of maximum variance",
+        "icon": "check"
+       },
+       {
+        "text": "Explained variance ranks them",
+        "icon": "check"
+       },
+       {
+        "text": "Standardise when units differ",
+        "icon": "check"
+       },
+       {
+        "text": "PCA ignores the labels",
+        "icon": "check"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
