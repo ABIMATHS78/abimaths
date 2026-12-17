@@ -85,7 +85,7 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 - **Payments:** Stripe checkout with a free trial on the first paid plan, plan changes, the billing portal and webhooks (`app/billing.py`).
 - **Companions reaching out:** a note from the learner's companion once a visit, and up to 2 emails a week after 2 days away (`app/outreach.py`; the note's pop-up is `companionNote` in `static/app.js`). See the README's Companions reaching out.
 - **Partner offers:** sponsored pop-ups for the CJ affiliate partners (`static/partners/`, built by `scripts/partners/build.py` from CJ's partner sheet; shown by `partnerOffers` in `static/app.js`). See the README's Partner offers.
-- **Course visuals (December 2026, in progress):** an infographic for every lesson and a narrated explainer video for every module, in the instructor's voice (`app/course_visuals/`, `static/visuals.js`; see the README's Course visuals). Being written and narrated course by course; `python -m app.visuals check` shows how far each course has got.
+- **Course visuals (December 2026, in progress):** an infographic for every lesson and a narrated explainer video for every module, in the instructor's voice (`app/course_visuals/`, `static/visuals.js`; see the README's Course visuals). Being written and narrated course by course; `python -m app.visuals check` shows how far each course has got. As of 17 Dec 2026: 12 courses written and live (13 of their 53 explainers narrated), 2 drafted in `scripts/visuals/drafts/` awaiting a visual review, 88 to go in `scripts/visuals/queue.txt` order. Paused until the owner says to continue.
 - **Price rise (December 2026):** prices went up tenfold for new subscribers; anyone subscribed before keeps the old prices (`plans.LEGACY`, `billing.grandfathered()`). See the README's Plans and payments.
 
 **Open items, roughly in priority order:**
@@ -95,10 +95,15 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 4. **Course intro videos for the other courses:**
    - Six JetBrains courses are ready to render but were blocked when the ElevenLabs credit ran out: pandas, Statistics, Machine Learning Foundations, and the three guided projects. That's about 520,000 credits.
    - The other ~89 courses have no video yet. That's about 85,000 to 90,000 credits per 15–16 s video at 720p, so agree the budget with the owner first.
-5. **Course visuals:** finish writing and narrating the rest of the courses (scripts/visuals/README.md), then, when the owner says so, render the explainers to MP4 and upload them to YouTube.
+5. **Course visuals:** review the two drafts in `scripts/visuals/drafts/` with `scripts/visuals/preview.js`, then finish writing and narrating the rest of the courses (scripts/visuals/README.md; the briefs given to Claude are in `scripts/visuals/prompts/`). The ElevenLabs connector's spending allowance ran out mid-narration, so agree a budget first. Then, when the owner says so, render the explainers to MP4 and upload them to YouTube.
 6. **DuckDB 2.0 breaks part of AI-Powered Business Intelligence:** `pip install duckdb` now gets 2.0, which removed `fetchone()` on query results. The course calls it in the 1-2 and 2-3 walkthroughs and in its lab files (`readiness.py`, `nlq.py`). Pin `duckdb<2` in the course's setup, or change those calls to `.fetchall()[0]`.
 7. **TestFlight build:** make a new one (Actions → iOS release) if it hasn't been done since 9 Nov, so testers get the "updating" screen.
 8. **Search Console:** check the Page indexing report every week or two. The old `/article/…` news stories answer 410 and will drop out over time; anything else that grows needs a look.
+
+**Home page concepts (December 2026, samples only, not on the site):** `concepts/` holds the Learning City game
+(a Mario-style platform game of AI for Everyone's first module, version 2 waiting for the owner's feedback) and an
+earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
+the owner's feedback so far and the decisions still open.
 
 ## 7. Useful places in the code
 
