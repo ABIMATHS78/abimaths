@@ -338,10 +338,20 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
         with db.connect() as conn:
             conn.execute("INSERT OR REPLACE INTO lesson_content (companion_id, lesson_id, body, created_at) VALUES (?, ?, ?, ?)",
                          (teacher["id"], lesson_id, body, db.now()))
+    info = visuals.for_lesson(lesson_id).get("infographic")
     with db.connect() as conn:
+        before = conn.execute("SELECT status, read_to, figures_seen_at FROM lesson_progress WHERE user_id = ? AND lesson_id = ?",
+                              (user["id"], lesson_id)).fetchone()
         conn.execute("INSERT OR IGNORE INTO lesson_progress (user_id, lesson_id, status, updated_at) VALUES (?, ?, 'started', ?)",
                      (user["id"], lesson_id, db.now()))
+        # Figures a learner meets the first time they open the lesson are no news to them.
+        if info and before is None:
+            conn.execute("UPDATE lesson_progress SET figures_seen_at = ? WHERE user_id = ? AND lesson_id = ?", (db.now(), user["id"], lesson_id))
     record_activity(user)
+    # A lesson written before its figures existed (no "[[figure n]]" in it) and already opened by this learner: the
+    # page puts the figures in the sections they haven't read yet, and says the instructor added them.
+    reading = {"read_to": before["read_to"] if before else -1, "completed": bool(before and before["status"] == "completed"),
+               "figures_added": bool(info and before is not None and before["figures_seen_at"] is None and "[[figure" not in body)}
     idx = path.lessons.index(lesson)
     stats = _lesson_stats(user["id"]).get(lesson_id, {})
     place = catalog.place(lesson_id)
@@ -351,7 +361,7 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
               "video": place.lesson.video} | visuals.for_lesson(lesson_id) if place and place.lesson else {}
     return course | {
         "id": lesson.id, "title": lesson.title, "minutes": lesson.minutes, "objectives": list(lesson.objectives),
-        "body": body, "status": stats.get("status", "started"), "best_score": stats.get("best"),
+        "body": body, "status": stats.get("status", "started"), "best_score": stats.get("best"), "reading": reading,
         "path": {"id": path.id, "title": path.title},
         "prev": path.lessons[idx - 1].id if idx > 0 else None,
         "next": path.lessons[idx + 1].id if idx + 1 < len(path.lessons) else None,
@@ -360,6 +370,28 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
                     "updated_at": teacher["updated_at"],
                     "signature": (teacher["persona"].get("writing_style") or {}).get("signature_phrase", "")},
     }
+
+
+class ReadingIn(BaseModel):
+    read_to: int = Field(ge=0, le=100)
+
+
+@router.post("/lessons/{lesson_id}/reading", status_code=204)
+def lesson_reading(lesson_id: str, body: ReadingIn, user: dict = User):
+    """How far the learner has read: the teaching sections they've scrolled through. It only goes up."""
+    _lesson_or_404(user["id"], lesson_id)
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET read_to = MAX(read_to, ?) WHERE user_id = ? AND lesson_id = ?",
+                     (body.read_to, user["id"], lesson_id))
+
+
+@router.post("/lessons/{lesson_id}/figures-seen", status_code=204)
+def lesson_figures_seen(lesson_id: str, user: dict = User):
+    """The learner has been told that their instructor added figures to this lesson."""
+    _lesson_or_404(user["id"], lesson_id)
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET figures_seen_at = COALESCE(figures_seen_at, ?) WHERE user_id = ? AND lesson_id = ?",
+                     (db.now(), user["id"], lesson_id))
 
 
 @router.post("/lessons/{lesson_id}/complete", status_code=204)

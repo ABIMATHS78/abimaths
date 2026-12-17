@@ -7,7 +7,8 @@
    file when a lesson has visuals (app.js), and static/explainer-render.html loads it to render an explainer to video
    (scripts/visuals/render_mp4.js), with its captions drawn on the picture.
 
-   window.AIETVisuals.infographic(spec, ctx) gives an infographic's HTML; .explainer(box, spec, ctx, {render}) mounts
+   window.AIETVisuals.infographic(spec, ctx) gives an infographic's HTML, and .figure(panel, n, total, spec) one of its
+   panels as a numbered figure for the lesson's text; .explainer(box, spec, ctx, {render}) mounts
    a player in box (or, with render, a stage that draws any moment with its render(t)). ctx says what the course,
    module and instructor are: {course, module, lesson, teacher: {name, avatar, flag}, next, signature}. */
 (() => {
@@ -68,6 +69,14 @@
       <div class="vi-grid">${s.panels.map((p) => panel(p)).join("")}</div>
       <footer class="vi-foot">${s.takeaway ? `<span class="vi-take"><b>Takeaway</b> ${esc(s.takeaway)}</span>` : "<span></span>"}
         <button type="button" class="vi-zoom" data-zoom>Full screen</button></footer>
+    </figure>`;
+  }
+  // One panel of a lesson's infographic, as a numbered figure placed between the lesson's paragraphs (app.js).
+  function figure(p, n, total, s = {}) {
+    return `<figure class="vi vi-fig" aria-label="Figure ${n}: ${esc(p.title || s.title || "")}">
+      <div class="vi-grid">${panel({ ...p, wide: true })}</div>
+      <figcaption class="vi-foot"><span class="vi-k">Figure ${n} of ${total}${s.title ? ` · ${esc(s.title)}` : ""}</span>
+        <button type="button" class="vi-zoom" data-zoom>Full screen</button></figcaption>
     </figure>`;
   }
   // Full screen: the same infographic, larger, in a dialog that closes with Escape or a click outside it.
@@ -216,5 +225,5 @@
   }
   function clock(t) { t = Math.max(0, Math.round(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; }
 
-  window.AIETVisuals = { infographic, explainer, panel };
+  window.AIETVisuals = { infographic, figure, explainer, panel };
 })();

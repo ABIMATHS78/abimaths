@@ -74,3 +74,49 @@ def test_captions_snap_to_the_narrations_pauses():
     long = "A " + "very " * 30 + "long sentence, which goes on and on until it has to be shown in parts on screen."
     parts = build_audio.split_long(long)
     assert len(parts) > 1 and all(len(p) <= build_audio.LONGEST_CAPTION for p in parts) and " ".join(parts) == long
+
+
+def test_figures_brief_lists_the_infographic_panels_and_the_marker():
+    """A course lesson with an infographic tells its instructor the figures, to place with [[figure n]]."""
+    from app import tutor, visuals
+    lesson_id = "course-ccna-exam-prep-2-1"
+    info = visuals.for_lesson(lesson_id)["infographic"]
+    brief = tutor.figures_brief(lesson_id)
+    assert "[[figure n]]" in brief and "Check yourself" in brief
+    for i, p in enumerate(info["panels"], 1):
+        assert f"{i}. {p['title']}" in brief
+    assert tutor.figures_brief("no-such-lesson") == ""
+
+
+def test_the_lesson_page_places_figures_between_paragraphs():
+    """The page draws each panel as a figure and replaces the instructor's markers (static/app.js, visuals.js)."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "static")
+    assert "function placeFigures" in (js / "app.js").read_text()
+    assert "function figure(" in (js / "visuals.js").read_text()
+
+
+def test_figures_added_to_a_lesson_already_opened_and_reading_is_recorded(client):
+    """A learner who opened a lesson before its figures existed is told about them once; how far they read
+    only goes up; someone opening it for the first time isn't told anything is new."""
+    from app import db
+
+    signup(client)
+    client.post("/api/courses/feature-engineering-model-evaluation/enroll")
+    first = client.get(f"/api/lessons/{PILOT}").json()
+    assert first["reading"] == {"read_to": -1, "completed": False, "figures_added": False}
+    assert client.post(f"/api/lessons/{PILOT}/reading", json={"read_to": 2}).status_code == 204
+    client.post(f"/api/lessons/{PILOT}/reading", json={"read_to": 1})
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["read_to"] == 2
+    # As if they'd opened it before its figures were added.
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET figures_seen_at = NULL WHERE lesson_id = ?", (PILOT,))
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["figures_added"] is True
+    assert client.post(f"/api/lessons/{PILOT}/figures-seen").status_code == 204
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["figures_added"] is False
+    # A lesson written with the instructor's figure markers isn't "added to".
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET figures_seen_at = NULL WHERE lesson_id = ?", (PILOT,))
+        conn.execute("UPDATE lesson_content SET body = body || '\n\n[[figure 1]]' WHERE lesson_id = ?", (PILOT,))
+    assert client.get(f"/api/lessons/{PILOT}").json()["reading"]["figures_added"] is False
+    assert client.post(f"/api/lessons/{PILOT}/reading", json={"read_to": 500}).status_code == 422

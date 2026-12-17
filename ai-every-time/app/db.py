@@ -602,6 +602,12 @@ MIGRATIONS = [
     # Words from the post's title for its address, /guides/<slug> or /posts/<slug> (app/paths.py). Given when the
     # post is written, and kept if its title changes, so links to it keep working.
     ("posts", "slug", "TEXT"),
+    # How far the learner has read in a lesson: the number of its teaching sections they've scrolled through
+    # (static/app.js reports it). -1: not known (lessons opened before it was recorded).
+    ("lesson_progress", "read_to", "INTEGER NOT NULL DEFAULT -1"),
+    # When the learner was told that their instructor added figures to a lesson they'd already opened, or first
+    # saw the lesson with its figures. NULL: not yet.
+    ("lesson_progress", "figures_seen_at", "TEXT"),
 ]
 
 # Indexes on columns added above, so made after them.
