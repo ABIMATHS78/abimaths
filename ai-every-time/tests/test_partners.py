@@ -39,3 +39,15 @@ def test_the_site_serves_them_and_the_app_shows_them(client):
     app = (STATIC / "app.js").read_text()
     assert '"/static/partners/partners.json"' in app and "partnerOffers();" in app
     assert 'rel="sponsored noopener"' in app and "Sponsored" in app  # marked as an ad, for people and search engines
+
+
+def test_every_partner_offer_has_a_pitch_that_sells_it():
+    """Each partner pop-up shows two sentences about what's in it for the visitor, not a repeat of its headline."""
+    import json
+    from pathlib import Path
+
+    data = json.loads((Path(__file__).resolve().parent.parent / "static" / "partners" / "partners.json").read_text())
+    for p in data["partners"]:
+        hook = p.get("hook", "")
+        assert 40 <= len(hook) <= 170 and hook.count(". ") + hook.count("? ") >= 1, p["id"]
+        assert p["pitch"].lower() not in hook.lower(), p["id"]
