@@ -95,6 +95,16 @@ If it doesn't fit the format the lesson simply shows no video. An explainer with
 this way) plays on the learner's device voice: `visuals.js` estimates the timing from the words and paces the scenes
 to the speech, using the instructor's `persona.voice` (language, rate, pitch).
 
+### Short explainer videos between a lesson's sections
+
+Every course lesson also gets 1 or 2 short clips (2 to 4 scenes, 20 to 40 seconds; `visuals.Clip`), each for one of
+its sections. Its instructor makes them right after writing the lesson, in the background (`learning.clips_job`,
+`tutor.clips_for_text` with `CLIP_RULES`), from the lesson as written, so they also come to lessons written before.
+Each names its section's heading (clips naming no heading are dropped) and the page puts it after that section,
+after any figures there. In a lesson the learner had opened before its clips were made, only in sections they
+haven't read, with a notice (`lesson_progress.clips_seen_at`). Kept in `lesson_clips` per instructor; if none could be
+made, tried again after a day. Narrated like the explainers (as `<lesson id>.c<n>`), with quicker title and end cards.
+
 ## Narrating and building an explainer
 
 **On the server, by itself:** with `ELEVENLABS_API_KEY` set in the host's environment, `app/narration.py` narrates any

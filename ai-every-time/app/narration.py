@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 
 API = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
 INTRO, GAP, OUTRO = 3.0, 0.6, 3.8
+CLIP_INTRO, CLIP_OUTRO = 1.2, 1.6
 LONGEST_CAPTION = 130  # characters on screen at once; a longer sentence is shown in two parts
 AT_ONCE = 2  # explainers narrated at the same time
 
@@ -180,7 +181,8 @@ async def narrate(owner: str, lesson_id: str, spec: dict, voice_id: str) -> None
                         raise RuntimeError(f"ElevenLabs answered {r.status_code}: {r.text[:200]}")
                     clip.write_bytes(r.content)
             files = [where / f"s{i}.mp3" for i in range(1, len(spec["scenes"]) + 1)]
-            timing = await asyncio.to_thread(build_track, spec["scenes"], files, track(owner, lesson_id))
+            cards = (CLIP_INTRO, CLIP_OUTRO) if "section" in spec else (INTRO, OUTRO)  # a lesson's short clip: quick cards
+            timing = await asyncio.to_thread(build_track, spec["scenes"], files, track(owner, lesson_id), *cards)
             status = "done"
         except Exception as e:  # noqa: BLE001 - kept to the log; the device voice carries on
             log.warning("Narrating the explainer for %s (%s) failed: %s", lesson_id, owner, e)
@@ -242,15 +244,15 @@ def _field(scene, name):
     return scene[name] if isinstance(scene, dict) else getattr(scene, name)
 
 
-def build_track(scenes, files: list[Path], out: Path) -> dict:
+def build_track(scenes, files: list[Path], out: Path, intro: float = INTRO, outro: float = OUTRO) -> dict:
     """One clip per scene (in order) into the track at `out` (.m4a, at an even loudness), its captions beside it
     (.vtt), and the timings the player follows."""
     durs = [duration(f) for f in files]
-    starts, t = [], INTRO
+    starts, t = [], intro
     for d in durs:
         starts.append(t)
         t += d + GAP
-    total = round(t - GAP + OUTRO, 3)
+    total = round(t - GAP + outro, 3)
     cues = []
     for i, (scene, start, d) in enumerate(zip(scenes, starts, durs)):
         said = _field(scene, "captions") or visuals.sentences(_field(scene, "say"))
@@ -266,5 +268,5 @@ def build_track(scenes, files: list[Path], out: Path) -> dict:
                     "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart", str(part)], check=True)
     part.replace(out)
     out.with_suffix(".vtt").write_text(vtt(cues), encoding="utf-8")
-    return {"intro": INTRO, "outro": OUTRO, "total": total, "scenes": [[round(s, 3), round(d, 3)] for s, d in zip(starts, durs)],
+    return {"intro": intro, "outro": outro, "total": total, "scenes": [[round(s, 3), round(d, 3)] for s, d in zip(starts, durs)],
             "cues": [list(c) for c in cues]}

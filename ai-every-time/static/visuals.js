@@ -97,7 +97,8 @@
 
   /* Timing for an explainer that isn't narrated yet, from its words (about 2.5 a second), for the device to read. */
   function estimate(s) {
-    let t = 3;
+    const [intro, outro] = s.section ? [1.2, 1.6] : [3, 3.8];  // a lesson's short clip has quick title and end cards
+    let t = intro;
     const scenes = [], cues = [];
     for (const sc of s.scenes) {
       const said = sc.say.match(/[^.!?]+[.!?]+["')]*/g) || [sc.say];
@@ -109,7 +110,7 @@
       said.forEach((x, k) => { const dd = (d * words(x)) / all; cues.push([u, u + dd, shown[k].trim()]); u += dd; });
       t += d + 0.6;
     }
-    return { intro: 3, outro: 3.8, total: t + 3.2, scenes, cues };
+    return { intro, outro, total: t - 0.6 + outro, scenes, cues };
   }
 
   /* A stand-in for the <audio> element when the learner's device reads the narration aloud (speechSynthesis): the

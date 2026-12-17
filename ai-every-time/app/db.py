@@ -125,6 +125,16 @@ CREATE TABLE IF NOT EXISTS module_explainers (
     PRIMARY KEY (companion_id, lesson_id)
 );
 
+-- A course lesson's short explainer videos, each for one of its sections, written by its instructor when it writes
+-- the lesson (or from the lesson's text, for one written before): {"clips": [...]} (app/visuals.py, Clip).
+CREATE TABLE IF NOT EXISTS lesson_clips (
+    companion_id INTEGER NOT NULL REFERENCES companions(id) ON DELETE CASCADE,
+    lesson_id TEXT NOT NULL,
+    spec TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (companion_id, lesson_id)
+);
+
 -- Explainers narrated on the server with ElevenLabs (app/narration.py): owner is 'course' for a reviewed explainer,
 -- else the id of the instructor companion that wrote it. charged_at and characters are what was sent to be charged.
 CREATE TABLE IF NOT EXISTS explainer_audio (
@@ -639,6 +649,7 @@ MIGRATIONS = [
     # When the learner was told that their instructor added figures to a lesson they'd already opened, or first
     # saw the lesson with its figures. NULL: not yet.
     ("lesson_progress", "figures_seen_at", "TEXT"),
+    ("lesson_progress", "clips_seen_at", "TEXT"),
 ]
 
 # Indexes on columns added above, so made after them.

@@ -4361,14 +4361,19 @@ async function lessonVisuals(box, lesson, t) {
   const art = $(".lesson-item", box);
   // The module's explainer video, at the top of its first lesson: a reviewed one, or one its instructor writes now
   // (read aloud by the learner's device until it's narrated).
+  let voiceOf = null;  // the instructor's voice settings, for the device to read unnarrated videos with
+  const teacherVoice = () => (voiceOf ||= api(`/api/companions/${t.id}`).then((c) => c.persona.voice || {}, () => ({})));
   const mountExplainer = async (spec) => {
     const holder = document.createElement("div");
     const after = $(".video", art) || $(".row.spread", art);
     after.insertAdjacentElement("afterend", holder);
-    let voice = {};
-    if (!spec.audio) { try { voice = (await api(`/api/companions/${t.id}`)).persona.voice || {}; } catch { /* the default voice */ } }
-    V.explainer(holder, spec, ctx, { voice });
+    V.explainer(holder, spec, ctx, { voice: spec.audio ? {} : await teacherVoice() });
   };
+  // The lesson's short explainer videos, one after each section it explains (asked for now: its instructor may
+  // still be making them).
+  const clipsReq = lesson.course
+    ? api(`/api/lessons/${lesson.id}/clips?companion_id=${t.id}`, { method: "POST" }).catch(() => ({ clips: [] }))
+    : Promise.resolve({ clips: [] });
   if (lesson.explainer) mountExplainer(lesson.explainer);
   else if (lesson.course && lesson.course.lesson === 1) {
     api(`/api/lessons/${lesson.id}/explainer?companion_id=${t.id}`, { method: "POST" })
@@ -4391,6 +4396,52 @@ async function lessonVisuals(box, lesson, t) {
     if (added) figuresNotice(art, lesson, r.shown, V, ctx);
   }
   trackReading(body, lesson.id, sections, reading.read_to ?? -1);
+  const got = await clipsReq;
+  if (!box.isConnected || !got.clips?.length) return;
+  const voice = got.clips.every((c) => c.audio) ? {} : await teacherVoice();
+  const shown = placeClips(body, got.clips, sections, V, { ...ctx, next: null }, voice, got.clips_added ? reading : {});
+  if (got.clips_added) clipsNotice(art, lesson, shown);
+}
+
+/* Each short explainer video after the section it explains (named by its heading; else the section whose words it
+   shares most), after any figures there. In a lesson the learner had opened before the videos were made, only in
+   the sections they haven't read yet. */
+function placeClips(body, clips, sections, V, ctx, voice, reading = {}) {
+  const firstUnread = reading.completed ? sections.length : Math.max(0, reading.read_to ?? -1);
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  let shown = 0;
+  for (const c of clips) {
+    let k = sections.findIndex((sec) => sec.head && norm(sec.head.textContent) === norm(c.section));
+    if (k < 0) {
+      const cw = words(c.section + " " + c.scenes.map((x) => x.say).join(" "));
+      let score = 0;
+      sections.forEach((sec, i) => { const w = words([sec.head?.textContent || "", ...sec.els.map((el) => el.textContent)].join(" ")); let n = 0; cw.forEach((x) => { if (w.has(x)) n++; }); if (n > score) { score = n; k = i; } });
+    }
+    if (k < 0 || k < firstUnread) continue;
+    const sec = sections[k];
+    let at = sec.els.at(-1) || sec.head;
+    while (at.nextElementSibling?.matches?.(".vi-fig, .fig-slot, .vi-take-box, .vi-clip")) at = at.nextElementSibling;
+    const wrap = document.createElement("div");
+    wrap.className = "vi-clip";
+    wrap.innerHTML = `<div class="vi-clip-k">▶ Explainer video · ${esc(c.title)}</div><div class="vi-clip-player"></div>`;
+    at.insertAdjacentElement("afterend", wrap);
+    V.explainer(wrap.querySelector(".vi-clip-player"), c, ctx, { voice });
+    shown++;
+  }
+  return shown;
+}
+function clipsNotice(art, lesson, shown) {
+  if (!shown) return;
+  const note = document.createElement("div");
+  note.className = "fig-notice"; note.setAttribute("role", "status");
+  note.innerHTML = `<span class="fig-notice-ic" aria-hidden="true">🎬</span><div><b>New in this lesson</b>
+    <div>Your instructor has added short explainer videos to this lesson to make learning easier for you. You'll find ${shown === 1 ? "one" : shown} in the part you haven't read yet.</div></div>
+    <div class="row"><button class="btn primary" data-clip-go>Show me</button><button class="btn" data-clip-ok>Got it</button></div>`;
+  ($(".fig-notice", art) || $(".row.spread", art)).insertAdjacentElement("afterend", note);
+  $("[data-clip-ok]", note).addEventListener("click", () => note.remove());
+  $("[data-clip-go]", note).addEventListener("click", () => $(".vi-clip", art)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  toast("Your instructor added explainer videos to this lesson");
+  api(`/api/lessons/${lesson.id}/clips-seen`, { method: "POST" }).catch(() => {});
 }
 
 /* The infographic's panels as numbered figures between the lesson's paragraphs, as tutorials place their diagrams.
