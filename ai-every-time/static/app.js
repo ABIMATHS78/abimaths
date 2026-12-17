@@ -4359,11 +4359,20 @@ async function lessonVisuals(box, lesson, t) {
   const ctx = { course: lesson.course.title, module: lesson.course.module, lesson: lesson.course.lesson, next: lesson.next_title,
     signature: t.signature, teacher: { name: t.name, flag: t.flag, avatar: avatarUrl({ id: t.id, updated_at: t.updated_at }) } };
   const art = $(".lesson-item", box);
-  if (lesson.explainer) {
+  // The module's explainer video, at the top of its first lesson: a reviewed one, or one its instructor writes now
+  // (read aloud by the learner's device until it's narrated).
+  const mountExplainer = async (spec) => {
     const holder = document.createElement("div");
     const after = $(".video", art) || $(".row.spread", art);
     after.insertAdjacentElement("afterend", holder);
-    V.explainer(holder, lesson.explainer, ctx);
+    let voice = {};
+    if (!spec.audio) { try { voice = (await api(`/api/companions/${t.id}`)).persona.voice || {}; } catch { /* the default voice */ } }
+    V.explainer(holder, spec, ctx, { voice });
+  };
+  if (lesson.explainer) mountExplainer(lesson.explainer);
+  else if (lesson.course && lesson.course.lesson === 1) {
+    api(`/api/lessons/${lesson.id}/explainer?companion_id=${t.id}`, { method: "POST" })
+      .then((got) => { if (got.explainer && box.isConnected) mountExplainer(got.explainer); }).catch(() => {});
   }
   const body = $("#lessonBody", art), reading = lesson.reading || {};
   let sections = lessonSections(body).sections;

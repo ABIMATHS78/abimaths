@@ -499,3 +499,49 @@ def test_a_lesson_is_never_lost_to_its_figures(client, claude):
     claude.create = create
     lesson = client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 2, 1)}").json()
     assert lesson["body"] == "Just the lesson." and len(calls) == 2
+
+
+def test_each_module_gets_an_explainer_from_its_instructor_read_by_the_device(client, claude):
+    """A module with no reviewed explainer: its instructor writes one for the module's first lesson, once, and the
+    page reads it aloud with the learner's device voice until it's narrated. Other lessons get none; one that
+    doesn't fit the format is dropped."""
+    from app import catalog, companions, tutor
+
+    onboard(client)
+    lead, other = catalog.lesson_id(SLUG, 1, 1), catalog.lesson_id(SLUG, 1, 2)
+    teacher = companions.starter(catalog.instructor_for(lead))
+    spec = {"title": "Getting set up", "subtitle": "The module at a glance", "scenes": [
+        {"heading": "Why", "say": "Every project starts with a place to work.", "visual": {"type": "hook", "big": "1", "text": "project, one environment"}},
+        {"heading": "Steps", "say": "Make a project, then pick its interpreter.", "visual": {"type": "steps", "items": [{"title": "New Project"}, {"title": "Interpreter"}]}},
+        {"heading": "Habits", "say": "Keep one environment for each project.", "visual": {"type": "statement", "text": "One environment per project"}},
+        {"heading": "Next", "say": "Next, you will write your first script.", "visual": {"type": "statement", "text": "Your first script"}}]}
+    asked = _asking(claude, tutor.ExplainerDraft(explainer_json=json.dumps(spec)))
+    assert client.post(f"/api/lessons/{other}/explainer?companion_id={teacher['id']}").json() == {"explainer": None}
+    got = client.post(f"/api/lessons/{lead}/explainer?companion_id={teacher['id']}").json()["explainer"]
+    assert got["title"] == "Getting set up" and got["voice"] == "device" and "audio" not in got and "timing" not in got
+    assert "5 to 8 scenes" in asked[0] and len(asked) == 1
+    again = client.post(f"/api/lessons/{lead}/explainer?companion_id={teacher['id']}").json()["explainer"]
+    assert again == got and len(asked) == 1  # kept, not written again
+
+    _asking(claude, tutor.ExplainerDraft(explainer_json='{"title": "x", "scenes": []}'))
+    lead2 = catalog.lesson_id(SLUG, 2, 1)
+    assert client.post(f"/api/lessons/{lead2}/explainer?companion_id={teacher['id']}").json() == {"explainer": None}
+
+
+def test_demo_mode_explainers_fit_the_format():
+    from app import tutor, visuals
+
+    ex = tutor.offline_explainer("Getting set up", ["Lesson: New projects\nObjectives: ...", "Lesson: Interpreters"])
+    assert visuals.Explainer.model_validate(ex).title == "Getting set up" and len(ex["scenes"]) >= 4
+
+
+def test_a_module_with_a_reviewed_explainer_gets_no_second_one(client, claude):
+    from app import catalog, companions
+
+    onboard(client)
+    client.post("/api/courses/ccna-exam-prep/enroll")
+    lead = catalog.lesson_id("ccna-exam-prep", 1, 1)  # module 1's reviewed explainer is in its third lesson
+    asked = _asking(claude, None)
+    teacher = companions.starter(catalog.instructor_for(lead))
+    assert client.post(f"/api/lessons/{lead}/explainer?companion_id={teacher['id']}").json() == {"explainer": None}
+    assert asked == []

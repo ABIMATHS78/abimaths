@@ -426,6 +426,47 @@ async def lesson_figures(request: Request, lesson_id: str, companion_id: int | N
     return {"infographic": info, "figures_added": added}
 
 
+def module_lead(lesson_id: str) -> str | None:
+    """The id of the lesson a module's explainer plays in: the module's first lesson."""
+    p = catalog.place(lesson_id)
+    if p is None or not p.m:
+        return None
+    return catalog.lesson_id(p.course.slug, p.m, 1)
+
+
+@router.post("/lessons/{lesson_id}/explainer")
+async def lesson_explainer(request: Request, lesson_id: str, companion_id: int | None = None, user: dict = User):
+    """A module with no reviewed explainer: its instructor writes one, once (shared by everyone it teaches), for
+    the module's first lesson. The page plays it, read aloud by the learner's device until it's narrated."""
+    path, _ = _lesson_or_404(user["id"], lesson_id)
+    billing.require_course_item(user, lesson_id)
+    if module_lead(lesson_id) != lesson_id:
+        return {"explainer": None}
+    own = visuals.for_lesson(lesson_id).get("explainer")
+    if own:
+        return {"explainer": own}
+    p = catalog.place(lesson_id)
+    if visuals.module_has_explainer(p.course.slug, p.m):  # reviewed, in another of the module's lessons
+        return {"explainer": None}
+    teacher = teacher_for(user, companion_id, lesson_id)
+    with db.connect() as conn:
+        row = conn.execute("SELECT spec FROM module_explainers WHERE companion_id = ? AND lesson_id = ?", (teacher["id"], lesson_id)).fetchone()
+    if row:
+        return {"explainer": json.loads(row["spec"]) | {"voice": "device"}}
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        raise HTTPException(403, "Open this lesson in AI Every Time.")
+    mod = p.course.modules[p.m - 1]
+    prefix = f"course-{p.course.slug}-{p.m}-"
+    briefs = [lesson_brief(l) for l in path.lessons if l.id.startswith(prefix)]
+    spec = await tutor.design_explainer(companions.persona_for(teacher, None), p.course.title, mod.title, briefs)
+    if spec is None:
+        return {"explainer": None}
+    with db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO module_explainers (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
+                     (teacher["id"], lesson_id, json.dumps(spec), db.now()))
+    return {"explainer": spec | {"voice": "device"}}
+
+
 @router.post("/lessons/{lesson_id}/reading", status_code=204)
 def lesson_reading(lesson_id: str, body: ReadingIn, user: dict = User):
     """How far the learner has read: the teaching sections they've scrolled through. It only goes up."""

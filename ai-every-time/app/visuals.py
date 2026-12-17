@@ -284,7 +284,7 @@ def all_visuals() -> dict[str, CourseVisuals]:
 
 
 def for_lesson(lesson_id: str) -> dict:
-    """What a lesson shows: its infographic, and an explainer once it has its narration."""
+    """What a lesson shows: its infographic, and its explainer (with its narration, or for the device to read aloud)."""
     place = catalog.data().places.get(lesson_id)
     if not place:
         return {}
@@ -297,7 +297,15 @@ def for_lesson(lesson_id: str) -> dict:
     ex = v.explainers.get(lesson_id)
     if ex and ex.timing and audio_path(place.course.slug, lesson_id).exists():
         out["explainer"] = ex.model_dump() | {"audio": f"/static/explainers/{place.course.slug}/{lesson_id}.m4a"}
+    elif ex:  # not narrated yet: the learner's device reads it aloud
+        out["explainer"] = ex.model_dump(exclude={"timing"}) | {"voice": "device"}
     return out
+
+
+def module_has_explainer(slug: str, m: int) -> bool:
+    """Whether a module already has a reviewed explainer, in any of its lessons."""
+    v = all_visuals().get(slug)
+    return bool(v) and any(lid.startswith(f"course-{slug}-{m}-") for lid in v.explainers)
 
 
 def counts() -> dict[str, tuple[int, int]]:

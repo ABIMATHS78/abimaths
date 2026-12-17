@@ -115,6 +115,15 @@ CREATE TABLE IF NOT EXISTS lesson_figures (
     created_at TEXT NOT NULL,
     PRIMARY KEY (companion_id, lesson_id)
 );
+-- A module's explainer video by a companion, for a course module with no reviewed explainer (app/tutor.py): an
+-- app.visuals.Explainer as JSON, read aloud by the learner's device until its narration exists.
+CREATE TABLE IF NOT EXISTS module_explainers (
+    companion_id INTEGER NOT NULL REFERENCES companions(id) ON DELETE CASCADE,
+    lesson_id TEXT NOT NULL,
+    spec TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (companion_id, lesson_id)
+);
 CREATE TABLE IF NOT EXISTS lesson_progress (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lesson_id TEXT NOT NULL,
