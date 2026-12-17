@@ -27,6 +27,12 @@ Lesson ids are `course-<course-slug>-<module>-<lesson>`, e.g. `course-feature-en
 
 ## Infographics (one per lesson)
 
+On the lesson page each panel is a numbered figure between the lesson's paragraphs (`placeFigures` in
+`static/app.js`): when an instructor writes a lesson for the first time, `tutor.figures_brief` gives it the panels
+and it marks each figure's place with a line `[[figure n]]`; figures it doesn't place, and those of lessons written
+earlier, are spread through the lesson's sections. The takeaway closes the teaching, before "Check yourself". So
+give every panel a title that reads well on its own, in the order the lesson teaches it.
+
 - `title`: the lesson's title. `subtitle`: what the learner gets from it, one line. `takeaway`: one sentence.
 - 4 or 5 `panels` (3 to 6 allowed). Mix kinds: at least one that *shows* the idea (`blocks`, `bars`, `steps`,
   `compare`, `stats`, `table`) and one that's practical (`code`, `list`, `definition`). Give each a short `title`.

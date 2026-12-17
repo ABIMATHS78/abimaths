@@ -74,3 +74,23 @@ def test_captions_snap_to_the_narrations_pauses():
     long = "A " + "very " * 30 + "long sentence, which goes on and on until it has to be shown in parts on screen."
     parts = build_audio.split_long(long)
     assert len(parts) > 1 and all(len(p) <= build_audio.LONGEST_CAPTION for p in parts) and " ".join(parts) == long
+
+
+def test_figures_brief_lists_the_infographic_panels_and_the_marker():
+    """A course lesson with an infographic tells its instructor the figures, to place with [[figure n]]."""
+    from app import tutor, visuals
+    lesson_id = "course-ccna-exam-prep-2-1"
+    info = visuals.for_lesson(lesson_id)["infographic"]
+    brief = tutor.figures_brief(lesson_id)
+    assert "[[figure n]]" in brief and "Check yourself" in brief
+    for i, p in enumerate(info["panels"], 1):
+        assert f"{i}. {p['title']}" in brief
+    assert tutor.figures_brief("no-such-lesson") == ""
+
+
+def test_the_lesson_page_places_figures_between_paragraphs():
+    """The page draws each panel as a figure and replaces the instructor's markers (static/app.js, visuals.js)."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "static")
+    assert "function placeFigures" in (js / "app.js").read_text()
+    assert "function figure(" in (js / "visuals.js").read_text()
