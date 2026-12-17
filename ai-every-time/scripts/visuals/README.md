@@ -97,6 +97,13 @@ to the speech, using the instructor's `persona.voice` (language, rate, pitch).
 
 ## Narrating and building an explainer
 
+**On the server, by itself:** with `ELEVENLABS_API_KEY` set in the host's environment, `app/narration.py` narrates any
+explainer the device has been reading (reviewed or instructor-written) the first time it's shown, with the same
+voices and the same track-building code as below, and keeps it in `explainers/` beside the database. It stays within
+`AIET_NARRATION_MONTHLY_CHARACTERS` a month (100,000 unless set), narrates each explainer once, and never repeats a
+failed request. Needs ffmpeg (in the Docker image). The steps below are for narrating reviewed explainers by hand
+into `static/explainers/`.
+
 1. The voice: `app/course_visuals/voices.json` gives each instructor's ElevenLabs `voice_id` (the module's
    `instructor`, else the course's first instructor).
    `python scripts/visuals/narrate.py plan <course-slug>` lists what's left to narrate, with the voice and each
