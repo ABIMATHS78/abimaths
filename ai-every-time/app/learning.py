@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -159,7 +160,7 @@ def _save_figures(companion_id: int, lesson_id: str, spec: dict) -> None:
 # ------------------------------------------------------------------ short explainer videos between the sections
 
 _clip_jobs: dict[tuple[int, str], asyncio.Task] = {}
-CLIPS_RETRY_HOURS = 24  # a lesson whose instructor couldn't make its clips is tried again after this
+CLIPS_RETRY_HOURS = 1  # a lesson whose instructor couldn't make its clips is tried again after this
 
 
 def _cached_clips(companion_id: int, lesson_id: str) -> tuple[list[dict] | None, str | None]:
@@ -411,6 +412,8 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
                          (teacher["id"], lesson_id, body, db.now()))
         if course_lesson:  # its instructor makes its short explainer videos next, while the learner starts reading
             clips_job(teacher, lesson, body)
+            if wants_explainer(lesson_id) and _module_explainer(teacher["id"], lesson_id) is None:
+                explainer_job(teacher, path, lesson_id)  # and, for a module's first lesson, the module's video
     info = own or (_cached_figures(teacher["id"], lesson_id) if course_lesson else None)
     with db.connect() as conn:
         before = conn.execute("SELECT status, read_to, figures_seen_at FROM lesson_progress WHERE user_id = ? AND lesson_id = ?",
@@ -476,6 +479,65 @@ async def lesson_figures(request: Request, lesson_id: str, companion_id: int | N
     return {"infographic": info, "figures_added": added}
 
 
+_PENDING = object()
+WAIT_SECONDS = 20  # how long a request waits for a video being made, before the page is told to ask again
+_explainer_jobs: dict[tuple[int, str], asyncio.Task] = {}
+_explainer_failed: dict[tuple[int, str], float] = {}
+RETRY_SECONDS = 3600  # a video its instructor couldn't make is tried again after this
+
+
+async def _within(job: asyncio.Task):
+    """The job's result if it finishes within WAIT_SECONDS (it carries on regardless), else _PENDING. Under the
+    100 seconds a proxy in front of the site allows a request."""
+    done, _ = await asyncio.wait({job}, timeout=WAIT_SECONDS)
+    return job.result() if done else _PENDING
+
+
+def _module_explainer(companion_id: int, lesson_id: str) -> dict | None:
+    with db.connect() as conn:
+        row = conn.execute("SELECT spec FROM module_explainers WHERE companion_id = ? AND lesson_id = ?", (companion_id, lesson_id)).fetchone()
+    return json.loads(row["spec"]) if row else None
+
+
+async def _make_explainer(teacher: dict, path: LearningPath, lesson_id: str) -> dict | None:
+    key = (teacher["id"], lesson_id)
+    spec = None
+    try:
+        p = catalog.place(lesson_id)
+        prefix = f"course-{p.course.slug}-{p.m}-"
+        briefs = [lesson_brief(l) for l in path.lessons if l.id.startswith(prefix)]
+        spec = await tutor.design_explainer(companions.persona_for(teacher, None), p.course.title, p.module.title, briefs)
+    except Exception:  # noqa: BLE001 - the lesson stands without it
+        log.exception("The explainer for %s couldn't be made", lesson_id)
+    if spec is None:
+        _explainer_failed[key] = time.monotonic()
+        return None
+    with db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO module_explainers (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
+                     (teacher["id"], lesson_id, json.dumps(spec), db.now()))
+    return spec
+
+
+def explainer_job(teacher: dict, path: LearningPath, lesson_id: str) -> asyncio.Task | None:
+    """The instructor making its module's explainer video, in the background (once at a time); None if it was tried
+    lately and couldn't be made."""
+    key = (teacher["id"], lesson_id)
+    if key in _explainer_jobs:
+        return _explainer_jobs[key]
+    if time.monotonic() - _explainer_failed.get(key, -RETRY_SECONDS) < RETRY_SECONDS:
+        return None
+    task = asyncio.get_running_loop().create_task(_make_explainer(teacher, path, lesson_id))
+    _explainer_jobs[key] = task
+    task.add_done_callback(lambda _: _explainer_jobs.pop(key, None))
+    return task
+
+
+def wants_explainer(lesson_id: str) -> bool:
+    """Whether this lesson is where its module's instructor-made explainer plays (none reviewed for the module)."""
+    p = catalog.place(lesson_id)
+    return bool(p and p.m and module_lead(lesson_id) == lesson_id and not visuals.module_has_explainer(p.course.slug, p.m))
+
+
 def module_lead(lesson_id: str) -> str | None:
     """The id of the lesson a module's explainer plays in: the module's first lesson."""
     p = catalog.place(lesson_id)
@@ -501,23 +563,18 @@ async def lesson_explainer(request: Request, lesson_id: str, companion_id: int |
     if visuals.module_has_explainer(p.course.slug, p.m):  # reviewed, in another of the module's lessons
         return {"explainer": None}
     teacher = teacher_for(user, companion_id, lesson_id)
-    with db.connect() as conn:
-        row = conn.execute("SELECT spec FROM module_explainers WHERE companion_id = ? AND lesson_id = ?", (teacher["id"], lesson_id)).fetchone()
     voice = narration.voice_for(teacher["slug"]) if teacher.get("is_starter") else None
-    if row:
-        return {"explainer": narration.narrated(str(teacher["id"]), lesson_id, json.loads(row["spec"]), voice)}
-    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
-        raise HTTPException(403, "Open this lesson in AI Every Time.")
-    mod = p.course.modules[p.m - 1]
-    prefix = f"course-{p.course.slug}-{p.m}-"
-    briefs = [lesson_brief(l) for l in path.lessons if l.id.startswith(prefix)]
-    spec = await tutor.design_explainer(companions.persona_for(teacher, None), p.course.title, mod.title, briefs)
+    spec = _module_explainer(teacher["id"], lesson_id)
     if spec is None:
-        return {"explainer": None}
-    with db.connect() as conn:
-        conn.execute("INSERT OR REPLACE INTO module_explainers (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
-                     (teacher["id"], lesson_id, json.dumps(spec), db.now()))
-    return {"explainer": narration.narrated(str(teacher["id"]), lesson_id, spec, voice)}
+        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            raise HTTPException(403, "Open this lesson in AI Every Time.")
+        job = explainer_job(teacher, path, lesson_id)
+        if job is None:  # tried lately and couldn't be made
+            return {"explainer": None}
+        spec = await _within(job)
+        if spec is _PENDING:  # the page asks again shortly
+            return {"explainer": None, "pending": True}
+    return {"explainer": narration.narrated(str(teacher["id"]), lesson_id, spec, voice) if spec else None}
 
 
 @router.get("/explainer-audio/{owner}/{lesson_id}.m4a")
@@ -554,7 +611,9 @@ async def lesson_clips(request: Request, lesson_id: str, companion_id: int | Non
         if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
             raise HTTPException(403, "Open this lesson in AI Every Time.")
         job = clips_job(teacher, lesson, body)
-        clips = (await job) if job else (clips or [])
+        clips = (await _within(job)) if job else (clips or [])
+        if clips is _PENDING:  # the page asks again shortly
+            return {"clips": [], "clips_added": False, "pending": True}
     voice = narration.voice_for(teacher["slug"]) if teacher.get("is_starter") else None
     shown = [narration.narrated(str(teacher["id"]), f"{lesson_id}.c{k}", c, voice) for k, c in enumerate(clips, 1)]
     # News to a learner who had opened the lesson before its clips were made.

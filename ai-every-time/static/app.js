@@ -4359,10 +4359,19 @@ async function lessonVisuals(box, lesson, t) {
   const ctx = { course: lesson.course.title, module: lesson.course.module, lesson: lesson.course.lesson, next: lesson.next_title,
     signature: t.signature, teacher: { name: t.name, flag: t.flag, avatar: avatarUrl({ id: t.id, updated_at: t.updated_at }) } };
   const art = $(".lesson-item", box);
-  // The module's explainer video, at the top of its first lesson: a reviewed one, or one its instructor writes now
-  // (read aloud by the learner's device until it's narrated).
+  // A video its instructor is still making: ask again every few seconds, for a few minutes.
+  const whenMade = async (url) => {
+    for (let tries = 0; tries < 24 && box.isConnected; tries++) {
+      const got = await api(url, { method: "POST" }).catch(() => null);
+      if (!got || !got.pending) return got;
+      await new Promise((r) => setTimeout(r, 8000));
+    }
+    return null;
+  };
   let voiceOf = null;  // the instructor's voice settings, for the device to read unnarrated videos with
   const teacherVoice = () => (voiceOf ||= api(`/api/companions/${t.id}`).then((c) => c.persona.voice || {}, () => ({})));
+  // The module's explainer video, at the top of its first lesson: a reviewed one, or one its instructor writes now
+  // (read aloud by the learner's device until it's narrated).
   const mountExplainer = async (spec) => {
     const holder = document.createElement("div");
     const after = $(".video", art) || $(".row.spread", art);
@@ -4372,12 +4381,12 @@ async function lessonVisuals(box, lesson, t) {
   // The lesson's short explainer videos, one after each section it explains (asked for now: its instructor may
   // still be making them).
   const clipsReq = lesson.course
-    ? api(`/api/lessons/${lesson.id}/clips?companion_id=${t.id}`, { method: "POST" }).catch(() => ({ clips: [] }))
+    ? whenMade(`/api/lessons/${lesson.id}/clips?companion_id=${t.id}`).then((got) => got || { clips: [] })
     : Promise.resolve({ clips: [] });
   if (lesson.explainer) mountExplainer(lesson.explainer);
   else if (lesson.course && lesson.course.lesson === 1) {
-    api(`/api/lessons/${lesson.id}/explainer?companion_id=${t.id}`, { method: "POST" })
-      .then((got) => { if (got.explainer && box.isConnected) mountExplainer(got.explainer); }).catch(() => {});
+    whenMade(`/api/lessons/${lesson.id}/explainer?companion_id=${t.id}`)
+      .then((got) => { if (got?.explainer && box.isConnected) mountExplainer(got.explainer); });
   }
   const body = $("#lessonBody", art), reading = lesson.reading || {};
   let sections = lessonSections(body).sections;
