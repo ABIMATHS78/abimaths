@@ -111,20 +111,62 @@ def _course_setting(lesson: Lesson) -> tuple[str, str]:
     return where, demo
 
 
-def figures_brief(lesson_id: str) -> str:
-    """For a course lesson with an infographic: its panels, which the lesson page shows as numbered figures between
-    the paragraphs, and how to say where each one goes (a line "[[figure n]]", which static/app.js replaces with it).
-    Figures the lesson doesn't place are spread through its sections by the page. "" when there are none."""
-    info = visuals.for_lesson(lesson_id).get("infographic")
+def figures_brief(lesson_id: str, info: dict | None = None) -> str:
+    """For a course lesson with an infographic (its own, from app/course_visuals, or `info`): its panels, which the
+    lesson page shows as numbered figures between the paragraphs, and how to say where each one goes (a line
+    "[[figure n]]", which static/app.js replaces with it). "" when there are none."""
+    info = info or visuals.for_lesson(lesson_id).get("infographic")
     if not info:
         return ""
     lines = "\n".join(f"{i}. {p.get('title') or p['type']} ({p['type']})" for i, p in enumerate(info["panels"], 1))
     return (
         "\n\nThe lesson page shows these figures between your paragraphs, drawn from this lesson:\n" + lines + "\n"
-        "Organise the lesson in short sections, each under a #### heading. Place every figure, once and in this order, "
-        "on a line of its own written exactly [[figure n]] (n its number), right after the paragraph that teaches what "
-        "it shows, and never inside 'Check yourself'. Refer to it naturally (\"the figure below\") instead of "
-        "repeating its contents."
+        + PLACE_FIGURES
+    )
+
+
+PLACE_FIGURES = (
+    "Organise the lesson in short sections, each under a #### heading. Place every figure, once and in this order, "
+    "on a line of its own written exactly [[figure n]] (n its number), right after the paragraph that teaches what "
+    "it shows, and never inside 'Check yourself'. Refer to it naturally (\"the figure below\") instead of "
+    "repeating its contents."
+)
+
+# How to design a lesson's figures (the format is app/visuals.py; the full guide, scripts/visuals/README.md).
+FIGURE_RULES = """Design the lesson's figures: an infographic of 4 or 5 panels, each shown on its own as a figure
+beside the paragraph it illustrates, so each panel teaches one idea and has a short title that reads on its own.
+- title: the lesson's title. subtitle: what the learner gets from it, one line. takeaway: one sentence.
+- Mix kinds: at least one that shows the idea (steps, compare, stats, blocks, bars, table) and one that's practical
+  (code, list, definition). Order the panels as the lesson teaches them. A note under a panel says what to notice.
+- steps: 2-6 numbered steps {title, text}, for a process. compare: left/right {label, tone, points}, for two
+  approaches, before/after, do/don't. stats: 1-4 big {value, label, tone}, the value at most about 6 characters
+  ("0.82", "10x", "O(n)"), the words in the label. blocks: rows of coloured cells (splits, layers, time windows,
+  pipelines): a legend of keys {label, tone} and rows {label, cells: [keys], value}; with more than 4 cells in a
+  row, set show_text false. bars: 2-8 {label, value, display, tone}. code: up to 14 lines of at most 72
+  characters, runnable for the library the lesson uses (lang "text" for prompts and plain text); highlight up to
+  3 exact snippets of it. list: 2-6 {text, icon} with icon check, cross, warn, tip or dot. definition: {term,
+  text, example}. table: 2-4 columns, 2-6 rows.
+- Tones: brand (the main thing), accent (the highlighted part), good, bad, warn, info, muted; good is good, bad is bad.
+- Every fact, number, name and line of code comes from this lesson; a toy example's numbers are fine when they're
+  plainly an example. When unsure, leave it out. Plain, warm English; no emoji, no markdown in the figures."""
+
+
+class LessonWithFigures(BaseModel):
+    figures: visuals.Infographic = Field(description="The lesson's figures, designed first.")
+    body: str = Field(description="The lesson in markdown, with [[figure n]] lines placing the figures.")
+
+
+class Figures(BaseModel):
+    figures: visuals.Infographic
+
+
+def _lesson_prompt(where: str, path: LearningPath, lesson: Lesson, demo: str, extra: str) -> str:
+    return (
+        (where or f"Teach this lesson from the '{path.title}' learning path to your followers.")
+        + f"\n\n{lesson_brief(lesson)}{demo}{extra}\n\n"
+        f"Write it in markdown, about {lesson.minutes * 60} words at most, in your own voice and teaching style. "
+        "Cover every key point accurately, use a concrete example or analogy, and finish with a short "
+        "'Check yourself' section of two questions (no answers). Don't add facts you aren't sure of."
     )
 
 
@@ -132,22 +174,54 @@ async def teach_lesson(persona: Persona, path: LearningPath, lesson: Lesson) -> 
     if settings.offline:
         return _offline_lesson(persona, lesson)
     where, demo = _course_setting(lesson)
-    prompt = (
-        (where or f"Teach this lesson from the '{path.title}' learning path to your followers.")
-        + f"\n\n{lesson_brief(lesson)}{demo}{figures_brief(lesson.id)}\n\n"
-        f"Write it in markdown, about {lesson.minutes * 60} words at most, in your own voice and teaching style. "
-        "Cover every key point accurately, use a concrete example or analogy, and finish with a short "
-        "'Check yourself' section of two questions (no answers). Don't add facts you aren't sure of."
-    )
-    out = await _parse(persona, prompt, LessonText, effort="high")
+    out = await _parse(persona, _lesson_prompt(where, path, lesson, demo, figures_brief(lesson.id)), LessonText, effort="high")
     return out.body if out else None
 
 
-def _offline_lesson(persona: Persona, lesson: Lesson) -> str:
+async def teach_lesson_with_figures(persona: Persona, path: LearningPath, lesson: Lesson) -> tuple[str, dict | None] | None:
+    """A course lesson with no infographic of its own: the instructor designs its figures and writes the lesson
+    around them, in one go. (lesson text, figures); None if it couldn't be written."""
+    if settings.offline:
+        return _offline_lesson(persona, lesson, figures=True), offline_figures(lesson)
+    where, demo = _course_setting(lesson)
+    extra = f"\n\nFirst, {FIGURE_RULES[0].lower()}{FIGURE_RULES[1:]}\n\nThen write the lesson around them, the figures numbered in order. {PLACE_FIGURES}"
+    out = await _parse(persona, _lesson_prompt(where, path, lesson, demo, extra), LessonWithFigures, effort="high")
+    if out is None:
+        return None
+    return out.body, out.figures.model_dump()
+
+
+async def figures_for_text(persona: Persona, lesson: Lesson, body: str) -> dict | None:
+    """Figures for a lesson written before its course had any: drawn from the lesson's own text, in its order."""
+    if settings.offline:
+        return offline_figures(lesson)
+    where, _ = _course_setting(lesson)
+    prompt = (f"{where}\n\n{lesson_brief(lesson)}\n\nYou already wrote this lesson:\n<lesson>\n{body}\n</lesson>\n\n"
+              f"{FIGURE_RULES}\nFollow the lesson's sections, in their order, and use only what it and the key points say.")
+    out = await _parse(persona, prompt, Figures, effort="medium")
+    return out.figures.model_dump() if out else None
+
+
+def offline_figures(lesson: Lesson) -> dict:
+    """Demo mode's figures, from the lesson's objectives and key points."""
+    goals = [{"title": o[:60], "text": ""} for o in lesson.objectives[:6]] or [{"title": lesson.title[:60], "text": ""}]
+    half = max(1, len(lesson.key_points) // 2)
+    pts = lambda ks: [{"text": k[:170], "icon": "check"} for k in ks[:6]] or [{"text": lesson.title, "icon": "dot"}]
+    return visuals.Infographic.model_validate({
+        "title": lesson.title[:80], "subtitle": "The lesson at a glance",
+        "panels": [{"type": "steps", "title": "What you'll be able to do", "items": goals + ([{"title": "Check yourself", "text": ""}] if len(goals) < 2 else [])},
+                   {"type": "list", "title": "Key ideas", "items": pts(list(lesson.key_points[:half])) + ([{"text": "Read on", "icon": "dot"}] if half < 2 else [])},
+                   {"type": "list", "title": "And also", "items": pts(list(lesson.key_points[half:])) + ([{"text": "Check yourself", "icon": "tip"}] if len(lesson.key_points) - half < 2 else [])}],
+        "takeaway": "",
+    }).model_dump()
+
+
+def _offline_lesson(persona: Persona, lesson: Lesson, figures: bool = False) -> str:
     points = "\n".join(f"- {k}" for k in lesson.key_points)
     goals = "\n".join(f"- {o}" for o in lesson.objectives)
+    marks = ("\n\n[[figure 1]]", "\n\n[[figure 2]]\n\n[[figure 3]]") if figures else ("", "")
     return (
-        f"#### What you'll learn\n{goals}\n\n#### The key ideas\n{points}\n\n"
+        f"#### What you'll learn\n{goals}{marks[0]}\n\n#### The key ideas\n{points}{marks[1]}\n\n"
         f"{persona.writing_style.sample_line or ''}\n\n"
         f"#### Check yourself\n1. Explain \"{lesson.title.lower()}\" in one sentence.\n"
         f"2. Which key idea above surprised you most, and why?\n\n{persona.writing_style.signature_phrase}"

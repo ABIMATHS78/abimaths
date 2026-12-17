@@ -322,6 +322,19 @@ def test_lessons_are_written_again_when_a_course_changes(client, monkeypatch):
 from tests.test_usage import answer, claude  # noqa: E402,F401  (claude: a stand-in for Claude, as a fixture)
 
 
+def _figures():
+    from app.visuals import Infographic
+
+    return Infographic.model_validate({"title": "Projects and environments", "panels": [
+        {"type": "steps", "title": "A new project", "items": [{"title": "New Project"}, {"title": "Pick the interpreter"}]},
+        {"type": "list", "title": "Good habits", "items": [{"text": "One environment per project", "icon": "check"},
+                                                           {"text": "Never install into the system Python", "icon": "cross"}]},
+        {"type": "definition", "title": "The word", "term": "Virtual environment", "text": "A project's own Python and packages."}]})
+
+
+FIGURES = _figures()
+
+
 def _asking(claude, reply):
     """Have the stand-in answer every structured request with `reply`, keeping what it was asked."""
     asked = []
@@ -338,10 +351,14 @@ def test_course_lessons_are_written_around_their_walkthrough(client, claude):
     from app import catalog, tutor
 
     onboard(client)
-    asked = _asking(claude, tutor.LessonText(body="Let's open PyCharm together."))
+    # A course with no infographics of its own: the instructor designs the lesson's figures as it writes it.
+    asked = _asking(claude, tutor.LessonWithFigures(body="Let's open PyCharm together.\n\n[[figure 1]]", figures=FIGURES))
     lesson = client.get(f"/api/lessons/{catalog.lesson_id(SLUG, 1, 2)}").json()
-    assert lesson["body"] == "Let's open PyCharm together."
+    assert lesson["body"] == "Let's open PyCharm together.\n\n[[figure 1]]"
+    assert lesson["infographic"]["title"] == "Projects and environments"
+    assert lesson["reading"]["figures_added"] is False
     prompt = asked[0]
+    assert "Design the lesson's figures" in prompt.replace("design", "Design") and "[[figure n]]" in prompt
     assert "module 1, 'Get set up: Python and PyCharm', of your course 'Python Programming with PyCharm'" in prompt
     assert "Walkthrough in PyCharm: Create a project with its own virtual environment" in prompt
     assert "(shortcut: Option+F12 on macOS, Alt+F12 on Windows and Linux)" in prompt
@@ -430,3 +447,27 @@ def test_course_page_has_a_study_plan_and_a_mock_exam(client):
     page = client.get(f"/api/courses/{SLUG}").json()
     assert [w["week"] for w in page["study_plan"]] == list(range(1, len(page["syllabus"]) + 1))
     assert page["mock_exam"] == {"questions": learning.COURSE_EXAM_QUESTIONS, "minutes": learning.COURSE_EXAM_MINUTES}
+
+
+def test_a_lesson_written_before_its_course_had_figures_gets_them_from_its_instructor(client, claude):
+    """Opening a lesson written earlier: its instructor designs figures from the lesson's own text, once; a learner
+    who had opened it before is told they were added."""
+    from app import catalog, companions, db, tutor
+
+    onboard(client)
+    lid = catalog.lesson_id(SLUG, 1, 2)
+    teacher = companions.starter(catalog.instructor_for(lid))
+    with db.connect() as conn:  # written before the course had figures
+        conn.execute("INSERT OR REPLACE INTO lesson_content VALUES (?, ?, ?, ?)", (teacher["id"], lid, "#### Projects\n\nAn older lesson.", db.now()))
+    lesson = client.get(f"/api/lessons/{lid}").json()
+    assert "infographic" not in lesson
+    with db.connect() as conn:
+        conn.execute("UPDATE lesson_progress SET figures_seen_at = NULL")  # as if they'd opened it before
+    asked = _asking(claude, tutor.Figures(figures=FIGURES))
+    got = client.post(f"/api/lessons/{lid}/figures?companion_id={teacher['id']}").json()
+    assert got["infographic"]["title"] == "Projects and environments" and got["figures_added"] is True
+    assert "You already wrote this lesson" in asked[0] and "An older lesson." in asked[0]
+    # Kept: asking again designs nothing new, and the lesson now comes with them.
+    again = client.post(f"/api/lessons/{lid}/figures?companion_id={teacher['id']}").json()
+    assert again["infographic"] == got["infographic"] and len(asked) == 1
+    assert client.get(f"/api/lessons/{lid}").json()["infographic"]["title"] == "Projects and environments"

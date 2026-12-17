@@ -138,6 +138,19 @@ def _cached_lesson(companion_id: int, lesson_id: str) -> str | None:
     return row["body"] if row else None
 
 
+def _cached_figures(companion_id: int, lesson_id: str) -> dict | None:
+    with db.connect() as conn:
+        row = conn.execute("SELECT spec FROM lesson_figures WHERE companion_id = ? AND lesson_id = ?",
+                           (companion_id, lesson_id)).fetchone()
+    return json.loads(row["spec"]) if row else None
+
+
+def _save_figures(companion_id: int, lesson_id: str, spec: dict) -> None:
+    with db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO lesson_figures (companion_id, lesson_id, spec, created_at) VALUES (?, ?, ?, ?)",
+                     (companion_id, lesson_id, json.dumps(spec), db.now()))
+
+
 def brief(lesson: Lesson) -> str:
     """A lesson's objectives and key points, and for a course's lesson, its course and walkthrough too."""
     extra = catalog.lesson_extra(lesson.id)
@@ -328,24 +341,34 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
     # learner's browser send just by opening a link, so only the app itself can ask for one.
     if body is None and request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
         raise HTTPException(403, "Open this lesson in AI Every Time to have it written.")
+    own = visuals.for_lesson(lesson_id).get("infographic")
+    course_lesson = catalog.place(lesson_id) is not None
     if body is None:
         # Cached lessons are shared by everyone this companion teaches, so no learner's custom instructions.
-        # Only the learner who asks first spends a request on it.
+        # Only the learner who asks first spends a request on it. A course lesson with no infographic of its own
+        # gets figures its instructor designs as it writes the lesson.
+        persona = companions.persona_for(teacher, None)
         with usage.spend(user, "lesson"):
-            body = await tutor.teach_lesson(companions.persona_for(teacher, None), path, lesson)
+            if course_lesson and not own:
+                out = await tutor.teach_lesson_with_figures(persona, path, lesson)
+                body, figures = out if out else (None, None)
+                if figures:
+                    _save_figures(teacher["id"], lesson_id, figures)
+            else:
+                body = await tutor.teach_lesson(persona, path, lesson)
         if body is None:
             raise HTTPException(502, "Your companion couldn't prepare this lesson right now. Try again.")
         with db.connect() as conn:
             conn.execute("INSERT OR REPLACE INTO lesson_content (companion_id, lesson_id, body, created_at) VALUES (?, ?, ?, ?)",
                          (teacher["id"], lesson_id, body, db.now()))
-    info = visuals.for_lesson(lesson_id).get("infographic")
+    info = own or (_cached_figures(teacher["id"], lesson_id) if course_lesson else None)
     with db.connect() as conn:
         before = conn.execute("SELECT status, read_to, figures_seen_at FROM lesson_progress WHERE user_id = ? AND lesson_id = ?",
                               (user["id"], lesson_id)).fetchone()
         conn.execute("INSERT OR IGNORE INTO lesson_progress (user_id, lesson_id, status, updated_at) VALUES (?, ?, 'started', ?)",
                      (user["id"], lesson_id, db.now()))
-        # Figures a learner meets the first time they open the lesson are no news to them.
-        if info and before is None:
+        # Figures a learner meets the first time they open the lesson (or that arrive while they read it) are no news.
+        if before is None:
             conn.execute("UPDATE lesson_progress SET figures_seen_at = ? WHERE user_id = ? AND lesson_id = ?", (db.now(), user["id"], lesson_id))
     record_activity(user)
     # A lesson written before its figures existed (no "[[figure n]]" in it) and already opened by this learner: the
@@ -358,7 +381,7 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
     course = {"course": {"slug": place.course.slug, "title": place.course.title, "module": place.m, "lesson": place.n,
                          "module_title": place.module.title},
               "walkthrough": place.lesson.walkthrough.model_dump() if place.lesson.walkthrough else None,
-              "video": place.lesson.video} | visuals.for_lesson(lesson_id) if place and place.lesson else {}
+              "video": place.lesson.video} | visuals.for_lesson(lesson_id) | ({"infographic": info} if info else {}) if place and place.lesson else {}
     return course | {
         "id": lesson.id, "title": lesson.title, "minutes": lesson.minutes, "objectives": list(lesson.objectives),
         "body": body, "status": stats.get("status", "started"), "best_score": stats.get("best"), "reading": reading,
@@ -374,6 +397,30 @@ async def get_lesson(request: Request, lesson_id: str, companion_id: int | None 
 
 class ReadingIn(BaseModel):
     read_to: int = Field(ge=0, le=100)
+
+
+@router.post("/lessons/{lesson_id}/figures")
+async def lesson_figures(request: Request, lesson_id: str, companion_id: int | None = None, user: dict = User):
+    """A course lesson written before its course had figures: its instructor designs them from the lesson's text,
+    once (shared by everyone it teaches). The page puts them in the sections the learner hasn't read."""
+    path, lesson = _lesson_or_404(user["id"], lesson_id)
+    billing.require_course_item(user, lesson_id)
+    if catalog.place(lesson_id) is None:
+        return {"infographic": None, "figures_added": False}
+    teacher = teacher_for(user, companion_id, lesson_id)
+    body = _cached_lesson(teacher["id"], lesson_id)
+    info = visuals.for_lesson(lesson_id).get("infographic") or _cached_figures(teacher["id"], lesson_id)
+    if info is None and body is not None:
+        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            raise HTTPException(403, "Open this lesson in AI Every Time.")
+        info = await tutor.figures_for_text(companions.persona_for(teacher, None), lesson, body)
+        if info:
+            _save_figures(teacher["id"], lesson_id, info)
+    with db.connect() as conn:
+        row = conn.execute("SELECT figures_seen_at FROM lesson_progress WHERE user_id = ? AND lesson_id = ?",
+                           (user["id"], lesson_id)).fetchone()
+    added = bool(info and body and row and row["figures_seen_at"] is None and "[[figure" not in body)
+    return {"infographic": info, "figures_added": added}
 
 
 @router.post("/lessons/{lesson_id}/reading", status_code=204)

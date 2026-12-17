@@ -4336,7 +4336,7 @@ async function playerLesson({ c, slug, item, next, nav, box, go }) {
     $("#playWalk", walk).addEventListener("click", (e) => playWalkthrough(walk, lesson.walkthrough, t.id, e.currentTarget));
   }
   wireTutor(box, t, item.id);
-  if (lesson.infographic || lesson.explainer) lessonVisuals(box, lesson, t);
+  if (lesson.infographic || lesson.explainer || lesson.course) lessonVisuals(box, lesson, t);
 }
 
 /* A lesson's infographic and explainer video (app/visuals.py), drawn by static/visuals.js, which loads with its styles
@@ -4367,6 +4367,14 @@ async function lessonVisuals(box, lesson, t) {
   }
   const body = $("#lessonBody", art), reading = lesson.reading || {};
   let sections = lessonSections(body).sections;
+  // A course lesson written before its course had figures: its instructor designs them now, from the lesson.
+  if (!lesson.infographic && lesson.course) {
+    try {
+      const got = await api(`/api/lessons/${lesson.id}/figures?companion_id=${t.id}`, { method: "POST" });
+      if (!box.isConnected) return;
+      if (got.infographic) { lesson.infographic = got.infographic; reading.figures_added = got.figures_added; }
+    } catch { /* the lesson reads fine without them */ }
+  }
   if (lesson.infographic) {
     const added = reading.figures_added;
     const r = placeFigures(body, lesson.infographic, V, added ? reading : {});

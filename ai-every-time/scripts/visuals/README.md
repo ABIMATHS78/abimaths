@@ -33,7 +33,11 @@ and it marks each figure's place with a line `[[figure n]]`. A figure without a 
 whose words it shares most. In a lesson written before its figures existed, a learner who had already opened it gets
 figures only in the sections they haven't read yet (the page records how far each learner reads,
 `lesson_progress.read_to`), and a note that their instructor added them. The takeaway closes the teaching, before
-"Check yourself". So give every panel a title that reads well on its own, in the order the lesson teaches it.
+"Check yourself". A course with no file in `app/course_visuals/` still gets figures: its instructor designs them when it writes a lesson
+(`tutor.teach_lesson_with_figures`, checked against the same format) or, for a lesson written earlier, from that
+lesson's text the first time a learner opens it (`POST /api/lessons/{id}/figures`, `tutor.figures_for_text`). They're
+kept per instructor and lesson (`lesson_figures`) and replaced by the reviewed infographic once the course has its file.
+So give every panel a title that reads well on its own, in the order the lesson teaches it.
 
 - `title`: the lesson's title. `subtitle`: what the learner gets from it, one line. `takeaway`: one sentence.
 - 4 or 5 `panels` (3 to 6 allowed). Mix kinds: at least one that *shows* the idea (`blocks`, `bars`, `steps`,
