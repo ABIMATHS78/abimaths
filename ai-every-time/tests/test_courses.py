@@ -636,3 +636,69 @@ def test_demo_mode_clips_fit_the_format():
     lesson = Lesson(id="x", title="Projects and environments", objectives=("Make a project",), key_points=("One environment per project",))
     clips = tutor.offline_clips(lesson, "#### What you'll learn\n\nx\n\n#### Projects\n\ny")
     assert clips and clips[0]["section"] == "Projects" and 2 <= len(clips[0]["scenes"]) <= 4
+
+
+def test_a_video_that_breaks_a_rule_is_mended_not_lost():
+    """One bad part of an instructor's video doesn't cost the whole video: narration is made speakable, a visual that
+    doesn't fit becomes the scene's idea written large, captions that don't match are dropped."""
+    from app import tutor
+
+    long_code = {"type": "code", "code": "kubectl apply -f " + "x" * 90}
+    raw = json.dumps({"title": "Containers in practice", "scenes": [
+        {"heading": "Why", "say": "Why do containers matter? They start in seconds.", "visual": {"type": "hook", "big": "Seconds", "text": "to start"}},
+        {"heading": "Apply", "say": "Run kubectl_apply with your file. It creates the pods.", "visual": long_code},
+        {"heading": "Images", "say": "An image is a template. A container runs it.", "captions": ["Only one caption."],
+         "visual": {"type": "statement", "text": "Image versus container"}},
+        {"heading": "Recap", "say": "Build it, ship it, then run it.", "visual": {"type": "list", "items": [{"text": "Build"}, {"text": "Run"}]}}]})
+    ex = tutor.checked_explainer(raw, "Module")
+    assert ex and len(ex["scenes"]) == 4
+    apply = ex["scenes"][1]
+    assert apply["say"] == "Run kubectl apply with your file. It creates the pods." and apply["visual"]["type"] == "statement"
+    assert ex["scenes"][2]["captions"] == [] and ex["scenes"][2]["visual"]["text"] == "Image versus container"
+    assert tutor.checked_explainer("not json") is None
+
+
+def test_clips_find_their_section_and_figures_keep_what_fits():
+    from app import tutor
+
+    body = "#### What you'll learn\n\nx\n\n#### Docker's client and daemon\n\ny\n\n#### Images and registries\n\nz"
+    clip = _clip("How the Docker daemon talks to the client")
+    clip["scenes"][0]["visual"] = {"type": "code", "code": "y" * 200}
+    got = tutor.checked_clips(json.dumps({"clips": [clip, _clip("Something else entirely")]}), body)
+    assert [c["section"] for c in got] == ["Docker's client and daemon"] and got[0]["scenes"][0]["visual"]["type"] == "statement"
+
+    figs = json.loads(FIGURES.model_dump_json())
+    figs["panels"].append({"type": "table", "title": "Bad", "columns": ["a", "b"], "rows": [["only one"]]})
+    figs["panels"].insert(0, {"type": "list", "title": "Also bad", "items": [{"text": "one"}]})
+    kept = tutor.checked_figures(json.dumps(figs))
+    assert [p["title"] for p in kept["panels"]] == [p.title for p in FIGURES.panels]
+
+
+def test_a_video_still_being_made_is_asked_for_again(client, claude, monkeypatch):
+    """A request waits only so long for a video its instructor is making (a proxy in front of the site cuts long
+    requests); the page is told to ask again, and gets it once it's made."""
+    import asyncio
+    import time
+
+    from app import catalog, companions, learning, tutor
+
+    onboard(client)
+    monkeypatch.setattr(learning, "WAIT_SECONDS", 0.05)
+    lead = catalog.lesson_id(SLUG, 1, 1)
+    teacher = companions.starter(catalog.instructor_for(lead))
+    spec = {"title": "Getting set up", "scenes": [
+        {"heading": f"Part {i}", "say": f"This is part {i} of the video.", "visual": {"type": "statement", "text": f"Part {i}"}} for i in range(4)]}
+
+    async def create(*, output_config, messages, **kwargs):
+        await asyncio.sleep(0.3)
+        return answer(tutor.ExplainerDraft(explainer_json=json.dumps(spec)))
+
+    claude.create = create
+    url = f"/api/lessons/{lead}/explainer?companion_id={teacher['id']}"
+    assert client.post(url).json() == {"explainer": None, "pending": True}
+    for _ in range(40):
+        got = client.post(url).json()
+        if not got.get("pending"):
+            break
+        time.sleep(0.1)
+    assert got["explainer"]["title"] == "Getting set up"

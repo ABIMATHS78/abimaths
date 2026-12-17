@@ -7,13 +7,14 @@ Offline mode builds the same structures from the key points directly.
 
 from __future__ import annotations
 
+import json
 import logging
 import random
 import re
 from typing import TypeVar
 
 import anthropic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from app import catalog, llm, usage, visuals
 from app.config import settings
@@ -180,13 +181,34 @@ class Figures(BaseModel):
 MARKER = re.compile(r"^[ \t]*\[\[\s*figure\s*\d+\s*\]\][ \t]*\n?", re.I | re.M)
 
 
+_PANEL = TypeAdapter(visuals.InfoPanel)
+
+
 def checked_figures(raw: str) -> dict | None:
-    """The figures, if they fit app.visuals.Infographic; else None (logged)."""
+    """The figures as app.visuals.Infographic; a panel that breaks the format is left out, and None if fewer than
+    three fit (logged)."""
     try:
         return visuals.Infographic.model_validate_json(raw).model_dump()
     except ValueError as e:
-        log.warning("Designed figures didn't fit the format: %s", str(e)[:300])
+        why = str(e)[:300]
+    data = _loads(raw)
+    if not isinstance(data, dict):
+        log.warning("Designed figures weren't JSON: %s", why)
         return None
+    panels = []
+    for p in data.get("panels") or []:
+        try:
+            panels.append(_PANEL.validate_python(p))
+        except (ValueError, TypeError):
+            continue
+    try:
+        out = visuals.Infographic.model_validate({"title": _short(data.get("title"), 80) or "The lesson at a glance",
+                                                  "subtitle": _short(data.get("subtitle"), 150), "panels": panels[:6],
+                                                  "takeaway": _short(data.get("takeaway"), 170)})
+    except ValueError as e:
+        log.warning("Designed figures didn't fit the format even mended: %s (first: %s)", str(e)[:300], why)
+        return None
+    return out.model_dump()
 
 
 def _lesson_prompt(where: str, path: LearningPath, lesson: Lesson, demo: str, extra: str) -> str:
@@ -260,13 +282,77 @@ class ExplainerDraft(BaseModel):
     explainer_json: str = Field(description=EXPLAINER_JSON)
 
 
-def checked_explainer(raw: str) -> dict | None:
-    """The explainer, if it fits app.visuals.Explainer; else None (logged)."""
+# ------------------------------------------------------------------ keeping what the instructor designed
+# A video or figure that breaks one rule of the format (a code line too long, a symbol in the narration, captions
+# that don't match its sentences) loses only that part: the narration is made speakable, a visual that doesn't fit
+# becomes the scene's idea written large, and only what can't be mended is left out.
+
+SPOKEN_OFF = re.compile(r"[`_{}\[\]<>#*]")
+
+
+def _loads(raw: str):
+    raw = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw or "")
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def _short(text, most: int) -> str:
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(text) <= most:
+        return text
+    cut = text[: most - 1].rsplit(" ", 1)[0].rstrip(",;:-")
+    return cut + "…"
+
+
+def _speakable(say) -> str:
+    say = str(say or "").replace("_", " ").replace("==", " equals ")
+    say = re.sub(r"\b(\w+)\(\)", r"\1", say)
+    say = re.sub(r"\s+", " ", SPOKEN_OFF.sub("", say)).strip()
+    if say and not re.search(r"[.!?][\"')]*$", say):
+        say += "."
+    while len(say) > 480 and len(visuals.sentences(say)) > 1:
+        say = " ".join(visuals.sentences(say)[:-1])
+    return say
+
+
+def _scene(sc) -> dict | None:
+    """A scene that fits app.visuals.Scene, mended where it can be; None if it can't."""
+    if not isinstance(sc, dict):
+        return None
+    say = _speakable(sc.get("say"))
+    first = (visuals.sentences(say) or [say])[0]
+    out = {"heading": _short(sc.get("heading") or first, 60), "say": say,
+           "captions": sc.get("captions") or [], "visual": sc.get("visual")}
+    for mend in (lambda o: o, lambda o: o | {"captions": []},
+                 lambda o: o | {"captions": [], "visual": {"type": "statement", "text": _short(first, 170)}}):
+        try:
+            return visuals.Scene.model_validate(mend(out)).model_dump()
+        except (ValueError, TypeError):
+            continue
+    return None
+
+
+def checked_explainer(raw: str, fallback_title: str = "") -> dict | None:
+    """The explainer as app.visuals.Explainer, mended where it breaks the format; None if too little of it fits."""
     try:
         return visuals.Explainer.model_validate_json(raw).model_dump(exclude={"timing"})
     except ValueError as e:
-        log.warning("Designed explainer didn't fit the format: %s", str(e)[:300])
+        why = str(e)[:300]
+    data = _loads(raw)
+    if not isinstance(data, dict):
+        log.warning("Designed explainer wasn't JSON: %s", why)
         return None
+    scenes = [x for x in map(_scene, data.get("scenes") or []) if x][:9]
+    try:
+        out = visuals.Explainer.model_validate({"title": _short(data.get("title") or fallback_title, 60) or "This module",
+                                                "subtitle": _short(data.get("subtitle"), 90), "scenes": scenes})
+    except ValueError as e:
+        log.warning("Designed explainer didn't fit the format even mended: %s (first: %s)", str(e)[:300], why)
+        return None
+    log.info("Designed explainer mended to fit the format: %s", why)
+    return out.model_dump(exclude={"timing"})
 
 
 async def design_explainer(persona: Persona, course: str, module: str, briefs: list[str]) -> dict | None:
@@ -276,7 +362,7 @@ async def design_explainer(persona: Persona, course: str, module: str, briefs: l
     prompt = (f"You teach the course '{course}'. Its module '{module}' has these lessons:\n\n" + "\n\n".join(briefs)
               + f"\n\n{FIGURE_RULES}\n\n{EXPLAINER_RULES}")
     out = await _parse(persona, prompt, ExplainerDraft, effort="medium")
-    return checked_explainer(out.explainer_json) if out else None
+    return checked_explainer(out.explainer_json, module) if out else None
 
 
 def offline_explainer(module: str, briefs: list[str]) -> dict:
@@ -321,16 +407,39 @@ class ClipsDraft(BaseModel):
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.M)
 
 
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
+
+
+def _section(name: str, heads: list[str]) -> str | None:
+    """The lesson heading a clip names: the same words, else the one sharing most of them."""
+    by = {_norm(h): h for h in heads}
+    if _norm(name) in by:
+        return by[_norm(name)]
+    want = set(_norm(name).split()) - {"the", "a", "an", "and", "of", "to", "in", "how", "what", "why", "your"}
+    best = max(heads, key=lambda h: len(want & set(_norm(h).split())), default=None)
+    return best if best and want & set(_norm(best).split()) else None
+
+
 def checked_clips(raw: str, body: str) -> list[dict] | None:
-    """The clips that fit app.visuals.Clip and name one of the lesson's headings; None if none do (logged)."""
-    try:
-        clips = visuals.LessonClips.model_validate_json(raw).model_dump()["clips"]
-    except ValueError as e:
-        log.warning("Designed clips didn't fit the format: %s", str(e)[:300])
+    """The clips as app.visuals.Clip, mended where they break the format, each placed at one of the lesson's
+    headings; None if none can be."""
+    heads = [h for h in HEADING.findall(body) if not re.search(r"check yourself|what you('|’)ll learn", h, re.I)]
+    data = _loads(raw)
+    clips = data.get("clips") if isinstance(data, dict) else data if isinstance(data, list) else None
+    if not isinstance(clips, list):
+        log.warning("Designed clips weren't JSON: %s", (raw or "")[:200])
         return None
-    norm = lambda x: re.sub(r"[^a-z0-9]+", " ", x.lower()).strip()
-    heads = {norm(h) for h in HEADING.findall(body)}
-    kept = [c for c in clips if norm(c["section"]) in heads]
+    kept = []
+    for c in clips[:2]:
+        if not isinstance(c, dict) or not (where := _section(c.get("section") or c.get("title") or "", heads)):
+            continue
+        scenes = [x for x in map(_scene, c.get("scenes") or []) if x][:4]
+        try:
+            kept.append(visuals.Clip.model_validate({"section": where[:160], "title": _short(c.get("title") or where, 60),
+                                                     "subtitle": _short(c.get("subtitle"), 90), "scenes": scenes}).model_dump())
+        except ValueError as e:
+            log.warning("A designed clip didn't fit the format: %s", str(e)[:300])
     return kept or None
 
 
