@@ -106,6 +106,15 @@ CREATE TABLE IF NOT EXISTS lesson_content (
     created_at TEXT NOT NULL,
     PRIMARY KEY (companion_id, lesson_id)
 );
+-- Figures a companion designed for a course lesson with no infographic of its own (app/tutor.py), shown between
+-- the lesson's paragraphs: an app.visuals.Infographic as JSON. Shared, like the lesson's text.
+CREATE TABLE IF NOT EXISTS lesson_figures (
+    companion_id INTEGER NOT NULL REFERENCES companions(id) ON DELETE CASCADE,
+    lesson_id TEXT NOT NULL,
+    spec TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (companion_id, lesson_id)
+);
 CREATE TABLE IF NOT EXISTS lesson_progress (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lesson_id TEXT NOT NULL,
