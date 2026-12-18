@@ -543,6 +543,7 @@ const routes = [
   [/^\/lessons\/([\w-]+)$/, viewLesson],
   [/^\/quizzes\/(\d+)$/, viewQuiz],
   [/^\/practice$/, viewPractice],
+  [/^\/game$/, viewGame],
   [/^\/flashcards(?:\/(\d+))?$/, viewReview],
   [/^\/progress$/, viewProgress],
   [/^\/staff(?:\/(insights|analytics|reports|appeals|paths|roles|campaigns|setup|log))?$/, viewStaff],
@@ -724,7 +725,7 @@ function shell(active, inner) {
   const primary = state.me?.primary_companion_id;
   // Each page: its key, icon, name, the short name where space is tight, and its address if not /key.
   const pages = [["feed", "🏠", "Feed"], ["guides", "🧭", "Guides"], ["courses", "🎓", "Courses"], ["learn", "📚", "Learn"],
-    ["practice", "🧠", "Practice"], ["progress", "📈", "Progress"], ["companions", "🌍", "Companions"], ...EVENTS_TAB,
+    ["practice", "🧠", "Practice"], ["game", "🎮", "Game Mode", "Game"], ["progress", "📈", "Progress"], ["companions", "🌍", "Companions"], ...EVENTS_TAB,
     ...upgradeTab(), ["referral", "🎁", "Invite friends", "Invite", "/invite-friends"], ["profile", "👤", "Profile"]];
   if (state.me?.role && state.me.role !== "learner") pages.push(["staff", "🛡️", "Staff"]);
   if (primary) pages.push(["mine", "💬", "My companion", "Chat", "/my-companion"]);
@@ -3227,6 +3228,37 @@ async function viewReview(m) {
 
 /* ----------------------------------------------------------------- progress */
 
+/* Game Mode: Learning City, the learner's courses as a platform game (static/game/play.html, app/game.py). Every
+   module is a level written from its lessons; points are kept on the server and buy perks. */
+function viewGame() {
+  const main = shell("game", `
+    <div class="row spread game-head"><div><h1 style="margin:0">Game Mode</h1>
+      <div class="muted small">Learning City: every module of your courses is a level. Learn it, earn points, spend them on perks.</div></div>
+      <button type="button" class="btn" id="gameFull" aria-pressed="false">⛶ Full screen</button></div>
+    <div class="game-frame" id="gameFrame">
+      <iframe id="gameIf" src="/static/game/play.html${inApp ? "?app=1" : ""}" title="Learning City, Game Mode" allow="fullscreen"></iframe>
+    </div>`);
+  const frame = $("#gameFrame"), iframe = $("#gameIf");
+  const tell = () => iframe.contentWindow?.postMessage({ aietGame: "full", on: frame.classList.contains("max") || document.fullscreenElement === frame }, location.origin);
+  iframe.addEventListener("load", () => { iframe.contentWindow?.focus(); tell(); });
+  // Full screen where the browser allows it (not on iPhones, which only do it for videos): else the frame fills the
+  // window. Either way the game shows a button to come out of it, which it tells this page about.
+  const setMax = (on) => { frame.classList.toggle("max", on); $("#gameFull").setAttribute("aria-pressed", String(on)); tell(); iframe.contentWindow?.focus(); };
+  $("#gameFull").addEventListener("click", async () => {
+    if (frame.requestFullscreen && document.fullscreenEnabled) { try { await frame.requestFullscreen(); iframe.contentWindow?.focus(); return; } catch { /* fall back */ } }
+    setMax(true);
+  });
+  const gone = () => { if (document.body.contains(frame)) return false; document.removeEventListener("fullscreenchange", onFull); removeEventListener("message", onMessage); return true; };
+  const onFull = () => { if (!gone()) tell(); };
+  const onMessage = (e) => {
+    if (gone() || e.origin !== location.origin || e.source !== iframe.contentWindow || e.data?.aietGame !== "exit") return;
+    if (document.fullscreenElement) document.exitFullscreen(); else setMax(false);
+  };
+  document.addEventListener("fullscreenchange", onFull);
+  addEventListener("message", onMessage);
+  return main;
+}
+
 async function viewProgress() {
   const [p, plan, paths, cat] = await Promise.all([api("/api/progress"), api("/api/study-plan"), api("/api/paths"), api("/api/courses")]);
   const myCourses = cat.courses.filter((c) => c.enrolled || c.certificate);
@@ -5333,6 +5365,7 @@ function partnerOffers() {
   }
   clearTimeout(padState.wait);
   const nav = ++padState.nav, asked = new URLSearchParams(location.search).get("partner_offer");
+  if (!asked && location.pathname === "/game") return;  // not over a game
   if (asked && $("#partnerAd")) { $("#partnerAd").remove(); padState.showing = null; }
   const due = () => {
     if (nav !== padState.nav || padState.showing || $("#partnerAd") || (!asked && padDay().off)) return;
@@ -5349,14 +5382,14 @@ function partnerOffers() {
    /api/companion-note, written by app/outreach.py): its photo and name, two short messages that pick up where they left
    off, three replies to tap and a box to answer in their own words. Answering opens the chat, with the note saved
    into it first (so the companion's answer follows on) and their reply sent. "Not now" or × closes it for the visit,
-   "Pause for today" until tomorrow. Not on pages for signing in or setting up, the companion's own chat or staff
-   pages, while typing or a dialog is open, or before the learner has set up. While it's on its way or up, partner
+   "Pause for today" until tomorrow. Not on pages for signing in or setting up, the companion's own chat, staff
+   pages or Game Mode, while typing or a dialog is open, or before the learner has set up. While it's on its way or up, partner
    offers wait; they start again with the next page. */
 const CN_DELAY = 4000, CN_VISIT = "aiet-companion-note", CN_PAUSE = "aiet-companion-note-paused";
 const cnState = { pending: false, wait: 0 };
 const cnSeen = () => { try { return sessionStorage.getItem(CN_VISIT) === "1"; } catch { return false; } };
 const cnPaused = () => { try { return localStorage.getItem(CN_PAUSE) === new Date().toLocaleDateString("en-CA"); } catch { return false; } };
-const cnPage = () => !/^\/($|signin|signup|reset-password|get-started|staff|companions\/[^/]+$)/.test(location.pathname);
+const cnPage = () => !/^\/($|signin|signup|reset-password|get-started|staff|game$|companions\/[^/]+$)/.test(location.pathname);
 
 function companionNote() {
   clearTimeout(cnState.wait);

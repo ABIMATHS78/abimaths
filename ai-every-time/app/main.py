@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
 from app import (about, account, analytics, auth, billing, campaigns, catalog, companions, content, course_guide,
-                 courses, db, digest, guides, insights, learning, legacy, llm, outreach, pages, photos, push,
+                 courses, db, digest, game, guides, insights, learning, legacy, llm, outreach, pages, photos, push,
                  reactions, referrals, reminders, staff, tokens, usage, visuals)
 from app import plans, seo
 from app.avatar import render_initials, render_svg
@@ -70,6 +70,7 @@ app = FastAPI(title="AI Every Time", lifespan=lifespan)
 app.add_middleware(tokens.Middleware)  # so the decision log can name the staff token behind a change
 app.add_middleware(seo.Middleware)  # one address for each page, and the app's data kept out of search results
 app.include_router(learning.router)
+app.include_router(game.router)
 app.include_router(courses.router)
 app.include_router(courses.links)
 app.include_router(reminders.router)

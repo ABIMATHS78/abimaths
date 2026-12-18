@@ -7,7 +7,7 @@ the direction.
 
 | Folder | What it is | Status |
 | --- | --- | --- |
-| `learning-city-game/` | **Learning City, version 2**: the first module of AI for Everyone as a Mario-style platform game, with your own companion, flashcards, quiz blocks, myths, a module-quiz boss, points and a perk shop, on a world map of the course | Current. Waiting for the owner's feedback |
+| `learning-city-game/` | **Learning City, version 2**: the first module of AI for Everyone as a Mario-style platform game, with your own companion, flashcards, quiz blocks, myths, a module-quiz boss, points and a perk shop, on a world map of the course | Approved: now the site's Game Mode (`/game`; see the main README's Game Mode). Kept here as the source `scripts/game/build.py` builds from |
 | `learning-city-game-v1/` | Version 1: Tick the robot runs through the site, with a door per section (Guides, Companions, Courses, Plans, About) | Superseded: the owner said one learner meeting many companions doesn't make sense, and asked for quizzes, flashcards and points for perks |
 | `home-motion-v6/` | The live home page's own markup plus motion graphics: a headline reveal, companion profiles, a day-to-night city with 3D headlines, a text reveal and a showroom | Shown before the game; the owner then asked for the game direction |
 

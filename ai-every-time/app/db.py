@@ -135,6 +135,62 @@ CREATE TABLE IF NOT EXISTS lesson_clips (
     PRIMARY KEY (companion_id, lesson_id)
 );
 
+-- Game Mode (app/game.py). A level's content, as its instructor wrote it for a module (or app/game_data/ by hand).
+CREATE TABLE IF NOT EXISTS game_levels (
+    course_slug TEXT NOT NULL,
+    module INTEGER NOT NULL,
+    spec TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (course_slug, module)
+);
+
+-- The points each thing in the game has earned a learner, once: item is '<course>:<module>:<kind>:<n>' or 'daily:<day>'.
+CREATE TABLE IF NOT EXISTS game_points (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, item)
+);
+
+-- The best stars a learner has cleared a level with (for the map; worth no points).
+CREATE TABLE IF NOT EXISTS game_stars (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_slug TEXT NOT NULL,
+    module INTEGER NOT NULL,
+    stars INTEGER NOT NULL,
+    PRIMARY KEY (user_id, course_slug, module)
+);
+
+-- Perks bought with points (their cost is taken off the balance); used_at is when a streak freeze was spent.
+CREATE TABLE IF NOT EXISTS game_perks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    perk TEXT NOT NULL,
+    cost INTEGER NOT NULL,
+    claimed_at TEXT NOT NULL,
+    used_at TEXT,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS game_perks_user ON game_perks (user_id, perk, claimed_at);
+
+-- Modules a perk has opened for a while.
+CREATE TABLE IF NOT EXISTS game_unlocks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_slug TEXT NOT NULL,
+    module INTEGER NOT NULL,
+    until TEXT NOT NULL,
+    PRIMARY KEY (user_id, course_slug, module)
+);
+
+-- The daily question, answered once a day (correct is 1 or 0).
+CREATE TABLE IF NOT EXISTS game_daily (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    correct INTEGER NOT NULL,
+    PRIMARY KEY (user_id, day)
+);
+
 -- Explainers narrated on the server with ElevenLabs (app/narration.py): owner is 'course' for a reviewed explainer,
 -- else the id of the instructor companion that wrote it. charged_at and characters are what was sent to be charged.
 CREATE TABLE IF NOT EXISTS explainer_audio (

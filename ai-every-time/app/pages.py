@@ -26,7 +26,7 @@ NAMED = {
     "": (None, True), "signin": ("Sign in", False), "signup": ("Create your free account", True),
     "get-started": ("Get started", False), "feed": ("Your feed", False), "guides": ("Guides", True),
     "companions": ("AI Learning Companions", True), "my-companion": ("Your companion", False),
-    "courses": ("Courses", True), "learn": ("Learning paths", False), "practice": ("Practice", False),
+    "courses": ("Courses", True), "learn": ("Learning paths", False), "practice": ("Practice", False), "game": ("Game Mode", False),
     "flashcards": ("Flashcard review", False), "progress": ("Your progress", False), "profile": ("Your profile", False),
     "pricing": ("Plans and pricing", True), "billing": ("Plan and billing", False),
     "invite-friends": ("Invite friends", False), "privacy": ("Privacy", True), "support": ("Help and support", True),

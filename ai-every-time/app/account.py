@@ -264,6 +264,13 @@ def export(user: dict = User):
                                         "WHERE referrer_id = ? ORDER BY created_at"),
                 "rewards": rows("SELECT created_at, claimed_at, applied_as FROM referral_rewards WHERE user_id = ? ORDER BY id"),
             },
+            "game_mode": {
+                "points": rows("SELECT item, points, created_at FROM game_points WHERE user_id = ? ORDER BY created_at"),
+                "stars": rows("SELECT course_slug, module, stars FROM game_stars WHERE user_id = ?"),
+                "perks": rows("SELECT perk, cost, claimed_at, used_at, note FROM game_perks WHERE user_id = ? ORDER BY id"),
+                "modules_opened": rows("SELECT course_slug, module, until FROM game_unlocks WHERE user_id = ?"),
+                "daily_questions": rows("SELECT day, correct FROM game_daily WHERE user_id = ? ORDER BY day"),
+            },
             "emails_about_plans_and_offers": rows("SELECT kind, sent_at FROM email_log WHERE user_id = ? ORDER BY id"),
         }
     return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
