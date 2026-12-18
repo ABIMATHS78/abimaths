@@ -93,7 +93,7 @@ def test_accounts_keep_their_plans_passwords_and_roles(client, exports):
     ada_plan = sql("SELECT * FROM subscriptions WHERE user_id = ?", ada["id"])[0]
     assert (ada_plan["tier"], ada_plan["status"], ada_plan["stripe_subscription_id"], ada_plan["trial_used"]) == ("plus", "active", "sub_ada", 1)
     me = client.post("/api/auth/login", json={"email": "zara@example.com", "password": "zara pass"}).json()
-    assert me["plan"]["tier"] == "digital" and me["marketing_emails"] is False
+    assert me["plan"]["tier"] == "digital" and me["marketing_emails"] is True  # they agreed to emails on the old site
     client.post("/api/auth/logout")
     # Google sign-in: no password, so a reset link; the address is taken as confirmed.
     kofi = sql("SELECT * FROM users WHERE email = 'kofi@example.com'")[0]
@@ -236,3 +236,50 @@ def test_a_newer_duplicate_is_kept_with_the_account_brought_over_before(client, 
     assert sql("SELECT legacy_id, user_id, tier FROM legacy_accounts WHERE legacy_id = '1009'") == [
         {"legacy_id": "1009", "user_id": ama, "tier": "pro"}]  # kept with her account, for a person to check
     assert sql("SELECT tier FROM subscriptions WHERE user_id = ?", ama) == [{"tier": "free"}]
+
+
+def test_old_site_members_get_the_emails_and_can_stop_them(client, exports, monkeypatch):
+    """They agreed to emails on the old site: they're on the list, signed in here or not, until they say otherwise.
+    A companion's email to one who hasn't signed in here yet says how to."""
+    import asyncio
+
+    from app import campaigns, db, digest, outreach
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "mail_from", "AI Every Time <hello@aieverytime.example>")
+    sent = []
+    monkeypatch.setattr(digest, "send", sent.append)
+    run_import(exports)
+    on_list = sql("SELECT email FROM users u WHERE legacy_id IS NOT NULL AND " + campaigns.AGREED + " ORDER BY email")
+    assert [r["email"] for r in on_list] == ["ada@example.com", "ama@example.com", "boss@example.com", "kofi@example.com", "zara@example.com"]
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET reminder_hour = 0, timezone = 'UTC'")
+    asyncio.run(outreach.send_emails())
+    to = {m["To"]: m for m in sent}
+    assert set(to) == {r["email"] for r in on_list}
+    page = to["kofi@example.com"].get_body(("html",)).get_content()
+    assert "your account came with you" in page and "Forgot your password?" in page
+    assert "agreed to emails from AI Every Time on our old site" in page and "Stop these emails" in page
+    # Unsubscribing takes them off for good: starting the site again doesn't put them back.
+    token = sql("SELECT unsubscribe_token FROM users WHERE email = 'kofi@example.com'")[0]["unsubscribe_token"]
+    assert client.post(f"/api/email/unsubscribe?token={token}&list=news").status_code == 200
+    db.init_db()
+    assert sql("SELECT marketing_emails FROM users WHERE email = 'kofi@example.com'")[0]["marketing_emails"] == 0
+    # Once signed in here, the email no longer explains how.
+    client.post("/api/auth/login", json={"email": "zara@example.com", "password": "zara pass"})
+    zara = sql("SELECT * FROM users WHERE email = 'zara@example.com'")[0]
+    assert not campaigns.not_here_yet(zara) and campaigns.not_here_yet(sql("SELECT * FROM users WHERE email = 'ama@example.com'")[0])
+
+
+def test_members_imported_before_this_join_the_list_once(client, exports):
+    from app import db
+
+    run_import(exports)
+    with db.connect() as conn:  # as the import used to leave them, before the column existed
+        conn.execute("UPDATE users SET marketing_emails = 0")
+        conn.execute("ALTER TABLE users DROP COLUMN news_from_old_site")
+    db.init_db()
+    rows = sql("SELECT marketing_emails, news_from_old_site FROM users WHERE legacy_id IS NOT NULL")
+    assert len(rows) == 5 and all(r["marketing_emails"] == 1 and r["news_from_old_site"] for r in rows)
+    assert sql("SELECT COUNT(*) AS n FROM users WHERE legacy_id IS NULL AND marketing_emails = 1")[0]["n"] == 0

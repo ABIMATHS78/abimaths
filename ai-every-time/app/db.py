@@ -706,6 +706,11 @@ MIGRATIONS = [
     # saw the lesson with its figures. NULL: not yet.
     ("lesson_progress", "figures_seen_at", "TEXT"),
     ("lesson_progress", "clips_seen_at", "TEXT"),
+    # Members brought over from the old site agreed to its emails there, so they get this site's too: put on the list
+    # once (news_from_old_site says when), after which unsubscribing or their profile decides, as for anyone.
+    ("users", "news_from_old_site", "TEXT",
+     "UPDATE users SET marketing_emails = 1, news_from_old_site = strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now') "
+     "WHERE legacy_id IS NOT NULL"),
 ]
 
 # Indexes on columns added above, so made after them.

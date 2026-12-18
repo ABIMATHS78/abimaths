@@ -286,9 +286,10 @@ def _bring_over(conn, a: dict, t: dict, problems: list, link_existing: bool, ref
     confirmed = a["created_at"] if a["login_method"] in CONFIRMED_BY and not shared else None
     user_id = conn.execute(
         "INSERT INTO users (email, display_name, password_hash, created_at, role, legacy_id, login_method, "
-        "last_signed_in, email_confirmed_at, signup_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'old-site')",
+        "last_signed_in, email_confirmed_at, signup_source, marketing_emails, news_from_old_site) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'old-site', 1, ?)",  # on the email list: they agreed to it on the old site
         (a["email"], a["name"] or a["email"].split("@")[0][:60], "" if shared else a["password_hash"], a["created_at"],
-         a["role"], a["legacy_id"], a["login_method"], a["last_signed_in"], confirmed)).lastrowid
+         a["role"], a["legacy_id"], a["login_method"], a["last_signed_in"], confirmed, db.now())).lastrowid
     conn.execute("INSERT INTO follows (user_id, companion_id, created_at) SELECT ?, id, ? FROM companions "
                  "WHERE is_starter = 1 AND featured = 1 AND retired = 0", (user_id, db.now()))
     reminders.mark_feed_seen(conn, user_id)
