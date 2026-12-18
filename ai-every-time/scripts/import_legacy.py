@@ -13,7 +13,8 @@ For each account it keeps the old site's id, when it was made and last signed in
 its password: the old site's bcrypt hashes work here as they are (and are stored this site's way at the next
 sign-in). Accounts that signed in with Google, Apple or Microsoft have no password; they choose one with a reset
 link (the address is taken as confirmed, as those services confirmed it). Sessions and reset links aren't brought
-over, so everyone signs in again. Nobody is signed up for news and offers: that needs a yes here.
+over, so everyone signs in again. Everyone is put on the list for emails
+(news and offers, and companions' emails), as they agreed to emails on the old site; unsubscribing takes them off.
 
 Each account keeps its plan, from its subscription: the plan, monthly or yearly, its status, its Stripe customer and
 subscription, the period it's paid up to, and a plan chosen at checkout but not paid for. Paid plans carry on as they

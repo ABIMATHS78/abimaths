@@ -14,7 +14,8 @@ Writing one doesn't count against the learner's AI allowance.
 
 - The note: GET /api/companion-note gives the learner's note for today, written when first asked for and again when
   they've chatted with the companion since (at most NOTES_PER_DAY a day). The site shows it once a visit.
-- Emails: to learners who said yes to emails with news and offers and confirmed their address, at the hour they chose
+- Emails: to learners who said yes to emails with news and offers and confirmed their address (or were brought over
+  from the old site, where they agreed to its emails; see campaigns.AGREED), at the hour they chose
   for reminders, once they've been away AWAY_DAYS days: at most EMAILS_PER_WEEK a week, EMAIL_GAP_DAYS apart, never
   the day after another email from AI Every Time, and none after UNANSWERED in a row go unanswered until they're back.
   Each carries the one-click unsubscribe from news and offers.
@@ -375,9 +376,10 @@ def compose(user: dict, companion: dict, draft: EmailDraft, lesson: dict | None,
     chat_link = _link(chat, "companion-email", note=note_id)
     lesson_link = _link(lesson["url"], "companion-email") if lesson else ""
     role = "Your AI Learning Companion" if user.get("primary_companion_id") == companion["id"] else "AI Learning Companion"
-    why = (f"{name} is an AI Learning Companion. You get this because you said yes to emails from AI Every Time, "
-           f"at most {EMAILS_PER_WEEK} a week from your companion.")
-    text = [f"Hi {them},", *draft.paragraphs]
+    reason = campaigns.why_news(user).removeprefix("You get this because ").rstrip(".")
+    why = f"{name} is an AI Learning Companion. You get this because {reason}, at most {EMAILS_PER_WEEK} a week from your companion."
+    paragraphs = [*draft.paragraphs, *([campaigns.MOVED] if campaigns.not_here_yet(user) else [])]
+    text = [f"Hi {them},", *paragraphs]
     if lesson:
         text.append(f"{lesson['label']}: {lesson['course']}, module {lesson['m']}: {lesson['title']} ({lesson['minutes']} min). {lesson_link}")
     text += [draft.question, *(f"{r}: {u}" for r, u in reply_links), f"Chat with {me}: {chat_link}",
@@ -409,7 +411,7 @@ def compose(user: dict, companion: dict, draft: EmailDraft, lesson: dict | None,
         f'<div style="font-size:13px;color:#6a6780">{e(role)}</div></td>'
         f'<td style="padding:16px;text-align:right"><img src="{settings.public_url}/static/icons/icon-192.png" width="36" height="36" alt="AI Every Time"></td>'
         '</tr></table>'
-        f"<p>Hi {e(them)},</p>" + "".join(f"<p>{e(p)}</p>" for p in draft.paragraphs) + card +
+        f"<p>Hi {e(them)},</p>" + "".join(f"<p>{e(p)}</p>" for p in paragraphs) + card +
         f'<p style="font-weight:600">{e(draft.question)}</p>'
         f'<div style="font-size:13px;color:#6a6780">Reply with one tap:</div><div style="margin:8px 0 18px">{chips}</div>'
         f'<a href="{e(chat_link)}" style="display:inline-block;padding:14px 24px;border-radius:999px;background:#6d4aff;'

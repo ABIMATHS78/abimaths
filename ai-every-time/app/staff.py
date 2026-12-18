@@ -302,7 +302,7 @@ def _person(user: dict, sub: dict | None) -> dict:
         # free or ended imported row, nor a plan they've since bought here.
         "old_site": bool(live and sub["legacy_id"] and not (sub["stripe_subscription_id"] and sub["stripe_customer_id"])),
         "plans": plans,
-        "news": bool(user.get("marketing_emails") and user.get("email_confirmed_at")),
+        "news": bool(user.get("marketing_emails") and (user.get("email_confirmed_at") or user.get("news_from_old_site"))),
     }
 
 
@@ -325,7 +325,7 @@ def _people(conn, q: str = "", plan: str = "", how: str = "", status: str = "", 
     """Everyone matching the search and the filters, staff first, then in the order they joined."""
     like = f"%{q.strip().lower()}%"
     # Only what the filters and the download use, so a big site's every account fits in memory.
-    users = conn.execute("SELECT id, email, display_name, role, created_at, marketing_emails, email_confirmed_at FROM users "
+    users = conn.execute("SELECT id, email, display_name, role, created_at, marketing_emails, email_confirmed_at, news_from_old_site FROM users "
                          "WHERE lower(email) LIKE ? OR lower(display_name) LIKE ? ORDER BY (role != 'learner') DESC, id",
                          (like, like)).fetchall()
     subs = {r["user_id"]: dict(r) for r in conn.execute(

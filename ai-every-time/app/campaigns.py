@@ -2,7 +2,8 @@
 
 Billing emails go to whoever they concern: a plan started, a trial about to end, a payment that didn't go through,
 a plan that ended. News and offers go only to learners who said yes to them (at sign-up, or later in their profile),
-whose address is confirmed, and every one carries a one-click unsubscribe:
+whose address is confirmed, or who were brought over from the old site, where they had agreed to its emails (AGREED);
+every one carries a one-click unsubscribe:
 
 - a reminder a day or two after a learner chose a plan on the pricing page without finishing checkout;
 - a short weekly series for learners on the free plan, from their fourth day, on what the plans add (seven at most);
@@ -37,8 +38,23 @@ BATCH = 300  # emails from one campaign per run, so a big send is spread out
 NUDGE_FROM_DAYS = 3
 NUDGE_EVERY_DAYS = 7
 FOLLOW_UP_AFTER_HOURS, FOLLOW_UP_BEFORE_HOURS = 24, 48
-# Who news and offers may go to.
-AGREED = "u.marketing_emails = 1 AND u.email_confirmed_at IS NOT NULL"
+# Who news and offers (and companions' emails) may go to: learners who said yes, at an address they confirmed here or
+# brought from the old site, where they had agreed to its emails (news_from_old_site, app/db.py).
+AGREED = "u.marketing_emails = 1 AND (u.email_confirmed_at IS NOT NULL OR u.news_from_old_site IS NOT NULL)"
+MOVED = ("AI Every Time has a new home, and your account came with you, plan and all. Sign in with the same email address "
+         "and password you used before. If you signed in with Google, Apple or Microsoft, choose \u201cForgot your "
+         "password?\u201d on the sign-in page to set one.")
+
+
+def not_here_yet(user: dict) -> bool:
+    """A member brought over from the old site who hasn't signed in here yet (signing in stores the password this
+    site's way, as app/analytics.py counts them)."""
+    return bool(user.get("legacy_id")) and not (user.get("password_hash") or "").startswith("scrypt$")
+
+
+def why_news(user: dict) -> str:
+    return ("You get this because you agreed to emails from AI Every Time on our old site." if user.get("news_from_old_site")
+            else "You get this because you said yes to news and offers from AI Every Time.")
 
 
 def link(page: str, campaign: str) -> str:
@@ -64,9 +80,8 @@ def compose(user: dict, subject: str, paragraphs: list[str], button: tuple[str, 
         msg["List-Unsubscribe"] = f"<{stop}>"
         msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     hello = f"Hi {user['display_name']},"
-    paragraphs = [p for p in paragraphs if p]
-    why = ("You get this because you said yes to news and offers from AI Every Time."
-           if stop else "You get this because it's about your AI Every Time account.")
+    paragraphs = [p for p in paragraphs if p] + ([MOVED] if not_here_yet(user) else [])
+    why = why_news(user) if stop else "You get this because it's about your AI Every Time account."
     text = [hello, *paragraphs]
     if button:
         text.append(f"{button[0]}: {button[1]}")
