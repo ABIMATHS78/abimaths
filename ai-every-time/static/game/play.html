@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Game Mode · AI Every Time</title>
+<style>
+@font-face { font-family: Inter; src: url(/static/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: light; --brand: #5b4cdb; --ink: #1c1a29; --muted: #6a6780; --line: #e3e0ef; --bg: #f6f5fb; --mint: #00a87e; --sun: #ffc23d; --orange: #ff7a45; --pink: #ff5f7a; }
+:root[data-theme=dark] { color-scheme: light; }
+html, body { margin: 0; height: 100%; background: #f6f5fb; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; }
+canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
+button { font-family: inherit; }
+[hidden] { display: none !important; }
+.hud { position: fixed; z-index: 5; top: calc(12px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 14px; pointer-events: none; }
+.pill { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 8px; border-radius: 999px; background: rgba(255,255,255,.92); box-shadow: 0 6px 20px rgba(40,30,110,.14); font-weight: 800; font-size: 14px; white-space: nowrap; }
+.pill img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.pill small { display: block; font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--brand); }
+.logo b { font-size: 15px; } .logo .ev { color: #9e0c0c; }
+.sp { flex: 1; }
+.track { flex: 1; max-width: 520px; margin: 0 auto; display: flex; gap: 6px; padding: 0 6px; }
+.seg { flex: 1; }
+.seg .bar { position: relative; height: 8px; border-radius: 8px; background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1px rgba(91,76,219,.12); overflow: hidden; }
+.seg .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 8px; background: linear-gradient(90deg, var(--brand), var(--orange)); }
+.seg span { display: block; margin-top: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .1em; color: var(--muted); text-align: center; }
+.seg.now span { color: var(--brand); }
+.stats { gap: 14px; padding-left: 14px; font-variant-numeric: tabular-nums; }
+.stats > span { display: flex; align-items: center; gap: 5px; }
+.hearts svg { width: 17px; height: 17px; fill: var(--pink); } .hearts svg.off { fill: #ddd8f0; }
+.ic-star { width: 15px; height: 15px; display: inline-block; background: var(--orange); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.ic-card { width: 12px; height: 15px; display: inline-block; border-radius: 3px; background: #7d6dff; box-shadow: 3px -2px 0 #c9c2f3; }
+.flame { width: 15px; height: 15px; fill: var(--orange); }
+.hint { position: fixed; z-index: 5; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(28,26,41,.82); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.hint kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; border-radius: 6px; background: #fff; color: var(--ink); font: 700 12px Inter, sans-serif; text-align: center; }
+.ov { position: fixed; z-index: 10; left: 50%; top: 50%; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); overflow: auto; box-sizing: border-box; padding: 22px; border-radius: 26px; background: #fff; box-shadow: 0 30px 80px rgba(40,30,110,.32); transform: translate(-50%, -50%) scale(.9); opacity: 0; pointer-events: none; margin-top: 22px; }
+.ov.on { pointer-events: auto; }
+.ov.wide { width: min(540px, calc(100vw - 32px)); }
+.ov .k { font-size: 11px; font-weight: 800; letter-spacing: .14em; color: var(--brand); }
+.ov h2 { margin: 6px 0 0; font-size: 28px; letter-spacing: -.03em; line-height: 1.08; }
+.ov p { margin: 10px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.ov .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.ov a, .ov button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 999px; font: 700 15px Inter, sans-serif; text-decoration: none; cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.ov .go { background: var(--brand); border-color: var(--brand); color: #fff; }
+.ov button:disabled { opacity: .5; cursor: default; }
+.ov .who { display: flex; gap: 12px; align-items: center; }
+.ov .who img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--sun); }
+.ov img.wide { width: 100%; border-radius: 14px; margin-top: 12px; display: block; }
+.ls { margin: 12px 0 0; padding-left: 20px; color: var(--ink); font-size: 14.5px; line-height: 1.6; } .ls .lab { color: var(--brand); font-weight: 700; }
+.fc { perspective: 1200px; margin-top: 14px; cursor: pointer; }
+.fc-in { position: relative; height: 230px; transform-style: preserve-3d; }
+.fc-f, .fc-b { position: absolute; inset: 0; box-sizing: border-box; padding: 22px; border-radius: 22px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.fc-f { background: linear-gradient(140deg, #8a7bff, #5b4cdb); color: #fff; box-shadow: 0 14px 30px rgba(91,76,219,.35); }
+.fc-f b { font-size: 34px; letter-spacing: -.03em; line-height: 1.05; margin-top: 10px; }
+.fc-f em { margin-top: 14px; font-style: normal; font-size: 13px; font-weight: 700; opacity: .8; }
+.fc small { font-size: 10.5px; font-weight: 800; letter-spacing: .14em; opacity: .85; }
+.fc-b { background: #fff; border: 2px solid var(--line); transform: rotateY(180deg); }
+.fc-b small { color: var(--brand); }
+.fc-b p { color: var(--ink); font-size: 17px; line-height: 1.45; }
+.q { font-size: 21px; line-height: 1.3; margin: 14px 0 0; letter-spacing: -.01em; }
+.ans { display: grid; gap: 8px; margin-top: 14px; }
+.ov .ans button { justify-content: flex-start; text-align: left; width: 100%; min-height: 52px; border-radius: 16px; padding: 8px 14px; font-weight: 650; line-height: 1.3; }
+.ans kbd { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: #f0eefb; font: 800 13px Inter, sans-serif; color: var(--brand); }
+.ov .ans .ok { background: #e3f8f1; border-color: var(--mint); opacity: 1; } .ans .ok kbd { background: var(--mint); color: #fff; }
+.ov .ans .no { background: #ffe9ee; border-color: var(--pink); opacity: 1; } .ans .no kbd { background: var(--pink); color: #fff; }
+.fb { margin-top: 12px; padding: 12px 14px; border-radius: 16px; font-size: 15px; line-height: 1.45; }
+.fb.good { background: #e3f8f1; } .fb.bad { background: #fff4e5; } .fb b { color: var(--ink); }
+.stars { margin-top: 8px; font-size: 34px; letter-spacing: 4px; color: #e3e0ef; line-height: 1; } .stars b { color: var(--sun); font-weight: 400; }
+.tally { margin-top: 12px; display: grid; }
+.tally div { display: flex; justify-content: space-between; gap: 10px; font-size: 14.5px; padding: 7px 0; border-bottom: 1px dashed var(--line); opacity: 0; font-variant-numeric: tabular-nums; }
+.tally div span:last-child { font-weight: 800; }
+.tally .tot { font-weight: 900; font-size: 20px; border: 0; }
+.say { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; background: #f6f5fb; border-radius: 16px; padding: 10px 12px; font-size: 14px; line-height: 1.45; } .say img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; }
+.perks { display: grid; gap: 8px; margin-top: 14px; }
+.perk { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 18px; }
+.perk .pi { flex: none; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: #f0eefb; color: var(--brand); }
+.perk .pi svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.perk .pt { flex: 1; min-width: 0; } .perk .pt b { display: block; font-size: 15px; } .perk .pt span { display: block; font-size: 13px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+.ov .perk button { flex: none; min-height: 40px; padding: 0 14px; font-size: 14px; }
+.ov .perk button.can { background: var(--brand); border-color: var(--brand); color: #fff; }
+.perk.got { background: #e3f8f1; border-color: #9fe3c9; } .perk.got .pi { background: #fff; color: var(--mint); }
+.screen { position: fixed; z-index: 8; inset: 0; overflow: auto; }
+.title { display: flex; text-align: center; background: radial-gradient(ellipse at 50% 42%, rgba(255,255,255,.82), rgba(246,245,251,.4)); }
+.title > div { margin: auto; padding: 24px 0; }
+.title h1 { margin: 0; font-size: clamp(44px, 7.5vw, 96px); font-weight: 900; letter-spacing: -.05em; line-height: .9; color: #fff; text-shadow: 0 1px 0 #d2ccf6, 0 2px 0 #bfb7f1, 0 3px 0 #aba1ec, 0 4px 0 #968be6, 0 5px 0 #8175df, 0 6px 0 #6e60dc, 0 14px 24px rgba(60,40,160,.3); }
+.title .tag { margin: 18px 0 0; font-weight: 800; color: var(--brand); letter-spacing: .14em; font-size: 13px; }
+.title .story { max-width: 540px; margin: 14px auto 0; padding: 0 20px; color: var(--ink); font-size: 16px; line-height: 1.55; font-weight: 500; }
+.big { margin-top: 24px; min-height: 56px; padding: 0 34px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: 800 18px Inter, sans-serif; box-shadow: 0 10px 30px rgba(91,76,219,.45); cursor: pointer; }
+.big:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.alt { display: block; margin: 12px auto 0; border: 0; background: none; color: var(--brand); font: 800 15px Inter, sans-serif; min-height: 40px; cursor: pointer; }
+.pick { background: radial-gradient(ellipse at 50% 30%, rgba(255,255,255,.9), rgba(246,245,251,.82)); }
+.pick .in { max-width: 1000px; margin: 0 auto; padding: 46px 20px 40px; text-align: center; }
+.pick .k { font-size: 12px; font-weight: 800; letter-spacing: .14em; color: var(--brand); }
+.pick h2 { font-size: clamp(30px, 4.2vw, 50px); letter-spacing: -.04em; margin: 8px 0 0; line-height: 1; }
+.pick .lead { color: var(--muted); max-width: 640px; margin: 12px auto 0; font-size: 16px; line-height: 1.5; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 22px; text-align: left; }
+.cc { border: 2px solid transparent; background: #fff; border-radius: 20px; padding: 14px; box-shadow: 0 8px 24px rgba(40,30,110,.1); cursor: pointer; font: inherit; color: inherit; display: flex; gap: 12px; align-items: center; text-align: left; transition: none; }
+.cc img { width: 58px; height: 58px; border-radius: 50%; object-fit: cover; flex: none; }
+.cc b { display: block; font-size: 15px; } .cc .w { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; color: var(--brand); text-transform: uppercase; } .cc q { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.cc.on { border-color: var(--brand); box-shadow: 0 12px 30px rgba(91,76,219,.3); }
+.looks { display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 20px; font-weight: 700; font-size: 14px; color: var(--muted); }
+.lk { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); cursor: pointer; padding: 0; }
+.lk.on { box-shadow: 0 0 0 3px var(--brand); }
+.toast { position: fixed; z-index: 12; left: 50%; top: calc(70px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 700; font-size: 14px; opacity: 0; pointer-events: none; white-space: nowrap; }
+.pad { position: fixed; z-index: 6; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); display: none; gap: 10px; }
+.pad.l { left: max(16px, env(safe-area-inset-left, 0px)); } .pad.r { right: max(16px, env(safe-area-inset-right, 0px)); }
+.pad button { width: 64px; height: 64px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(40,30,110,.2); font: 800 22px Inter, sans-serif; color: var(--brand); touch-action: none; }
+body.lv .pad { display: none; }
+@media (pointer: coarse) { body.lv .pad { display: flex; } .hint { display: none; } }
+@media (pointer: coarse) and (max-height: 500px) { .pad { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); } .pad button { width: 52px; height: 52px; font-size: 18px; } }
+@media (max-width: 1000px) { .seg span { display: none; } }
+@media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 720px) { .pill small { display: none; } .hud { flex-wrap: wrap; justify-content: space-between; row-gap: 8px; } .track { order: 3; flex-basis: 100%; max-width: none; } .stats { gap: 10px; } .stats .opt { display: none; } .ov h2 { font-size: 24px; } .q { font-size: 18px; } .fc-in { height: 200px; } .fc-f b { font-size: 28px; } }
+@media (max-width: 480px) { .grid { grid-template-columns: 1fr; } .pick .in { padding-top: 28px; } }
+#go { position: sticky; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+@media (max-height: 520px) { .title h1 { font-size: 46px; } .title .story { font-size: 14px; margin-top: 8px; } .title .tag { margin-top: 10px; } .big { margin-top: 12px; min-height: 48px; }
+  .ov { max-height: calc(100dvh - 20px); margin-top: 0; padding: 16px; } .ov h2 { font-size: 22px; } .ls { font-size: 13px; line-height: 1.45; } .ov p { font-size: 14px; margin-top: 6px; } .ov .row { margin-top: 12px; }
+  .q { font-size: 17px; margin-top: 8px; } .ans { margin-top: 10px; gap: 6px; } .ov .ans button { min-height: 42px; } .fb { margin-top: 8px; padding: 8px 12px; font-size: 14px; } .fc-in { height: 170px; } .fc-f b { font-size: 26px; } .fc-b p { font-size: 15px; } }
+#cursor { position: fixed; left: 0; top: 0; z-index: 30; width: 26px; pointer-events: none; display: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+.ov small.had { color: var(--muted); font-weight: 600; }
+.ov .ans .wait { border-color: var(--brand); }
+.spin { width: 34px; height: 34px; margin: 18px auto 0; border-radius: 50%; border: 4px solid #e3e0ef; border-top-color: var(--brand); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.perk select { display: block; width: 100%; margin-top: 6px; min-height: 34px; border: 1px solid var(--line); border-radius: 10px; font: 600 13px Inter, sans-serif; background: #fff; color: var(--ink); }
+.perk em { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); font-style: normal; }
+.hud button { pointer-events: auto; cursor: pointer; border: 0; font: 800 13px Inter, sans-serif; color: var(--brand); }
+.hud .quit { padding: 9px 14px; }
+.wsw { display: flex; gap: 4px; margin-left: 4px; } .wsw button { width: 28px; height: 28px; border-radius: 50%; background: #f0eefb; padding: 0; } .wsw button:disabled { opacity: .35; cursor: default; }
+.title .alt { display: inline-flex; align-items: center; text-decoration: none; }
+
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="hud" id="hudL" hidden>
+  <button class="pill quit" id="quit" aria-label="Back to the map">✕ Map</button>
+  <button class="pill quit xfull" hidden aria-label="Leave full screen">⤡</button>
+  <div class="pill"><img id="hcImg" alt=""><div><b id="hcName">with your companion</b><small id="hcWhere"></small></div></div>
+  <div class="track"><div class="seg"><div class="bar"><i></i></div><span>LEARN</span></div><div class="seg"><div class="bar"><i></i></div><span>PRACTICE</span></div><div class="seg"><div class="bar"><i></i></div><span>MODULE QUIZ</span></div></div>
+  <div class="pill stats"><span class="hearts" id="hearts"></span><span><i class="ic-star"></i><b id="pts">0</b></span><span><i class="ic-card"></i><b id="deck">0</b>/5</span><span class="opt"><svg class="flame" viewBox="0 0 24 24"><path d="M12 2c1 3.6 5.2 5.6 5.2 11.2a5.2 5.2 0 0 1-10.4 0c0-2.7 1.4-4.4 2.7-5.8.2 1.9 1 3.1 2.5 3.7-.6-3.3.1-6.2 0-9.1z"/></svg><b id="streak">0</b></span></div>
+</div>
+<div class="hud" id="hudM" hidden>
+  <div class="pill logo"><img src="/static/icons/logo-256.webp" alt=""><div><b>Learning City</b><small id="worldM"></small></div><span class="wsw"><button id="wPrev" aria-label="Previous world">◀</button><button id="wNext" aria-label="Next world">▶</button></span></div>
+  <div class="sp"></div>
+  <div class="pill stats"><span><i class="ic-star"></i><b id="ptsM">0</b>&nbsp;points</span><span><svg class="flame" viewBox="0 0 24 24"><path d="M12 2c1 3.6 5.2 5.6 5.2 11.2a5.2 5.2 0 0 1-10.4 0c0-2.7 1.4-4.4 2.7-5.8.2 1.9 1 3.1 2.5 3.7-.6-3.3.1-6.2 0-9.1z"/></svg><b id="daysM">0</b>day streak</span></div>
+  <button class="pill quit xfull" hidden aria-label="Leave full screen">⤡ Exit</button>
+</div>
+<div class="hint" id="hint" hidden></div>
+<div class="pad l"><button id="bl" aria-label="Left">◀</button><button id="br" aria-label="Right">▶</button></div>
+<div class="pad r"><button id="bj" aria-label="Jump">⤒</button></div>
+<div class="ov" id="ov" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast"></div>
+<div class="screen title" id="title"><div>
+  <h1>Learning<br>City</h1>
+  <p class="tag">YOUR COURSES, AS A GAME</p>
+  <p class="story" id="story">Getting your courses ready…</p>
+  <div class="looks">You:<span id="looks"></span></div>
+  <button class="big" id="start" disabled>Loading…</button>
+  <a class="alt" id="signin" href="/signin?next=/game" target="_top" hidden>Sign in</a>
+</div></div>
+
+<script>
+// Learning City, Game Mode (app/game.py serves its data). Built from the concept in concepts/learning-city-game/
+// by scripts/game/build.py: edit the parts there, not this file.
+{
+const $ = (s) => document.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const eo = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const back = (x) => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const T = 48, WH = 13 * T, GY = 11 * T;   // a tile, the world's height, and the ground's top
+const QS = new URLSearchParams(location.search), IN_APP = QS.get("app") === "1";
+
+// ---------- the learner, their companion and their courses, from the site (app/game.py)
+const API = "/api/game";
+let STATE = null, WI = 0, WORLD = null, LVM = 1, EARNED = {};
+let FLASH = [], QUIZ = [], BOSSQ = [], MYTHS = [], MODS = [], NODES = [], ISLES = [];
+const FACE = new Image(), LOGO = new Image(); LOGO.src = "/static/icons/logo-256.webp";
+const first = (c) => c.first || c.name.split(" ")[0];
+const SAVED = (() => { try { return JSON.parse(localStorage.getItem("aiet-game") || "{}"); } catch { return {}; } })();
+const remember = () => { try { localStorage.setItem("aiet-game", JSON.stringify({ look: G.look, world: WORLD && WORLD.slug })); } catch { /* private window */ } };
+async function api(path, body) {
+  const r = await fetch(API + path, body === undefined ? { credentials: "same-origin" }
+    : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let data = null; try { data = await r.json(); } catch { /* not JSON */ }
+  if (!r.ok) { const e = new Error((data && typeof data.detail === "string" && data.detail) || "Something went wrong. Try again in a minute."); e.status = r.status; throw e; }
+  return data;
+}
+const link = (path) => `href="${path}" target="_top"`;   // a page of the site, opened in place of Game Mode
+const modulePath = (j) => `/courses/${WORLD.slug}/module-${j + 1}/lesson-1`;
+
+function setWorld(i) {
+  WI = clamp(i, 0, STATE.worlds.length - 1); WORLD = STATE.worlds[WI];
+  MODS = WORLD.modules.map((m) => ({ t: m.title, l: m.lessons, lab: m.lab, open: m.open, perk: m.perk, free: m.free, cleared: m.cleared, stars: m.stars }));
+  const list = [{ k: "start", name: "START" }];
+  MODS.forEach((_, j) => { list.push({ k: "mod", m: j, name: `MODULE ${j + 1}` }); if (j === 0) list.push({ k: "daily", name: "DAILY QUIZ" }); if (j === Math.min(1, MODS.length - 1)) list.push({ k: "shop", name: "PERK SHOP" }); });
+  if (WORLD.project) list.push({ k: "project", name: "FINAL PROJECT" });
+  list.push({ k: "cert", name: "CERTIFICATE" });
+  NODES = list.map((x, j) => ({ ...x, u: .06 + .87 * j / (list.length - 1), v: j % 2 ? .46 : .72 }));
+  G.mapAt = Math.min(G.mapAt, NODES.length - 1); remember();
+}
+async function load(keep) {
+  STATE = await api("/state"); G.pts = STATE.points; G.days = STATE.streak; G.comp = STATE.companion;
+  if (FACE.getAttribute("src") !== G.comp.avatar) FACE.src = G.comp.avatar;
+  const want = keep && WORLD ? WORLD.slug : SAVED.world, i = STATE.worlds.findIndex((w) => w.slug === want);
+  setWorld(i < 0 ? 0 : i);
+}
+
+// ---------- points: shown as you earn them, kept by the server (each thing in a level earns its points once)
+let chain = Promise.resolve(), warned = false;
+function post(body) {
+  const slug = WORLD.slug, m = LVM, lv = LV;
+  chain = chain.then(() => api(`/levels/${slug}/${m}/score`, body)).then((r) => {
+    G.pts = r.points; lv.pts += r.awarded; lv.by[body.kind] = (lv.by[body.kind] || 0) + r.awarded; return r;
+  }, (e) => { if (!warned) { warned = true; toast(e.status === 401 ? "Sign in again to keep your points" : "Your points couldn't be saved just now"); } return null; });
+  return chain;
+}
+const fresh = (key, pts) => { const had = EARNED[key] || 0; if (pts <= had) return 0; EARNED[key] = pts; return pts - had; };
+function sparkGot(i, s) { LV.sparks++; const f = fresh(`spark:${i}`, 10); if (f) { LV.sparkQ.push(i); pop(s.x, s.y - 10, "+10", "#ff7a45"); } if (LV.sparkQ.length >= 10) flushSparks(); }
+function flushSparks() { if (LV.sparkQ && LV.sparkQ.length) post({ kind: "spark", many: LV.sparkQ.splice(0) }); }
+
+
+const ICONS = { bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', ice: '<path d="M12 2v20M4 7l16 10M20 7 4 17M9 3l3 3 3-3M9 21l3-3 3 3"/>', book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-5a3 3 0 0 0-2 1"/><path d="M20 4v14h-6"/>', key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>', crown: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>' };
+const LOOKS = [["#f3caa6", "#4a2c1c"], ["#dba371", "#2a1d1a"], ["#a9714b", "#1c1a29"], ["#6c4431", "#141220"]];
+
+// ---------- the level, left to right: LEARN, then PRACTICE, then the MODULE QUIZ
+const GROUND = [[0, 15], [17.5, 33], [35.5, 125], [128, 172]];
+const BOOKS = [[49, 1], [50, 2], [51, 3], [52, 3], [77, 2]];   // stacks of books to jump: [x, height]
+const PLATS = [[19, 8, 3], [37.5, 8, 3], [44.5, 6.5, 3], [79, 8, 3]];
+const BLOCKS = [[7, "card", 0], [11, "card", 1], [22, "card", 2], [28, "card", 3], [41, "card", 4], [66, "quiz", 0], [84, "quiz", 1], [96, "quiz", 2], [108, "quiz", 3]]
+  .map(([x, kind, i]) => ({ x: x * T, y: 7 * T, kind, i, used: false, hitAt: -9 }));
+const MYTHS_AT = [[72, 70.5, 74.5], [91, 89.5, 92.6], [101, 99.5, 103.5], [116, 114, 119]];
+const SPARKS = []; const row = (x0, n, r) => { for (let i = 0; i < n; i++) SPARKS.push({ x: (x0 + i) * T + T / 2, y: r * T + T / 2 }); };
+row(3, 3, 10); row(15.5, 2, 8); row(19.5, 2, 7); row(24, 3, 10); row(30, 2, 10); row(33.3, 2, 8); row(38, 2, 7); row(45, 3, 5.5); row(49, 1, 9.3); row(50, 1, 8.3); row(51, 2, 7.3);
+row(56, 2, 10); row(62, 2, 10); row(79.5, 2, 7); row(85.8, 1, 10); row(98.5, 1, 10); row(110.5, 2, 10); row(122, 2, 10); row(125.6, 2, 8); row(131, 3, 10);
+const CHECK = 59 * T, ARENA = 129 * T, WALL = 156 * T, GOAL = 162 * T, END = 172 * T;
+const SEGS = [[0, 58 * T], [58 * T, 128 * T], [128 * T, GOAL]];
+const SOL = [...GROUND.map(([a, b]) => ({ x: a * T, y: GY, w: (b - a) * T, h: 3 * T })), ...BOOKS.map(([x, h]) => ({ x: x * T, y: GY - h * T, w: T, h: h * T, book: true })),
+  ...BLOCKS.map((b) => ({ x: b.x, y: b.y, w: T, h: T, blk: b }))];
+const PLAT = PLATS.map(([x, r, w]) => ({ x: x * T, y: r * T, w: w * T, h: 16 }));
+const WALLBOX = { x: WALL, y: -600, w: 28, h: GY + 600 };
+
+// ---------- state
+const P = { x: 2 * T, y: GY - 58, w: 30, h: 58, vx: 0, vy: 0, on: false, face: 1, run: 0, squash: 0, hurt: -9 };
+const G = { t: 0, mode: "title", auto: QS.has("auto"), comp: null, look: SAVED.look ?? 1, keys: {}, pts: 0, days: 0, streak: 0, best: 0, ov: null, ovAt: -9, pend: null, say: null, said: {}, pops: [], dust: [], fact: null,
+  mapAt: 0, mw: null, wipe: null, noCtl: 0, starLeft: 0, sayQ: [] };
+const F = { x: 0, y: 0 }, FM = { x: 0, y: 0 };   // your companion, following you in the level and on the map
+let MY = [], B = {}, LV = { by: {}, sparkQ: [] };
+const pop = (x, y, text, color = "#5b4cdb") => G.pops.push({ x, y, text, color, at: G.t });
+const say = (text, dur = 3.6) => { G.sayQ.push({ text, dur }); };   // lines queue up, each shown at least 2.2 s
+const sayOnce = (k, text, dur) => { if (G.said[k]) return; G.said[k] = true; say(text, dur); };
+
+function resetLevel() {
+  Object.assign(P, { x: 2 * T, y: GY - 58, vx: 0, vy: 0, on: false, face: 1, run: 0, hurt: -9 });
+  BLOCKS.forEach((b) => { b.used = false; b.hitAt = -9; });
+  MY = MYTHS_AT.map(([x, a, b], i) => ({ x: x * T, a: a * T, b: b * T, dir: i % 2 ? 1 : -1, dead: -1, i }));
+  B = { x: 143 * T, a: 136 * T, b: 150 * T, dir: -1, w: 130, h: 104, hp: 3, inv: -9, gone: -1, hitAt: -9, pool: [0, 1, 2, 3] };
+  LV = { pts: 0, by: {}, sparkQ: [], cards: 0, right: 0, wrong: 0, myths: 0, sparks: 0, stars: 0, hearts: 3, check: null, safe: 2 * T, got: SPARKS.map(() => 0), done: false, doneAt: -9, quizN: 0 };
+  G.said = {}; G.sayQ = []; G.say = null; G.starLeft = 0; G.streak = 0; G.fact = null; G.pops = []; CAM = 0; F.x = P.x - 40; F.y = P.y - 30;
+}
+
+// ---------- overlays: flashcards, quizzes, the map's stops, results and the perk shop
+const ov = $("#ov");
+function openOv(kind, data = {}) { G.ov = { kind, ...data }; G.ovAt = G.t; renderOv(); ov.classList.add("on"); ov.scrollTop = 0; if (G.auto) autoFor(G.ov); }
+function closeOv() { if (!G.ov) return; const o = G.ov; G.ov = null; G.ovAt = G.t; ov.classList.remove("on"); afterOv(o); }
+const compSay = (text) => `<div class="say"><img src="${esc(G.comp.avatar)}" alt=""><div><b>${esc(first(G.comp))}:</b> ${text}</div></div>`;
+const earnedNote = (f) => (f ? ` <b>+${f}</b>` : ` <small class="had">(points already earned)</small>`);
+function renderOv() {
+  const o = G.ov; if (!o) return; ov.classList.toggle("wide", o.kind === "shop" || o.kind === "results");
+  if (o.kind === "flash") { const [term, def] = FLASH[o.i];
+    ov.innerHTML = `<div class="k">FLASHCARD ${o.i + 1} OF 5 · ${esc(WORLD.title.toUpperCase())}, MODULE ${LVM}</div>
+      <div class="fc" data-flip><div class="fc-in" id="fcin"><div class="fc-f"><small>WHAT IS IT?</small><b>${esc(term)}</b><em>Tap the card to flip it</em></div><div class="fc-b"><small>${esc(term.toUpperCase())}</small><p>${esc(def)}</p></div></div></div>
+      <div class="row"><button data-flip>${o.side ? "Flip back" : "Flip"}</button><button class="go" data-got ${o.seen ? "" : "disabled"}>Got it ✓${EARNED[`flash:${o.i}`] ? "" : " +20"}</button></div>`; }
+  else if (o.kind === "quiz") { const q = o.q, done = o.chosen >= 0 && q.ok !== undefined, right = done && o.chosen === q.ok;
+    const head = o.src === "boss" ? `MODULE QUIZ · ${B.hp} TO CLEAR THE FOG` : o.src === "daily" ? `DAILY QUIZ · ${G.days}-DAY STREAK` : `QUIZ BLOCK ${o.n} OF 4`;
+    const pts = o.src === "boss" && !right ? "" : earnedNote(o.f);
+    ov.innerHTML = `<div class="who"><img src="${esc(G.comp.avatar)}" alt=""><div><div class="k">${head}</div><b>${esc(first(G.comp))} asks</b></div></div>
+      <h3 class="q">${esc(q.q)}</h3><div class="ans">${q.a.map((a, i) => `<button data-a="${i}" class="${done ? (i === q.ok ? "ok" : i === o.chosen ? "no" : "") : o.chosen === i ? "wait" : ""}" ${o.chosen >= 0 ? "disabled" : ""}><kbd>${i + 1}</kbd>${esc(a)}</button>`).join("")}</div>
+      ${done ? `<div class="fb ${right ? "good" : "bad"}">${right ? `<b>${["Yes, exactly!", "Spot on.", "That's it!", "Right!"][o.n % 4]}</b> ${esc(q.why)}${pts}${o.src === "block" ? ` · streak ${G.streak}` : ""}${o.star ? " · <b>Streak star!</b>" : ""}`
+        : `<b>Not quite.</b> ${esc(q.why)}${o.src === "boss" ? " Try the next question." : pts + (o.f ? " for trying." : "")}`}</div><div class="row"><button class="go" data-cont>Continue</button></div>` : ""}`; }
+  else if (o.kind === "node") ov.innerHTML = nodeHtml(o.i);
+  else if (o.kind === "wait") ov.innerHTML = `${compSay(`I'm building your level for Module ${LVM}, ${esc(MODS[LVM - 1].t)}, from its lessons. The first time takes a minute; after that it's ready for everyone.`)}<div class="spin"></div><div class="row"><button data-close>Cancel</button></div>`;
+  else if (o.kind === "note") ov.innerHTML = `<div class="k">${esc(o.k || "GAME MODE")}</div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p><div class="row">${o.extra || ""}<button class="${o.extra ? "" : "go"}" data-close>Close</button></div>`;
+  else if (o.kind === "results") { const st = o.stars, by = LV.by, nx = MODS[LVM];
+    const rows = [["Flashcards learned", `${LV.cards} of 5`, by.flash], ["Quiz blocks", `${LV.right} right · ${LV.wrong} tries`, by.quiz], ["Myths busted", `${LV.myths} of 4`, by.myth],
+      ["Sparks collected", `${LV.sparks}`, by.spark], ["Module quiz", "passed", by.boss], ["Level cleared", `${"★".repeat(st)}`, by.clear]];
+    ov.innerHTML = `<div class="k">MODULE ${LVM} COMPLETE · WORLD ${WI + 1}-${LVM}</div><h2>${esc(MODS[LVM - 1].t)}</h2><div class="stars">${"<b>★</b>".repeat(st)}${"★".repeat(3 - st)}</div>
+      <div class="tally">${rows.map(([k, n, p]) => `<div><span>${k} <small style="color:var(--muted)">${n}</small></span><span data-v="${p || 0}">0</span></div>`).join("")}<div class="tot"><span>Points earned</span><span data-v="${LV.pts}">0</span></div></div>
+      ${compSay(LV.pts ? `You learned 5 ideas and passed the module quiz.${nx ? ` Next up: Module ${LVM + 1}, ${esc(nx.t)}.` : ` That's the last module of ${esc(WORLD.title)}!`}` : "You'd already earned everything in this level, so this run was practice. Practice is how it sticks!")}
+      <div class="row">${nx && nx.open ? `<button class="go" data-play="${LVM}">Play Module ${LVM + 1} ▶</button>` : ""}<button class="${nx && nx.open ? "" : "go"}" data-shop>Perk shop</button><button data-map>Back to the map</button></div>`; }
+  else if (o.kind === "shop") { const locked = MODS.map((m, j) => [m, j]).filter(([m]) => !m.open);
+    ov.innerHTML = `<div class="k">PERK SHOP · PERKS FOR YOUR POINTS</div><h2>You have ${G.pts} points</h2><p>Points come from learning: flashcards, right answers, busted myths, cleared levels and your daily question. Each perk works straight away.</p>
+      <div class="perks">${STATE.perks.map((p) => { const can = !p.why && G.pts >= p.cost, mod = p.id === "module";
+        const pick = mod && !p.why ? (locked.length ? `<select data-pm aria-label="Module to open">${locked.map(([m, j]) => `<option value="${j + 1}">Module ${j + 1}: ${esc(m.t)}</option>`).join("")}</select>` : `<em>Every module of ${esc(WORLD.title)} is open for you.</em>`) : "";
+        return `<div class="perk ${p.why ? "got" : ""}"><div class="pi"><svg viewBox="0 0 24 24">${ICONS[p.icon] || ""}</svg></div><div class="pt"><b>${esc(p.name)}</b><span>${esc(p.why || p.text)}</span>${pick}</div>
+          <button data-claim="${p.id}" class="${can && !(mod && !locked.length) ? "can" : ""}" ${!can || (mod && !locked.length) ? "disabled" : ""}>${p.cost} pts</button></div>`; }).join("")}</div>
+      <div class="row"><button class="go" data-map>Back to the map</button></div>`; }
+}
+function nodeHtml(i) {
+  const n = NODES[i];
+  if (n.k === "mod") { const m = MODS[n.m], tag = m.free ? "FREE" : m.perk ? "OPEN FOR 7 DAYS" : m.open ? "OPEN" : "LOCKED";
+    const ls = `<ol class="ls">${m.l.map((x) => `<li>${esc(x)}</li>`).join("")}${m.lab ? `<li class="lab">Lab: ${esc(m.lab)}</li>` : ""}</ol>`;
+    const head = `<div class="k">WORLD ${WI + 1}-${n.m + 1} · MODULE ${n.m + 1} OF ${MODS.length} · ${tag}</div><h2>${esc(m.t)}</h2>${ls}`;
+    if (m.open) return `${head}<p>In this level: 5 flashcards, 4 quiz blocks, 4 myths to bust, and the module quiz at the end.${m.cleared ? ` Cleared with ${"★".repeat(m.stars || 1)}.` : ""}</p>
+      <div class="row"><button class="go" data-play="${n.m}">${m.cleared ? "Play again" : `Play ${WI + 1}-${n.m + 1}`} ▶</button><a ${link(modulePath(n.m))}>Study the module</a></div>`;
+    return `${head}<p>Everyone gets the first module of every course. Open this one for 7 days with 600 points in the perk shop${IN_APP ? "" : ", or get every module with a plan"}.</p>
+      <div class="row"><button class="go" data-shop>Perk shop</button>${IN_APP ? "" : `<a ${link("/pricing")}>See plans</a>`}<button data-close>Close</button></div>`; }
+  if (n.k === "daily") return `<div class="k">DAILY QUIZ · ONE QUESTION A DAY</div><h2>Keep your streak going</h2><p>One question a day from the levels you've played. Answering it counts as a study day for your streak, and earns points.</p>
+    <div class="row">${STATE.daily.done ? `<button disabled>Done today: come back tomorrow</button>` : `<button class="go" data-daily>Answer today's question</button>`}<button data-close>Close</button></div>`;
+  if (n.k === "project") return `<div class="k">WORLD ${WI + 1} · FINAL PROJECT</div><h2>The capstone project</h2><p>Put the whole of ${esc(WORLD.title)} to work. Your instructor reviews your project against its rubric.</p>
+    <div class="row"><a class="go" ${link(`/courses/${WORLD.slug}/project`)}>See the project</a><button data-close>Close</button></div>`;
+  if (n.k === "cert") return `<div class="k">THE GOAL OF WORLD ${WI + 1}</div><h2>Your certificate</h2><p>Finish ${esc(WORLD.title)}, its module quizzes, labs${WORLD.project ? " and project" : ""}, and earn its certificate.</p><img class="wide" src="/static/icons/certificate-card.png" alt="">
+    <div class="row"><a class="go" ${link(WORLD.url)}>Go to the course</a><button data-close>Close</button></div>`;
+  return "";
+}
+function afterOv(o) {
+  if (o.kind === "flash" && o.got) { LV.cards++; const f = fresh(`flash:${o.i}`, 20); if (f) post({ kind: "flash", i: o.i });
+    pop(BLOCKS[o.bi].x + T / 2, BLOCKS[o.bi].y - 14, f ? "+20" : "✓", "#5b4cdb");
+    if (LV.cards === 1) say("Read it, keep it. The quiz blocks ahead will ask about it."); if (LV.cards === 5) say("That's the whole deck! Now let's practise."); }
+  if (o.kind === "quiz") {
+    if (o.star) { G.starLeft = 7; LV.stars++; say("Three right in a row: streak star! Myths can't touch you for a few seconds."); }
+    if (o.src === "boss") { const right = o.chosen === o.q.ok;
+      if (right) { B.pool.shift(); B.hp--; B.hitAt = G.t; pop(B.x + B.w / 2, GY - 160, B.hp ? `Fog clearing! ${B.hp} to go` : "Fog cleared!", "#00a87e");
+        if (!B.hp) { B.gone = G.t; say(`You passed the module quiz! ${G.comp.sig || ""}`.trim(), 4.5); } }
+      else { B.pool.push(B.pool.shift()); pop(B.x + B.w / 2, GY - 160, "Try another question", "#ff7a45"); }
+      P.vx = -320; P.vy = -480; P.on = false; G.noCtl = G.t + .5; B.inv = G.t; B.dir = 1; }
+  }
+}
+async function choose(i) {
+  const o = G.ov; if (!o || o.kind !== "quiz" || o.chosen >= 0) return; o.chosen = i;
+  if (o.src === "daily") { renderOv();
+    try { const r = await api("/daily", { choice: i }); Object.assign(o.q, { ok: r.ok, why: r.why }); o.f = r.awarded; G.pts = r.points; STATE.daily = { done: true, right: r.right }; if (r.awarded) G.days = Math.max(G.days, 1); }
+    catch (e) { Object.assign(o.q, { ok: i, why: e.message }); }
+    if (G.ov === o) renderOv(); return; }
+  const right = i === o.q.ok;
+  if (o.src === "boss") { if (right) { o.f = fresh(`boss:${o.bi}`, 50); if (o.f) post({ kind: "boss", i: o.bi, choice: i }); } }
+  else { if (right) { LV.right++; G.streak++; G.best = Math.max(G.best, G.streak); if (G.streak % 3 === 0) o.star = true; } else { LV.wrong++; G.streak = 0; }
+    o.f = fresh(`quiz:${o.n - 1}`, right ? 50 : 10); if (o.f) post({ kind: "quiz", i: o.n - 1, choice: i }); }
+  renderOv();
+}
+function flip() { const o = G.ov; if (!o || o.kind !== "flash") return; o.side = o.side ? 0 : 1; o.flipAt = G.t; o.seen = true; renderOv(); }
+async function claim(id) {
+  const p = STATE.perks.find((x) => x.id === id); if (!p || p.why || G.pts < p.cost) return;
+  const sel = ov.querySelector("[data-pm]"), body = id === "module" ? { course: WORLD.slug, module: +(sel && sel.value) } : {};
+  try { const r = await api(`/perks/${id}`, body); G.pts = r.points; STATE.perks = r.perks;
+    if (id === "module" || id === "plus") await load(true);
+    toast(`Perk claimed: ${p.name}`); if (G.ov && G.ov.kind === "shop") renderOv(); }
+  catch (e) { toast(e.message); }
+}
+async function playModule(j) {
+  LVM = j + 1; openOv("wait");
+  for (let k = 0; k < 30; k++) {
+    let r;
+    try { r = await api(`/levels/${WORLD.slug}/${LVM}`, {}); }
+    catch (e) { if (G.ov && G.ov.kind === "wait") { G.ov = null; openOv("note", { title: "This level isn't ready", text: e.message }); } return; }
+    if (!G.ov || G.ov.kind !== "wait") return;   // cancelled
+    if (r.pending) { await sleep(6000); if (!G.ov || G.ov.kind !== "wait") return; continue; }
+    FLASH = r.pack.flash; QUIZ = r.pack.quiz; MYTHS = r.pack.myths; BOSSQ = r.pack.boss; EARNED = r.earned || {};
+    G.ov = null; ov.classList.remove("on"); G.ovAt = G.t; wipeTo(() => startLevel()); return;
+  }
+  if (G.ov && G.ov.kind === "wait") { G.ov = null; openOv("note", { title: "Still building", text: "Your level is taking longer than usual. Try again in a few minutes." }); }
+}
+async function openDaily() {
+  try { const r = await api("/daily");
+    if (!r.question) { openOv("note", { k: "DAILY QUIZ", title: "Play a level first", text: "Today's question comes from the levels you've played. Play Module 1 and come back." }); return; }
+    openOv("quiz", { src: "daily", q: { q: r.question.q, a: r.question.a }, chosen: -1, n: 0 }); }
+  catch (e) { openOv("note", { title: "No question just now", text: e.message }); }
+}
+ov.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a],[data-cont],[data-flip],[data-got],[data-play],[data-shop],[data-map],[data-claim],[data-close],[data-daily]"); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.a != null) choose(+d.a);
+  else if (d.cont != null) closeOv();
+  else if (d.flip != null) flip();
+  else if (d.got != null) { G.ov.got = true; closeOv(); }
+  else if (d.play != null) { closeOv(); if (G.mode === "level") flushSparks(); playModule(+d.play); }
+  else if (d.shop != null) { closeOv(); openOv("shop"); }
+  else if (d.map != null) { closeOv(); if (G.mode === "level") leaveLevel(); }
+  else if (d.claim != null) claim(d.claim);
+  else if (d.daily != null) { closeOv(); openDaily(); }
+  else if (d.close != null) closeOv();
+});
+let toastAt = -9; const toast = (t) => { $("#toast").textContent = t; toastAt = G.t; };
+
+// ---------- screens: the title, the world map and the level
+$("#looks").innerHTML = LOOKS.map(([s], i) => `<button class="lk ${i === G.look ? "on" : ""}" data-look="${i}" style="background:${s}" aria-label="Look ${i + 1}"></button>`).join("");
+$("#looks").addEventListener("click", (e) => { const b = e.target.closest("[data-look]"); if (!b) return; G.look = +b.dataset.look; remember(); document.querySelectorAll(".lk").forEach((c) => c.classList.toggle("on", c === b)); });
+$("#start").addEventListener("click", () => { if (!STATE) return; $("#title").hidden = true; toMap(); });
+function toMap(back) {
+  G.mode = "map"; document.body.classList.remove("lv");
+  if (back) { const at = NODES.findIndex((n) => n.k === "mod" && n.m === LVM - 1); if (at >= 0) G.mapAt = at; }
+  const p = nodeXY(G.mapAt); FM.x = p.x - 50; FM.y = p.y - 80;
+  if (back === "cleared") { const nx = MODS[LVM]; say(nx ? `Module ${LVM}, done! Next up: Module ${LVM + 1}, ${nx.t}.` : `Module ${LVM}, done! That's every module of ${WORLD.title}.`, 4.2); }
+  else if (!back) say(`Hi, I'm ${first(G.comp)}! Let's learn ${WORLD.title} together. Every module is a level: walk to Module 1 to start.`, 4.6);
+}
+function leaveLevel() { flushSparks(); const cleared = LV.done; wipeTo(async () => { toMap(cleared ? "cleared" : true); try { await load(true); } catch { /* the map still works */ } }); }
+function startLevel() { resetLevel(); G.mode = "level"; document.body.classList.add("lv"); say(`Each card block holds a flashcard from Module ${LVM}. Jump up and hit it!`, 4.2); }
+function wipeTo(fn) { G.wipe = { at: G.t, fn, done: false }; }
+function switchWorld(i) { if (i === WI || !STATE.worlds[i]) return; G.mapAt = 0; G.mw = null; setWorld(i); const p = nodeXY(0); FM.x = p.x - 50; FM.y = p.y - 80; G.sayQ = []; G.say = null; say(`World ${WI + 1}: ${WORLD.title}. Walk to Module 1 to start.`, 3.6); }
+
+// map: walk along the path from stop to stop
+function mapBox() { const portrait = VH > VW * 1.05, top = portrait ? 140 : 80, bot = portrait ? VH - 100 : VH - 30; return { portrait, L: 24, W: VW - 48, Tp: top, H: bot - top }; }
+function nodeXY(i) { const n = NODES[i], b = mapBox(); if (!n) return { x: 0, y: 0 };
+  if (!b.portrait) return { x: b.L + n.u * b.W, y: b.Tp + n.v * b.H };
+  return { x: b.L + b.W * (.2 + .6 * clamp((n.v - .45) / .29)), y: b.Tp + b.H * (.97 - n.u * .94) }; }
+function mapGo(i, open = true) { if (G.mw || i === G.mapAt) { if (open && !G.mw) openNode(i); return; } const path = []; for (let k = G.mapAt; k !== i; k += Math.sign(i - G.mapAt)) path.push(k); path.push(i); G.mw = { path, k: 0, t0: G.t, open }; }
+function openNode(i) { const n = NODES[i]; if (n.k === "start") return; if (n.k === "shop") openOv("shop"); else openOv("node", { i }); }
+function mapPos() { if (!G.mw) return { ...nodeXY(G.mapAt), dx: 0 }; const a = nodeXY(G.mw.path[G.mw.k]), b = nodeXY(G.mw.path[G.mw.k + 1]), u = clamp((G.t - G.mw.t0) / .42); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, dx: b.x - a.x }; }
+function stepMap() {
+  if (!G.mw) return; if (G.t - G.mw.t0 >= .42) { G.mw.k++; G.mw.t0 = G.t; G.mapAt = G.mw.path[G.mw.k]; if (G.mw.k >= G.mw.path.length - 1) { const o = G.mw.open; G.mw = null; if (o) openNode(G.mapAt); } }
+}
+
+// ---------- autoplay (?auto, for checking the game): the autopilot plays the level and answers every overlay
+const AQ = []; const queue = (wait, fn) => AQ.push({ wait, fn });
+function autoFor(o) {
+  if (o.kind === "flash") { queue(.6, flip); queue(.9, () => { if (G.ov === o) { o.got = true; closeOv(); } }); }
+  else if (o.kind === "quiz") { queue(1, () => choose(o.src === "daily" ? 0 : o.q.ok)); queue(1.4, () => { if (G.ov === o && o.q.ok !== undefined) closeOv(); }); }
+  else if (o.kind === "results") queue(2.4, () => { closeOv(); leaveLevel(); });
+  else if (o.kind === "node" && NODES[o.i].k === "mod" && MODS[NODES[o.i].m].open) queue(1, () => { closeOv(); playModule(NODES[o.i].m); });
+}
+function runAuto() { const a = AQ[0]; if (!a) return; if (a.t0 == null) a.t0 = G.t; if (G.t - a.t0 >= a.wait) { AQ.shift(); a.fn(); } }
+
+// ---------- the level's physics, one small step at a time
+function hitBox(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+const solids = () => (B.gone < 0 ? [...SOL, WALLBOX] : SOL);
+const fogScale = () => [.55, .7, .85, 1][B.hp];
+function stepLevel(dt) {
+  if (G.starLeft > 0) G.starLeft -= dt;   // the streak star only counts down while you play
+  let dir = 0, jump = false;
+  if (G.auto) ({ dir, jump } = autopilot()); else { dir = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0); jump = G.keys.j; }
+  if (LV.done) { dir = 0; jump = false; }
+  const ctl = G.t >= G.noCtl; if (!ctl) { dir = 0; jump = false; }
+  const target = dir * 300, acc = P.on ? 2400 : 1500;
+  if (ctl) P.vx += clamp(target - P.vx, -acc * dt, acc * dt);
+  if (G.auto && dir === 0 && ctl) P.vx = 0;
+  if (dir) P.face = dir;
+  if (jump && P.on) { P.vy = -900; P.on = false; P.squash = -1; for (let i = 0; i < 5; i++) G.dust.push({ x: P.x + P.w / 2, y: P.y + P.h, vx: (Math.random() - .5) * 120, vy: -Math.random() * 60, at: G.t }); }
+  if (!jump && P.vy < -300 && !G.auto && !G.keys.j && ctl) P.vy += 2400 * dt;   // a short tap is a short hop
+  P.vy = Math.min(1400, P.vy + 2400 * dt);
+  const S0 = solids();
+  P.x += P.vx * dt; P.x = clamp(P.x, 0, END - P.w);
+  for (const s of S0) if (hitBox(P, s)) { if (P.vx > 0) P.x = s.x - P.w; else if (P.vx < 0) P.x = s.x + s.w; P.vx = 0; }
+  const wasBottom = P.y + P.h; P.y += P.vy * dt; const was = P.on; P.on = false;
+  for (const s of S0) if (hitBox(P, s)) {
+    if (P.vy > 0) { P.y = s.y - P.h; P.vy = 0; P.on = true; }
+    else if (P.vy < 0) { P.y = s.y + s.h; P.vy = 60; if (s.blk) hitBlock(s.blk); }
+  }
+  if (P.vy >= 0) for (const s of PLAT) if (P.x + P.w > s.x && P.x < s.x + s.w && wasBottom <= s.y + 1 && P.y + P.h >= s.y) { P.y = s.y - P.h; P.vy = 0; P.on = true; }
+  if (P.on && !was) P.squash = 1;
+  if (P.on && P.y + P.h >= GY && GROUND.some(([a, b]) => P.x > a * T + 20 && P.x + P.w < b * T - 20)) LV.safe = P.x;
+  if (P.y > WH + 200) { LV.hearts--; if (LV.hearts <= 0) respawn(); else { P.x = LV.safe; P.y = 3 * T; P.vx = P.vy = 0; P.hurt = G.t; say("Careful! Let's try that jump again."); } }
+  P.run += Math.abs(P.vx) * dt; P.squash *= Math.pow(.0005, dt);
+  const cx = P.x + P.w / 2;
+  // sparks
+  SPARKS.forEach((s, i) => { if (!LV.got[i] && Math.abs(s.x - cx) < 26 && Math.abs(s.y - (P.y + P.h / 2)) < 38) { LV.got[i] = G.t; sparkGot(i, s); } });
+  // myths: land on one to bust it; bump into one and it costs a heart
+  for (const m of MY) {
+    if (m.dead >= 0) continue;
+    m.x += m.dir * 55 * dt; if (m.x < m.a || m.x > m.b) { m.dir *= -1; m.x = clamp(m.x, m.a, m.b); }
+    const mb = { x: m.x, y: GY - 34, w: 44, h: 34 };
+    if (m.x - P.x < 520) sayOnce("myth", "A myth! Jump on it to bust it.");
+    if (hitBox(P, mb)) {
+      if (G.starLeft > 0) bust(m);
+      else if (P.vy > 0 && wasBottom <= mb.y + 22) { bust(m); P.vy = -560; }
+      else hurt(m.x + 22);
+    }
+  }
+  // the module quiz: the Fog of Confusion
+  if (B.gone < 0) {
+    B.x += B.dir * 70 * dt; if (B.x < B.a || B.x > B.b) { B.dir *= -1; B.x = clamp(B.x, B.a, B.b); }
+    const sc = fogScale(), w = B.w * sc, h = B.h * sc, bb = { x: B.x + B.w / 2 - w / 2 + 8, y: GY - h, w: w - 16, h };
+    if (G.t - B.inv > 1 && hitBox(P, bb)) {
+      if (P.vy > 0 && wasBottom <= bb.y + 28) { P.vy = -620; B.inv = G.t; B.hitAt = G.t; G.pend = { at: G.t + .18, kind: "quiz", data: { src: "boss", q: BOSSQ[B.pool[0]], bi: B.pool[0], chosen: -1, n: ++LV.quizN } }; }
+      else if (!(G.starLeft > 0)) hurt(B.x + B.w / 2);
+    }
+  }
+  // the save point, the arena and the finish
+  if (!LV.check && cx > CHECK) { LV.check = CHECK; flushSparks(); pop(CHECK, GY - 170, "Progress saved", "#00a87e"); say("Saved! I'll remember exactly where you left off."); }
+  if (cx > 57 * T) sayOnce("practice", "Practice time! Quiz blocks ask about your flashcards. Three right in a row earns a streak star.", 4.4);
+  if (cx > ARENA) sayOnce("arena", "The module quiz! Jump on the Fog of Confusion to answer. Three right answers clear it.", 4.6);
+  if (!LV.done && B.gone >= 0 && cx > GOAL - 6) { LV.done = true; LV.doneAt = G.t; P.vx = 0; }
+  if (LV.done && G.t - LV.doneAt > .9 && !G.ov && !LV.shown) { LV.shown = true; finish(); }
+}
+function hitBlock(b) { b.hitAt = G.t; if (b.used) return; b.used = true;
+  if (b.kind === "card") G.pend = { at: G.t + .3, kind: "flash", data: { i: b.i, bi: BLOCKS.indexOf(b), side: 0, flipAt: -9 } };
+  else G.pend = { at: G.t + .3, kind: "quiz", data: { src: "block", q: QUIZ[b.i], chosen: -1, n: b.i + 1 } }; }
+function bust(m) { m.dead = G.t; LV.myths++; const f = fresh(`myth:${m.i}`, 30); if (f) post({ kind: "myth", i: m.i }); pop(m.x + 22, GY - 70, f ? "Myth busted! +30" : "Myth busted!", "#00a87e"); G.fact = { myth: MYTHS[m.i][0], text: MYTHS[m.i][1], x: m.x + 22, at: G.t }; }
+function hurt(fromX) { if (G.t - P.hurt < 1.2) return; P.hurt = G.t; LV.hearts--; P.vx = (P.x + P.w / 2 < fromX ? -1 : 1) * 320; P.vy = -420; P.on = false; G.noCtl = G.t + .35;
+  if (LV.hearts <= 0) respawn(); else say(B.gone < 0 && P.x > ARENA ? "Ouch! Land on top of the fog, don't walk into it." : "Ouch! Jump on myths, don't bump into them."); }
+function respawn() { LV.hearts = 3; P.x = LV.check ?? 2 * T; P.y = GY - P.h - 120; P.vx = P.vy = 0; say("Back to your last save. You've got this!"); }
+
+// the autopilot: run right, jump gaps, books, blocks, myths and the fog
+function autopilot() {
+  const cx = P.x + P.w / 2, out = { dir: 1, jump: false };
+  if (LV.done) return { dir: 0 };
+  if (!P.on) {   // in the air: if carrying on would land in a hole, drop straight down instead
+    const tl = (-P.vy + Math.sqrt(Math.max(0, P.vy * P.vy + 4800 * (GY - P.h - P.y)))) / 2400;
+    const solid = (x) => GROUND.some(([a, b]) => x > a * T + 6 && x < b * T - 6);
+    if (!solid(cx + 300 * tl) && solid(cx)) out.dir = 0;
+    return out;
+  }
+  const S0 = solids(), ahead = P.x + P.w + 34, groundAhead = S0.some((s) => ahead >= s.x && ahead <= s.x + s.w && s.y <= GY && s.y + s.h >= GY);
+  const wall = S0.some((s) => !s.blk && P.x + P.w + 14 > s.x && P.x + P.w < s.x + 6 && s.y < P.y + P.h - 4 && s !== WALLBOX);
+  const later = (o, sp, w, tt) => { let x = o.x, d = o.dir; for (let k = 0; k < tt * 100; k++) { x += d * sp / 100; if (x < o.a || x > o.b) { d *= -1; x = clamp(x, o.a, o.b); } } return x + w / 2; };
+  const myth = G.starLeft > 0 ? false : MY.some((m) => m.dead < 0 && m.x + 44 > P.x && (Math.abs(later(m, 55, 44, .71) - (cx + .71 * Math.max(P.vx, 0))) < 24 || (m.x - (P.x + P.w) < 44 && m.x - (P.x + P.w) > 8)));
+  // a myth walking towards Tick: wait for it, then hop straight up and land on it
+  const near = G.starLeft > 0 ? null : MY.filter((m) => m.dead < 0).map((m) => ({ m, gap: m.x - (P.x + P.w) })).filter((o) => o.gap > -20 && o.gap < 150).sort((a, b) => a.gap - b.gap)[0];
+  if (near && near.m.dir < 0) return { dir: 0, jump: near.gap < 36 };
+  const sc = fogScale(), fw = B.w * sc;
+  const fog = B.gone < 0 && G.t - B.inv > .9 && Math.abs(B.x - P.x) < 500 && (Math.abs(later(B, 70, B.w, .6) - (cx + .6 * Math.max(P.vx, 0))) < fw / 2 - 18 || (B.x + B.w / 2 - fw / 2 - (P.x + P.w) < 12 && B.x + B.w / 2 - fw / 2 > P.x));
+  const blk = BLOCKS.some((b) => !b.used && b.x + T / 2 - cx > 4 && b.x + T / 2 - cx < 30);
+  out.jump = !groundAhead || wall || myth || fog || blk;
+  return out;
+}
+// the end of the level: the clear (and its stars) is saved, then the results show what the run earned
+function finish() { const acc = LV.right / Math.max(1, LV.right + LV.wrong), st = acc >= .85 ? 3 : acc >= .6 ? 2 : 1; flushSparks(); fresh("clear:0", 100);
+  post({ kind: "clear", stars: st }).then(() => { if (G.mode === "level" && !G.ov) openOv("results", { stars: st }); }); }
+
+// ---------- drawing
+const cv = $("#cv"), g = cv.getContext("2d"); let VW = 0, VH = 0, DPR = 1, S = 1, OY = 0, CAM = 0;
+function size() { DPR = Math.min(2, devicePixelRatio || 1); VW = innerWidth; VH = innerHeight; cv.width = VW * DPR; cv.height = VH * DPR;
+  S = Math.min(VH / WH, VW / (12 * T)); const spare = VH - WH * S; OY = spare > 0 ? spare - Math.min(90, spare * .4) : 0; }
+addEventListener("resize", size); size();
+let sd = 9; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+const SKY = [[7, "#ffd2bd", "#fff3ea"], [11, "#bcd7ff", "#f1f4ff"], [16, "#ffb6cb", "#ffe3cf"], [19.5, "#a79cf2", "#e6e1ff"], [23, "#8e84e6", "#d6d0ff"]];
+const mix = (a, b, u) => { const p = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)); const A = p(a), C = p(b); return `rgb(${A.map((v, i) => Math.round(v + (C[i] - v) * u)).join(",")})`; };
+const skyAt = (hr) => { let i = SKY.findIndex((s) => s[0] > hr); if (i <= 0) i = i < 0 ? SKY.length - 1 : 1; const a = SKY[i - 1], b = SKY[i], u = clamp((hr - a[0]) / (b[0] - a[0])); return [mix(a[1], b[1], u), mix(a[2], b[2], u)]; };
+const CITY = [0, 1].map((l) => { const o = []; let x = 0; while (x < 4000) { const w = 50 + R() * 90, h = (l ? .22 : .32) + R() * .2; o.push([x, w, h, R() < .3]); x += w + 10 + R() * 40; } return o; });
+const CLOUDS = Array.from({ length: 9 }, () => [R() * 3000, .08 + R() * .25, .6 + R() * .7]);
+const BOOKC = ["#ff7a45", "#5b4cdb", "#00a87e", "#2f8fdd", "#ff5fa2", "#ffc23d"];
+function star(x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * .38 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
+function lines(t, w) { const words = t.split(" "), out = []; let line = ""; for (const wd of words) { const tt = line ? line + " " + wd : wd; if (g.measureText(tt).width > w && line) { out.push(line); line = wd; } else line = tt; } out.push(line); return out; }
+function wrap(t, x, y, w, lh) { lines(t, w).forEach((l, i) => g.fillText(l, x, y + i * lh)); }
+
+function drawLevel() {
+  const W = VW / S;
+  if (G.mode === "level") CAM += ((clamp(P.x + P.w / 2 - W * .38, 0, END - W)) - CAM) * .2;
+  const hr = 7 + clamp(P.x / GOAL) * 14, [top, bot] = skyAt(hr), night = clamp((hr - 18) / 3);
+  const gr = g.createLinearGradient(0, 0, 0, VH); gr.addColorStop(0, top); gr.addColorStop(1, bot); g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+  g.save(); g.translate(0, OY); g.scale(S, S);
+  if (night > 0) { g.fillStyle = "#fff"; for (let i = 0; i < 70; i++) { const x = ((i * 137.5) % W + (i * 53) % W) % W, y = (i * 71 % 240) + 20; g.globalAlpha = night * (.4 + .6 * Math.abs(Math.sin(G.t * 2 + i))); g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); } g.globalAlpha = 1; }
+  const su = clamp((hr - 6) / 13), sx = W * (.15 + .7 * su), sy = 260 - 190 * Math.sin(Math.PI * su);
+  if (hr < 19.5) { const sg = g.createRadialGradient(sx, sy, 0, sx, sy, 110); sg.addColorStop(0, "rgba(255,248,220,.9)"); sg.addColorStop(1, "rgba(255,214,150,0)"); g.fillStyle = sg; g.fillRect(sx - 110, sy - 110, 220, 220); g.fillStyle = "#fff8e6"; g.beginPath(); g.arc(sx, sy, 30, 0, 7); g.fill(); }
+  else { g.fillStyle = "#fffdf5"; g.beginPath(); g.arc(W * .72, 110, 26, 0, 7); g.fill(); g.fillStyle = top; g.beginPath(); g.arc(W * .72 + 10, 102, 22, 0, 7); g.fill(); }
+  CLOUDS.forEach(([x, y, s]) => { const cx = ((x - CAM * .15 + G.t * 8 * s) % (W + 300) + W + 300) % (W + 300) - 150, cy = y * WH; g.fillStyle = "rgba(255,255,255,.8)";
+    [[0, 0, 46], [38, 8, 36], [-38, 10, 30], [14, -14, 34]].forEach(([dx, dy, r]) => { g.beginPath(); g.ellipse(cx + dx * s, cy + dy * s, r * s, r * s * .72, 0, 0, 7); g.fill(); }); });
+  CITY.forEach((L, li) => { const f = li ? .5 : .25, col = li ? mix("#b8aef2", "#8f83e6", night) : mix("#dcd6fb", "#b9b0f2", night);
+    L.forEach(([x, w, h, roof]) => { const bx = ((x - CAM * f) % 4000 + 4000) % 4000 - 200; if (bx > W + 100) return; const bh = h * WH, by = GY + 10 - bh; g.fillStyle = col; g.beginPath(); g.roundRect(bx, by, w, bh, [roof ? 16 : 4, roof ? 16 : 4, 0, 0]); g.fill();
+      if (li) for (let wy = by + 14; wy < GY - 10; wy += 22) for (let wx = bx + 10; wx < bx + w - 12; wx += 18) { g.fillStyle = (wx * 7 + wy * 3) % 10 < night * 8 ? "rgba(255,214,120,.9)" : "rgba(255,255,255,.16)"; g.fillRect(wx, wy, 7, 9); } }); });
+  { const tx = ((2400 - CAM * .35) % 3200 + 3200) % 3200 - 300, th = 360, tw = 70; g.fillStyle = mix("#ffffff", "#efeaff", night); g.beginPath(); g.roundRect(tx, GY - th, tw, th + 10, [35, 35, 0, 0]); g.fill();
+    const cy = GY - th + 44; g.fillStyle = "#fff"; g.beginPath(); g.arc(tx + tw / 2, cy, 24, 0, 7); g.fill(); g.strokeStyle = "#5b4cdb"; g.lineWidth = 4; g.stroke();
+    const a = (hr % 12) / 12 * 6.283, m = (hr % 1) * 6.283; g.lineCap = "round"; g.strokeStyle = "#1c1a29"; g.lineWidth = 3.5; g.beginPath(); g.moveTo(tx + tw / 2, cy); g.lineTo(tx + tw / 2 + Math.sin(a) * 12, cy - Math.cos(a) * 12); g.stroke();
+    g.strokeStyle = "#9e0c0c"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(tx + tw / 2, cy); g.lineTo(tx + tw / 2 + Math.sin(m) * 18, cy - Math.cos(m) * 18); g.stroke(); }
+  g.translate(-CAM, 0);
+  sign(130 * T, "MODULE QUIZ", "Answer 3 to clear the fog"); checkpoint(); goalArch();
+  GROUND.forEach(([a, b]) => { const x = a * T, w = (b - a) * T; if (x > CAM + W || x + w < CAM) return; g.fillStyle = "#cfc7f7"; g.fillRect(x, GY, w, WH - GY + 40 + OY / S);
+    g.fillStyle = "rgba(255,255,255,.35)"; for (let i = Math.ceil(a); i < b; i++) for (let r = 0; r < 2; r++) { g.beginPath(); g.arc(i * T + 14 + r * 22, GY + 34 + r * 30, 4, 0, 7); g.fill(); }
+    g.fillStyle = "#34c99a"; g.beginPath(); g.roundRect(x, GY - 4, w, 18, 8); g.fill(); g.fillStyle = "#7fe3c2"; g.fillRect(x + 6, GY - 1, w - 12, 4); });
+  BOOKS.forEach(([x, h], j) => { for (let k = 0; k < h; k++) for (let s = 0; s < 2; s++) { const bx = x * T + (s ? 3 : 0), by = GY - (k + 1) * T + s * 24, c = BOOKC[(j * 3 + k * 2 + s) % 6];
+    g.fillStyle = c; g.beginPath(); g.roundRect(bx + 1, by + 1, T - 5, 22, 5); g.fill(); g.fillStyle = "#fff"; g.fillRect(bx + T - 12, by + 5, 6, 14); g.fillStyle = "rgba(255,255,255,.5)"; g.fillRect(bx + 8, by + 9, 16, 3); } });
+  PLAT.forEach((p) => { g.fillStyle = "rgba(60,40,160,.15)"; g.beginPath(); g.roundRect(p.x + 4, p.y + 8, p.w, p.h, 8); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(p.x, p.y, p.w, p.h, 8); g.fill();
+    g.fillStyle = "#e3e0ef"; for (let i = 0; i < p.w / 24; i++) g.fillRect(p.x + 8 + i * 24, p.y + 6, 14, 3); });
+  BLOCKS.forEach(block);
+  SPARKS.forEach((s, i) => { const got = LV.got && LV.got[i]; if (got && G.t - got > .4) return; const u = got ? (G.t - got) / .4 : 0, y = s.y + Math.sin(G.t * 3 + i) * 4 - u * 30, sc = 1 + u;
+    g.save(); g.translate(s.x, y); g.rotate(G.t * 1.5 + i); g.globalAlpha = 1 - u; g.fillStyle = "rgba(255,122,69,.25)"; g.beginPath(); g.arc(0, 0, 16 * sc, 0, 7); g.fill(); g.fillStyle = "#ff7a45"; star(0, 0, 11 * sc); g.fillStyle = "#ffd0b8"; star(0, 0, 4 * sc); g.restore(); });
+  fogWall(); MY.forEach(myth); fog();
+  const hurtBlink = G.t - P.hurt < 1.2 && Math.floor(G.t * 16) % 2;
+  if (G.starLeft > 0) { const a = .35 + .25 * Math.sin(G.t * 20); g.fillStyle = `rgba(255,194,61,${a})`; g.beginPath(); g.arc(P.x + P.w / 2, P.y + P.h / 2, 46, 0, 7); g.fill(); }
+  g.globalAlpha = hurtBlink ? .35 : 1; you(P.x + P.w / 2, P.y + P.h, 1, P.face, P.on ? Math.sin(P.run / 16) : 0, P.on, P.squash); g.globalAlpha = 1;
+  if (G.starLeft > 0) for (let i = 0; i < 6; i++) { const a = G.t * 5 + i * 1.05; g.fillStyle = BOOKC[i]; star(P.x + P.w / 2 + Math.cos(a) * 40, P.y + P.h / 2 + Math.sin(a) * 40, 6); }
+  if (G.comp) companion(F.x, F.y, 1);
+  G.dust = G.dust.filter((d) => G.t - d.at < .45); G.dust.forEach((d) => { const u = (G.t - d.at) / .45; g.fillStyle = `rgba(255,255,255,${.8 * (1 - u)})`; g.beginPath(); g.arc(d.x + d.vx * u * .4, d.y + d.vy * u * .4, 6 * (1 - u) + 2, 0, 7); g.fill(); });
+  G.pops = G.pops.filter((p) => G.t - p.at < 1.3); G.pops.forEach((p) => { const u = (G.t - p.at) / 1.3; g.globalAlpha = clamp((1 - u) * 2); g.font = "800 20px Inter, sans-serif"; g.textAlign = "center";
+    g.lineWidth = 6; g.strokeStyle = "#fff"; g.strokeText(p.text, p.x, p.y - u * 50); g.fillStyle = p.color; g.fillText(p.text, p.x, p.y - u * 50); g.globalAlpha = 1; });
+  g.restore();
+  // on top, at screen size: a busted myth's correction, and what your companion says
+  const scr = (x, y) => ({ x: (x - CAM) * S, y: OY + y * S });
+  if (G.fact && G.t - G.fact.at < 3) { const f = G.fact, u = back((G.t - f.at) / .35), o = clamp((3 - (G.t - f.at)) / .3), p = scr(f.x, GY - 250), x = clamp(p.x, 170, VW - 170);
+    g.save(); g.globalAlpha = o; g.translate(x, Math.max(p.y, 130)); g.scale(u, u); g.fillStyle = "#fff"; g.shadowColor = "rgba(60,40,160,.25)"; g.shadowBlur = 24; g.beginPath(); g.roundRect(-150, -46, 300, 92, 18); g.fill(); g.shadowBlur = 0;
+    g.textAlign = "center"; g.fillStyle = "#00a87e"; g.font = "900 12px Inter, sans-serif"; g.fillText("MYTH BUSTED", 0, -24); g.fillStyle = "#9a95b5"; g.font = "800 16px Inter, sans-serif"; g.fillText(f.myth, 0, -3);
+    const mw = g.measureText(f.myth).width; g.strokeStyle = "#ff5f7a"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-mw / 2 - 4, -8); g.lineTo(mw / 2 + 4, -8); g.stroke();
+    g.fillStyle = "#1c1a29"; g.font = "600 13px Inter, sans-serif"; wrap(f.text, 0, 18, 270, 16); g.restore(); }
+  if (G.comp) { const p = scr(F.x, F.y - 34); speech(p.x, p.y, 0, VW); }
+}
+function speech(x, y, minX, maxX) {
+  const s = G.say; if (!s || G.t - s.at > s.dur) return; const u = G.t - s.at, o = clamp(u / .2) * clamp((s.dur - u) / .3), sc = .85 + .15 * back(u / .3);
+  g.save(); g.globalAlpha = o; g.font = "600 15px Inter, sans-serif"; const maxW = Math.min(330, VW - 40), ls = lines(s.text, maxW - 28), w = Math.min(maxW, Math.max(140, ...ls.map((l) => g.measureText(l).width)) + 28), h = 34 + ls.length * 20;
+  const bx = clamp(x - w / 2, minX + 12, maxX - w - 12), by = Math.max(120, y - 14 - h);
+  g.translate(x, by + h); g.scale(sc, sc); g.translate(-x, -(by + h));
+  g.fillStyle = "#fff"; g.shadowColor = "rgba(60,40,160,.22)"; g.shadowBlur = 18; g.beginPath(); g.roundRect(bx, by, w, h, 16); g.fill(); g.shadowBlur = 0;
+  const tx = clamp(x, bx + 18, bx + w - 18); g.beginPath(); g.moveTo(tx - 8, by + h - 1); g.lineTo(tx + 8, by + h - 1); g.lineTo(tx, by + h + 9); g.fill();
+  g.textAlign = "left"; g.fillStyle = "#5b4cdb"; g.font = "800 11px Inter, sans-serif"; g.fillText(first(G.comp).toUpperCase(), bx + 14, by + 20);
+  g.fillStyle = "#1c1a29"; g.font = "600 15px Inter, sans-serif"; ls.forEach((l, i) => g.fillText(l, bx + 14, by + 40 + i * 20)); g.restore();
+}
+function block(b) {
+  const bump = Math.sin(clamp((G.t - b.hitAt) / .25) * Math.PI) * -10, x = b.x, y = b.y + bump, card = b.kind === "card";
+  g.fillStyle = "rgba(60,40,160,.15)"; g.beginPath(); g.roundRect(x + 4, y + 6, T - 2, T - 2, 10); g.fill();
+  g.fillStyle = b.used ? "#ddd8f6" : card ? "#7d6dff" : "#ff7a45"; g.beginPath(); g.roundRect(x + 1, y + 1, T - 2, T - 2, 10); g.fill();
+  g.fillStyle = b.used ? "#c9c2f3" : card ? "#5b4cdb" : "#e8622d"; g.fillRect(x + 6, y + T - 10, T - 12, 4);
+  if (b.used) { g.strokeStyle = "#8f83ec"; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(x + 15, y + 24); g.lineTo(x + 22, y + 31); g.lineTo(x + 34, y + 17); g.stroke(); return; }
+  const gl = .75 + .25 * Math.sin(G.t * 4 + x);
+  if (card) { g.save(); g.translate(x + T / 2, y + 21); g.rotate(-.18); g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.roundRect(-9, -12, 20, 26, 4); g.fill(); g.rotate(.3); g.fillStyle = `rgba(255,255,255,${gl})`; g.beginPath(); g.roundRect(-11, -13, 20, 26, 4); g.fill();
+    g.fillStyle = "#7d6dff"; g.fillRect(-7, -6, 12, 2.5); g.fillRect(-7, -1, 9, 2.5); g.restore(); }
+  else { g.fillStyle = `rgba(255,255,255,${gl})`; g.beginPath(); g.roundRect(x + 9, y + 8, 30, 22, 8); g.fill(); g.beginPath(); g.moveTo(x + 16, y + 29); g.lineTo(x + 14, y + 36); g.lineTo(x + 23, y + 29); g.fill();
+    g.fillStyle = "#e8622d"; g.font = "900 13px Inter, sans-serif"; g.textAlign = "center"; g.fillText("Q&A", x + 24, y + 24); }
+}
+function myth(m) {
+  const d = m.dead >= 0 ? clamp((G.t - m.dead) / .45) : 0; if (d >= 1) return; const x = m.x + 22, sq = Math.sin(G.t * 8 + m.x) * .05;
+  g.save(); g.translate(x, GY); g.globalAlpha = 1 - d; g.scale((1 + d * .7) * m.dir, (1 + d * .7) * (1 - sq));
+  const f = Math.sin(G.t * 12 + m.x) * 3; g.fillStyle = "#4a4470"; g.beginPath(); g.ellipse(-9 + f, -2, 6, 3.5, 0, 0, 7); g.ellipse(9 - f, -2, 6, 3.5, 0, 0, 7); g.fill();
+  g.fillStyle = "#aaa3d2"; for (const [cx, cy, r] of [[-12, -15, 12], [5, -22, 15], [15, -12, 11], [0, -11, 15]]) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); }
+  g.fillStyle = "#c6c0e6"; g.beginPath(); g.arc(1, -26, 8, 0, 7); g.fill();
+  g.fillStyle = "#fff"; for (const ex of [2, 12]) { g.beginPath(); g.arc(ex, -17, 5, 0, 7); g.fill(); } g.fillStyle = "#1c1a29"; for (const ex of [3.5, 13.5]) { g.beginPath(); g.arc(ex, -16, 2.4, 0, 7); g.fill(); }
+  g.strokeStyle = "#1c1a29"; g.lineWidth = 2.4; g.lineCap = "round"; g.beginPath(); g.moveTo(-2, -25); g.lineTo(6, -22); g.moveTo(16, -22); g.lineTo(9, -24); g.stroke();
+  g.restore();
+  if (m.dead < 0 && Math.abs(m.x - (P.x + P.w / 2)) < 640) { g.font = "800 11px Inter, sans-serif"; const t = MYTHS[m.i][0].toUpperCase(), w = g.measureText(t).width + 18, by = GY - 74 + Math.sin(G.t * 3 + m.x) * 2;
+    g.fillStyle = "rgba(28,26,41,.86)"; g.beginPath(); g.roundRect(x - w / 2, by, w, 22, 11); g.fill(); g.beginPath(); g.moveTo(x - 5, by + 21); g.lineTo(x + 5, by + 21); g.lineTo(x, by + 27); g.fill();
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.fillText(t, x, by + 15); }
+}
+function fog() {
+  if (B.gone >= 0 && G.t - B.gone > 1.4) return;
+  const d = B.gone >= 0 ? clamp((G.t - B.gone) / 1.4) : 0, sc = (B.gone >= 0 ? .55 : fogScale()) * (1 + d * .8), x = B.x + B.w / 2, hit = clamp(1 - (G.t - B.hitAt) / .5), wob = Math.sin(G.t * 3) * 4;
+  g.save(); g.translate(x, GY); g.globalAlpha = 1 - d; g.scale(sc * (1 + hit * .12 * Math.sin(G.t * 40)), sc);
+  g.fillStyle = "rgba(60,40,160,.15)"; g.beginPath(); g.ellipse(0, 0, 70, 10, 0, 0, 7); g.fill();
+  const col = hit > 0 ? "#d9d4f3" : "#9f98c8"; g.fillStyle = col;
+  for (const [cx, cy, r] of [[-38, -34, 30], [-8, -62, 40], [30, -50, 34], [48, -24, 24], [0, -26, 40], [-56, -16, 18]]) { g.beginPath(); g.arc(cx, cy + wob * (cx > 0 ? 1 : -1) * .3, r, 0, 7); g.fill(); }
+  g.fillStyle = "#bdb6e0"; g.beginPath(); g.arc(-10, -78, 18, 0, 7); g.arc(18, -70, 14, 0, 7); g.fill();
+  const dz = G.t - B.inv < .9; g.fillStyle = "#fff"; for (const ex of [-14, 16]) { g.beginPath(); g.arc(ex, -46, 11, 0, 7); g.fill(); }
+  g.fillStyle = "#1c1a29"; if (dz) { g.font = "900 16px Inter, sans-serif"; g.textAlign = "center"; g.fillText("×", -14, -40); g.fillText("×", 16, -40); }
+  else for (const ex of [-12, 18]) { g.beginPath(); g.arc(ex - 4 * B.dir * -1, -44, 5, 0, 7); g.fill(); }
+  g.strokeStyle = "#1c1a29"; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(-26, -62); g.lineTo(-6, -56); g.moveTo(28, -62); g.lineTo(8, -56); g.stroke();
+  g.beginPath(); g.moveTo(-14, -22); for (let i = 0; i <= 6; i++) g.lineTo(-14 + i * 5, -22 + (i % 2 ? -5 : 0)); g.stroke();
+  g.fillStyle = "#5b4cdb"; g.font = "900 22px Inter, sans-serif"; g.textAlign = "center"; for (let i = 0; i < 3; i++) { const a = G.t * 1.6 + i * 2.1; g.globalAlpha = (1 - d) * .8; g.fillText("?", Math.cos(a) * 82, -50 + Math.sin(a) * 34); } g.globalAlpha = 1 - d;
+  g.restore();
+  if (B.gone < 0) { const top = GY - B.h * fogScale() - 46; g.textAlign = "center"; g.font = "900 12px Inter, sans-serif"; g.fillStyle = "#1c1a29"; g.fillText("THE FOG OF CONFUSION", x, top - 12);
+    for (let i = 0; i < 3; i++) { g.fillStyle = i < B.hp ? "#9f98c8" : "#e3e0ef"; g.beginPath(); g.arc(x - 18 + i * 18, top, 6, 0, 7); g.fill(); } }
+}
+function fogWall() {
+  const d = B.gone >= 0 ? clamp((G.t - B.gone) / 1) : 0; if (d >= 1) return; g.save(); g.globalAlpha = (1 - d) * .9;
+  for (let i = 0; i < 14; i++) { const y = GY - 20 - i * 40, x = WALL + 14 + Math.sin(G.t * 1.5 + i) * 10; g.fillStyle = i % 2 ? "#c6c0e6" : "#b3acd9"; g.beginPath(); g.arc(x, y, 30 + (i % 3) * 6, 0, 7); g.fill(); }
+  g.restore();
+}
+function sign(x, t1, t2) {
+  g.fillStyle = "#8f83ec"; g.fillRect(x - 5, GY - 120, 10, 120);
+  g.fillStyle = "#5b4cdb"; g.beginPath(); g.roundRect(x - 104, GY - 176, 208, 64, 14); g.fill();
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "900 18px Inter, sans-serif"; g.fillText(t1 + "  →", x, GY - 148); g.font = "700 12px Inter, sans-serif"; g.fillStyle = "rgba(255,255,255,.85)"; g.fillText(t2, x, GY - 128);
+}
+function checkpoint() {
+  const x = CHECK, on = !!LV.check, sway = Math.sin(G.t * 2.4) * .06;
+  g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x - 6, GY - 150, 12, 150, 6); g.fill(); g.fillStyle = "#c9c2f3"; g.fillRect(x - 6, GY - 150, 4, 150);
+  g.save(); g.translate(x + 6, GY - 144); g.rotate(sway); g.fillStyle = on ? "#00a87e" : "#ff5f7a"; g.beginPath(); g.moveTo(0, 0); g.lineTo(30, 0); g.lineTo(30, 70); g.lineTo(15, 56); g.lineTo(0, 70); g.closePath(); g.fill();
+  g.fillStyle = "#fff"; g.font = "900 11px Inter, sans-serif"; g.textAlign = "center"; g.fillText(on ? "✓" : "S", 15, 26); g.restore();
+  g.fillStyle = "#1c1a29"; g.font = "800 11px Inter, sans-serif"; g.textAlign = "center"; g.fillText(on ? "SAVED" : "SAVE POINT", x, GY - 160);
+}
+function goalArch() {
+  const x = GOAL, open = B.gone >= 0, glow = open ? .5 + .3 * Math.sin(G.t * 3) : 0;
+  if (open) { g.save(); g.globalAlpha = .35 * glow; g.fillStyle = "#ffe9a8"; for (let i = 0; i < 10; i++) { const a = G.t * .4 + i * .628; g.beginPath(); g.moveTo(x, GY - 150); g.lineTo(x + Math.cos(a) * 320, GY - 150 + Math.sin(a) * 320); g.lineTo(x + Math.cos(a + .14) * 320, GY - 150 + Math.sin(a + .14) * 320); g.fill(); } g.restore(); }
+  g.fillStyle = open ? "#fff7e0" : "#e9e5fb"; g.beginPath(); g.roundRect(x - 58, GY - 210, 116, 210, [58, 58, 0, 0]); g.fill();
+  const gl = g.createLinearGradient(0, GY - 290, 0, GY); gl.addColorStop(0, "#8a7bff"); gl.addColorStop(1, "#5b4cdb"); g.fillStyle = gl;
+  g.beginPath(); g.moveTo(x - 110, GY); g.lineTo(x - 110, GY - 190); g.arc(x, GY - 190, 110, Math.PI, 0); g.lineTo(x + 110, GY); g.lineTo(x + 66, GY); g.lineTo(x + 66, GY - 190); g.arc(x, GY - 190, 66, 0, Math.PI, true); g.lineTo(x - 66, GY); g.closePath(); g.fill();
+  if (LOGO.complete) { g.save(); g.beginPath(); g.arc(x, GY - 286, 30, 0, 7); g.fillStyle = "#fff"; g.fill(); g.clip(); g.drawImage(LOGO, x - 30, GY - 316, 60, 60); g.restore(); }
+  g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x - 92, GY - 252, 184, 30, 15); g.fill(); g.fillStyle = "#5b4cdb"; g.font = "900 13px Inter, sans-serif"; g.textAlign = "center"; g.fillText(`MODULE ${LVM} COMPLETE`, x, GY - 232);
+}
+function you(x, y, k, face, run, on, squash) {
+  const [skin, hair] = LOOKS[G.look]; g.save(); g.translate(x, y); g.scale(k * face, k);
+  if (on) { g.fillStyle = "rgba(60,40,160,.2)"; g.beginPath(); g.ellipse(0, 0, 17, 5, 0, 0, 7); g.fill(); }
+  const l = on ? run : .7; g.strokeStyle = "#2a2550"; g.lineWidth = 6.5; g.lineCap = "round"; g.beginPath(); g.moveTo(-5, -17); g.lineTo(-5 + l * 7, -5); g.moveTo(5, -17); g.lineTo(5 - l * 7, -5); g.stroke();
+  for (const fx of [-5 + l * 7, 5 - l * 7]) { g.fillStyle = "#fff"; g.beginPath(); g.roundRect(fx - 4, -6, 12, 6, 3); g.fill(); g.fillStyle = "#ff7a45"; g.fillRect(fx - 1, -4, 6, 2); }
+  const sq = on ? clamp(squash, -1, 1) * .14 : -.08; g.scale(1 + sq, 1 - sq);
+  g.fillStyle = "#ff7a45"; g.beginPath(); g.roundRect(-20, -39, 11, 21, 5); g.fill(); g.fillStyle = "#e8622d"; g.fillRect(-19, -30, 9, 3);
+  g.fillStyle = "#5b4cdb"; g.beginPath(); g.roundRect(-12, -38, 25, 23, [10, 10, 6, 6]); g.fill();
+  g.strokeStyle = "#e8622d"; g.lineWidth = 3; g.beginPath(); g.moveTo(-9, -37); g.lineTo(-5, -18); g.stroke();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(5, -27, 4.6, 0, 7); g.fill(); g.strokeStyle = "#9e0c0c"; g.lineWidth = 1.4; g.beginPath(); g.moveTo(5, -27); g.lineTo(5, -30.5); g.moveTo(5, -27); g.lineTo(7.5, -26); g.stroke();
+  g.fillStyle = "#7d6dff"; g.save(); g.translate(0, -33); g.rotate(on ? -run * .7 : -1.1); g.beginPath(); g.roundRect(-3.5, 0, 7, 15, 3.5); g.fill(); g.fillStyle = skin; g.beginPath(); g.arc(0, 15, 3.4, 0, 7); g.fill(); g.restore();
+  g.fillStyle = skin; g.beginPath(); g.arc(1, -47, 12, 0, 7); g.fill();
+  g.fillStyle = hair; g.beginPath(); g.arc(0, -49, 12.6, Math.PI * .92, Math.PI * 2.06); g.fill(); g.beginPath(); g.ellipse(-8, -46, 5.5, 9, .25, 0, 7); g.fill(); g.beginPath(); g.ellipse(7, -57, 7, 3.5, .35, 0, 7); g.fill();
+  const blink = (G.t % 3.4) < .12; g.fillStyle = "#1c1a29"; g.beginPath(); g.ellipse(6.5, -47, 1.9, blink ? .4 : 2.7, 0, 0, 7); g.fill();
+  g.fillStyle = "rgba(255,122,69,.45)"; g.beginPath(); g.ellipse(4, -42, 3, 1.8, 0, 0, 7); g.fill();
+  g.strokeStyle = "#1c1a29"; g.lineWidth = 1.6; g.beginPath(); g.arc(8.5, -43.5, 2.6, .3, 1.7); g.stroke();
+  g.restore();
+}
+function companion(x, y, k) {
+  const im = FACE, bob = Math.sin(G.t * 3) * 5 * k; y += bob;
+  for (let i = 0; i < 4; i++) { const a = G.t * 2 + i * 1.57; g.fillStyle = "rgba(255,194,61,.7)"; star(x + Math.cos(a) * 30 * k, y + Math.sin(a) * 30 * k, 3.5 * k); }
+  g.fillStyle = "rgba(255,194,61,.3)"; g.beginPath(); g.arc(x, y, 30 * k, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.arc(x, y, 21 * k, 0, 7); g.fillStyle = "#fff"; g.fill(); g.clip(); if (im && im.complete && im.naturalWidth) g.drawImage(im, x - 21 * k, y - 21 * k, 42 * k, 42 * k); g.restore();
+  g.strokeStyle = "#fff"; g.lineWidth = 3.5 * k; g.beginPath(); g.arc(x, y, 22 * k, 0, 7); g.stroke(); g.strokeStyle = "#ffc23d"; g.lineWidth = 2 * k; g.beginPath(); g.arc(x, y, 25 * k, 0, 7); g.stroke();
+}
+
+// the world map of the course
+function drawMap() {
+  const gr = g.createLinearGradient(0, 0, 0, VH); gr.addColorStop(0, "#dcf2ff"); gr.addColorStop(1, "#b4e2fa"); g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+  g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2.5; g.lineCap = "round"; for (let i = 0; i < 30; i++) { const x = ((i * 211 + G.t * 12) % (VW + 200)) - 100, y = (i * 137) % VH; g.beginPath(); g.arc(x, y, 12, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+  CLOUDS.forEach(([x, y, s]) => { const cx = ((x + G.t * 10 * s) % (VW + 300)) - 150, cy = y * VH * .9; g.fillStyle = "rgba(255,255,255,.75)";
+    [[0, 0, 40], [34, 7, 30], [-34, 9, 26]].forEach(([dx, dy, r]) => { g.beginPath(); g.ellipse(cx + dx * s, cy + dy * s, r * s, r * s * .7, 0, 0, 7); g.fill(); }); });
+  const pts = NODES.map((_, i) => nodeXY(i)), isl = Math.min(VW, VH) * .24, path = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); };
+  // other worlds, out at sea
+  const b = mapBox(), spots = b.portrait ? [[VW * .82, VH * .2], [VW * .18, VH * .12]] : [[VW * .62, 150], [VW * .86, 205]];
+  const isles = STATE.worlds.map((w, i) => [i, w]).filter(([i]) => i !== WI).slice(0, 2).map(([i, w], k) => [...spots[k], `WORLD ${i + 1}`, w.title.length > 30 ? w.title.slice(0, 29) + "…" : w.title, i]);
+  ISLES = [];   // your other courses, out at sea: click one to go there
+  const drawIsles = () => { if (VW >= 640) for (const [x, y, w1, w2, wi] of isles) { ISLES.push({ x, y, i: wi }); g.fillStyle = "#fff1cf"; g.beginPath(); g.ellipse(x, y + 8, 86, 30, 0, 0, 7); g.fill(); g.fillStyle = "#cdeedd"; g.beginPath(); g.ellipse(x, y, 74, 24, 0, 0, 7); g.fill();
+    g.fillStyle = BOOKC[wi % 6]; g.beginPath(); g.roundRect(x - 15, y - 34, 30, 22, 5); g.fill(); g.fillStyle = "#fff"; g.fillRect(x - 1, y - 32, 2, 18);
+    g.textAlign = "center"; g.fillStyle = "#1c1a29"; g.font = "900 11px Inter, sans-serif"; g.fillText(w1, x, y + 46); g.font = "600 11px Inter, sans-serif"; g.fillStyle = "#6a6780"; g.fillText(w2, x, y + 60); } };
+  g.lineJoin = "round"; g.lineCap = "round";
+  g.strokeStyle = "#fff1cf"; g.lineWidth = isl + 34; path(); g.stroke(); g.strokeStyle = "#a6e9cf"; g.lineWidth = isl + 8; path(); g.stroke(); g.strokeStyle = "#c9f3df"; g.lineWidth = isl - 10; path(); g.stroke(); drawIsles();
+  // trees and little buildings along the way
+  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], c = pts[i + 1]; for (const [u, s] of [[.3, 1], [.7, -1]]) { const x = a.x + (c.x - a.x) * u, y = a.y + (c.y - a.y) * u, nx = -(c.y - a.y), ny = c.x - a.x, l = Math.hypot(nx, ny), ox = nx / l * isl * .3 * s, oy = ny / l * isl * .3 * s;
+    if ((i + (s > 0 ? 0 : 1)) % 2) { g.fillStyle = "#7a5a3c"; g.fillRect(x + ox - 2, y + oy - 4, 4, 12); g.fillStyle = "#5fcf9f"; g.beginPath(); g.arc(x + ox, y + oy - 10, 12, 0, 7); g.fill(); g.fillStyle = "#7fe3b8"; g.beginPath(); g.arc(x + ox - 4, y + oy - 14, 6, 0, 7); g.fill(); }
+    else { g.fillStyle = BOOKC[i % 6]; g.beginPath(); g.moveTo(x + ox - 13, y + oy - 6); g.lineTo(x + ox, y + oy - 18); g.lineTo(x + ox + 13, y + oy - 6); g.fill(); g.fillStyle = "#fff"; g.fillRect(x + ox - 10, y + oy - 6, 20, 16); g.fillStyle = "#c9c2f3"; g.fillRect(x + ox - 3, y + oy + 2, 6, 8); } } }
+  g.setLineDash([2, 15]); g.lineWidth = 7; g.strokeStyle = "#fff"; path(); g.stroke(); g.setLineDash([]);
+  { let last = -1; NODES.forEach((n, i) => { if (n.k === "mod" && MODS[n.m].cleared) last = i; });   // the way you have come, in gold
+    if (last > 0) { g.setLineDash([2, 15]); g.strokeStyle = "#ffc23d"; g.beginPath(); for (let i = 0; i <= Math.min(last + 1, pts.length - 1); i++) (i ? g.lineTo(pts[i].x, pts[i].y) : g.moveTo(pts[i].x, pts[i].y)); g.stroke(); g.setLineDash([]); } }
+  NODES.forEach((n, i) => mapNode(n, i, pts[i]));
+  // banner
+  { let fs = 19; g.font = `900 ${fs}px Inter, sans-serif`; while (fs > 12 && g.measureText(WORLD.title).width > Math.min(420, VW - 72)) g.font = `900 ${--fs}px Inter, sans-serif`;
+    const bw = Math.min(VW - 32, Math.max(300, g.measureText(WORLD.title).width + 40)), x = b.portrait ? VW / 2 : Math.max(VW * .22, bw / 2 + 16), y = b.portrait ? VH - 40 : 128;
+    g.fillStyle = "#fff"; g.shadowColor = "rgba(40,30,110,.16)"; g.shadowBlur = 18; g.beginPath(); g.roundRect(x - bw / 2, y - 30, bw, 58, 18); g.fill(); g.shadowBlur = 0;
+    g.textAlign = "center"; g.fillStyle = "#5b4cdb"; g.font = "900 11px Inter, sans-serif"; g.fillText(`WORLD ${WI + 1} · ${WORLD.level.toUpperCase()}`, x, y - 10); g.fillStyle = "#1c1a29"; g.font = `900 ${fs}px Inter, sans-serif`; g.fillText(WORLD.title, x, y + 13); }
+  // you and your companion
+  const p = mapPos(), k = clamp(Math.min(VW, VH) / 760, .8, 1.25) * 1.05, walking = !!G.mw, face = p.dx < 0 ? -1 : 1;
+  if (walking) G.mface = face; const fc = G.mface || 1;
+  you(p.x, p.y + 4, k, fc, walking ? Math.sin(G.t * 16) : 0, true, 0);
+  FM.x += (p.x - fc * 46 * k - FM.x) * .08; FM.y += (p.y - 82 * k - FM.y) * .08; if (G.comp) companion(FM.x, FM.y, k * .9);
+  if (G.comp) speech(FM.x, FM.y - 28 * k, 0, VW);
+}
+
+function mapNode(n, i, p) {
+  const m = n.k === "mod" ? MODS[n.m] : null, cleared = m && m.cleared, locked = m && !m.open, open = m && m.open && !cleared, r = n.k === "cert" ? 32 : 26;
+  const col = n.k === "start" ? "#ffffff" : n.k === "daily" ? "#ffc23d" : n.k === "shop" ? "#ff7a45" : n.k === "cert" ? "#9e0c0c" : n.k === "project" ? "#b3abe6" : cleared ? "#00a87e" : locked ? "#b3abe6" : "#5b4cdb";
+  if (open) { const u = (G.t * .9) % 1; g.strokeStyle = `rgba(91,76,219,${1 - u})`; g.lineWidth = 4; g.beginPath(); g.arc(p.x, p.y, r + 6 + u * 18, 0, 7); g.stroke(); }
+  g.fillStyle = "rgba(40,30,110,.18)"; g.beginPath(); g.ellipse(p.x, p.y + r * .8, r, r * .35, 0, 0, 7); g.fill();
+  g.fillStyle = col; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke();
+  g.fillStyle = n.k === "start" ? "#5b4cdb" : "#fff"; g.strokeStyle = g.fillStyle; g.textAlign = "center"; g.lineWidth = 2.5;
+  if (m) { g.font = "900 15px Inter, sans-serif"; g.fillText(`${WI + 1}-${n.m + 1}`, p.x, p.y + 5); }
+  else if (n.k === "start") { g.beginPath(); g.moveTo(p.x - 12, p.y - 1); g.lineTo(p.x, p.y - 12); g.lineTo(p.x + 12, p.y - 1); g.fill(); g.fillRect(p.x - 8, p.y - 2, 16, 12); }
+  else if (n.k === "daily") { g.beginPath(); g.moveTo(p.x, p.y - 14); g.quadraticCurveTo(p.x + 13, p.y - 2, p.x + 8, p.y + 9); g.quadraticCurveTo(p.x, p.y + 15, p.x - 8, p.y + 9); g.quadraticCurveTo(p.x - 12, p.y, p.x - 3, p.y - 6); g.quadraticCurveTo(p.x - 1, p.y - 1, p.x + 2, p.y); g.quadraticCurveTo(p.x + 3, p.y - 7, p.x, p.y - 14); g.fill(); }
+  else if (n.k === "shop") { g.fillRect(p.x - 11, p.y - 5, 22, 16); g.beginPath(); g.arc(p.x, p.y - 5, 6, Math.PI, 0); g.stroke(); }
+  else if (n.k === "project") { g.fillRect(p.x - 9, p.y - 12, 18, 24); g.fillStyle = "#b3abe6"; for (let k = 0; k < 3; k++) g.fillRect(p.x - 5, p.y - 6 + k * 6, 10, 2.5); }
+  else if (n.k === "cert") { g.beginPath(); g.arc(p.x, p.y - 4, 11, 0, 7); g.fill(); g.beginPath(); g.moveTo(p.x - 8, p.y + 4); g.lineTo(p.x - 11, p.y + 18); g.lineTo(p.x - 4, p.y + 13); g.lineTo(p.x, p.y + 6); g.moveTo(p.x + 8, p.y + 4); g.lineTo(p.x + 11, p.y + 18); g.lineTo(p.x + 4, p.y + 13); g.lineTo(p.x, p.y + 6); g.fill(); g.fillStyle = "#9e0c0c"; g.beginPath(); g.arc(p.x, p.y - 4, 6, 0, 7); g.fill(); }
+  if (locked) { const lx = p.x + r * .72, ly = p.y - r * .72; g.fillStyle = "#1c1a29"; g.beginPath(); g.arc(lx, ly, 11, 0, 7); g.fill(); g.fillStyle = "#fff"; g.fillRect(lx - 5, ly - 2, 10, 7); g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(lx, ly - 2, 3.5, Math.PI, 0); g.stroke(); }
+  if (m && m.perk) { g.fillStyle = "#2f8fdd"; g.beginPath(); g.roundRect(p.x - 26, p.y - r - 26, 52, 18, 9); g.fill(); g.fillStyle = "#fff"; g.font = "900 10px Inter, sans-serif"; g.fillText("7 DAYS", p.x, p.y - r - 13); }
+  g.fillStyle = "#1c1a29"; g.font = "900 11px Inter, sans-serif"; g.fillText(n.name, p.x, p.y + r + 20);
+  const sub = m && !cleared ? (locked ? "LOCKED" : m.free ? "FREE · PLAY" : "PLAY") : "";
+  if (sub) { g.fillStyle = locked ? "#6a6780" : "#00a87e"; g.font = "800 10px Inter, sans-serif"; g.fillText(sub, p.x, p.y + r + 34); }
+  if (cleared) { g.font = "16px Inter, sans-serif"; for (let s = 0; s < 3; s++) { g.fillStyle = s < (m.stars || 1) ? "#ffc23d" : "#e3e0ef"; g.fillText("★", p.x - 18 + s * 18, p.y + r + 36); } }
+}
+
+// ---------- HUD and overlays, every frame
+const HEART = '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>';
+$("#hearts").innerHTML = HEART.repeat(3);
+function hud() {
+  const lv = G.mode === "level", mp = G.mode === "map";
+  $("#hudL").hidden = !lv; $("#hudM").hidden = !mp; $("#hint").hidden = !(lv || mp) || G.auto;
+  if (lv) { if (G.comp && $("#hcImg").dataset.s !== G.comp.avatar) { $("#hcImg").src = G.comp.avatar; $("#hcImg").dataset.s = G.comp.avatar; $("#hcName").textContent = `with ${first(G.comp)}`; }
+    $("#hcWhere").textContent = `${WORLD.title.toUpperCase()} · ${WI + 1}-${LVM}`;
+    const x = P.x + P.w / 2; document.querySelectorAll(".seg").forEach((s, i) => { const [a, b] = SEGS[i]; s.querySelector("i").style.width = `${clamp((x - a) / (b - a)) * 100}%`; s.classList.toggle("now", x >= a && x < b); });
+    document.querySelectorAll("#hearts svg").forEach((h, i) => h.classList.toggle("off", i >= LV.hearts));
+    $("#pts").textContent = G.pts; $("#deck").textContent = LV.cards; $("#streak").textContent = G.streak;
+    $("#hint").innerHTML = "<kbd>←</kbd><kbd>→</kbd> run · <kbd>Space</kbd> jump · hit blocks from below · land on myths"; }
+  if (mp) { $("#ptsM").textContent = G.pts; $("#daysM").textContent = G.days; $("#worldM").textContent = `WORLD ${WI + 1} OF ${STATE.worlds.length} · ${WORLD.title.toUpperCase()}`;
+    $("#wPrev").hidden = $("#wNext").hidden = STATE.worlds.length < 2; $("#wPrev").disabled = WI === 0; $("#wNext").disabled = WI === STATE.worlds.length - 1;
+    $("#hint").innerHTML = "<kbd>←</kbd><kbd>→</kbd> walk · <kbd>Enter</kbd> open a stop · or click a stop"; }
+  const o = G.ov ? eo((G.t - G.ovAt) / .3) : 1 - eo((G.t - G.ovAt) / .2); ov.style.opacity = o.toFixed(3); ov.style.transform = `translate(-50%, -50%) scale(${(.92 + .08 * (G.ov ? back((G.t - G.ovAt) / .35) : o)).toFixed(3)})`;
+  if (G.ov && G.ov.kind === "flash") { const f = $("#fcin"); if (f) { const u = eo((G.t - G.ov.flipAt) / .5), a = G.ov.side ? 180 * u : 180 * (1 - u); f.style.transform = `rotateY(${G.ov.flipAt < 0 ? 0 : a}deg)`; } }
+  if (G.ov && G.ov.kind === "results") ov.querySelectorAll(".tally > div").forEach((d, i) => { const u = (G.t - G.ovAt - .4 - i * .3) / .35; d.style.opacity = clamp(u).toFixed(2); const v = d.querySelector("[data-v]"); v.textContent = Math.round(+v.dataset.v * eo(u * .6)); });
+  const tu = G.t - toastAt; $("#toast").style.opacity = (clamp(tu / .2) * clamp((2.4 - tu) / .3)).toFixed(2);
+}
+
+// ---------- input
+const KEYS = { ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "j", KeyW: "j", KeyZ: "j", ArrowUp: "j" };
+const stopAuto = () => { G.auto = false; AQ.length = 0; };
+addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("select")) return;
+  stopAuto();
+  if (G.ov) { const o = G.ov;
+    if (o.kind === "quiz" && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1);
+    else if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); if (o.kind === "quiz") { if (o.chosen >= 0 && o.q.ok !== undefined) closeOv(); } else if (o.kind === "flash") { if (o.seen && e.code === "Enter") { o.got = true; closeOv(); } else flip(); } else { const p = ov.querySelector(".go"); if (p) p.click(); } }
+    else if (e.code === "Escape" && /^(node|shop|note|wait)$/.test(o.kind)) closeOv();
+    return; }
+  if (G.mode === "title" && e.code === "Enter") { $("#start").click(); return; }
+  if (G.mode === "map") { if (/Arrow(Right|Down)/.test(e.code)) mapGo(Math.min(NODES.length - 1, G.mapAt + 1), false); else if (/Arrow(Left|Up)/.test(e.code)) mapGo(Math.max(0, G.mapAt - 1), false); else if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); openNode(G.mapAt); } return; }
+  if (G.mode === "level") { if (e.code === "Escape") { leaveLevel(); return; } const k = KEYS[e.code]; if (!k) return; e.preventDefault(); G.keys[k] = true; }
+});
+addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) G.keys[k] = false; });
+addEventListener("blur", () => { G.keys = {}; });
+const hold = (id, k) => { const b = $(id); b.addEventListener("pointerdown", (e) => { e.preventDefault(); stopAuto(); G.keys[k] = true; }); for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { G.keys[k] = false; }); };
+hold("#bl", "l"); hold("#br", "r"); hold("#bj", "j");
+cv.addEventListener("pointerdown", (e) => { if (G.mode !== "map" || G.ov) return; stopAuto();
+  const isle = ISLES.find((s) => Math.hypot(s.x - e.clientX, s.y - e.clientY) < 80); if (isle) { switchWorld(isle.i); return; }
+  let best = -1, bd = 60; NODES.forEach((_, i) => { const p = nodeXY(i), d = Math.hypot(p.x - e.clientX, p.y - e.clientY); if (d < bd) { bd = d; best = i; } }); if (best >= 0) mapGo(best, true); });
+$("#quit").addEventListener("click", () => { if (G.mode === "level" && !G.wipe) leaveLevel(); });
+$("#wPrev").addEventListener("click", () => switchWorld(WI - 1)); $("#wNext").addEventListener("click", () => switchWorld(WI + 1));
+// full screen is the site's page's (static/app.js, viewGame): it says when it's on, and this asks it to stop
+addEventListener("message", (e) => { if (e.origin !== location.origin || !e.data || e.data.aietGame !== "full") return; document.querySelectorAll(".xfull").forEach((x) => { x.hidden = !e.data.on; }); });
+document.querySelectorAll(".xfull").forEach((x) => x.addEventListener("click", () => { if (parent !== window) parent.postMessage({ aietGame: "exit" }, location.origin); }));
+
+// ---------- run
+function update(dt) {
+  G.t += dt; if (G.auto) runAuto();
+  if (G.sayQ.length && (!G.say || G.t - G.say.at > Math.min(G.say.dur, 2.2))) G.say = { ...G.sayQ.shift(), at: G.t };
+  if (G.wipe && !G.wipe.done && G.t - G.wipe.at >= .45) { G.wipe.done = true; G.wipe.fn(); }
+  if (G.wipe && G.t - G.wipe.at > .95) G.wipe = null;
+  if (G.pend && G.t >= G.pend.at) { const p = G.pend; G.pend = null; openOv(p.kind, p.data); }
+  if (G.mode === "level" && !G.ov && !G.pend && !(G.wipe && !G.wipe.done)) { stepLevel(dt); }
+  if (G.mode === "level") { const tx = P.x + P.w / 2 - P.face * 46, ty = P.y - 34; F.x += (tx - F.x) * Math.min(1, dt * 5); F.y += (ty - F.y) * Math.min(1, dt * 5); }
+  if (G.mode === "map") stepMap();
+}
+let acc = 0;
+function advance(dt) { acc += Math.min(.1, dt); while (acc >= 1 / 120) { update(1 / 120); acc -= 1 / 120; } }
+function frame() {
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (G.mode === "map") drawMap(); else drawLevel();
+  if (G.wipe) { const u = (G.t - G.wipe.at) / .9, R0 = Math.hypot(VW, VH), r = u < .5 ? (1 - eo(u * 2)) * R0 : eo((u - .5) * 2) * R0;
+    g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = "#5b4cdb"; g.beginPath(); g.rect(0, 0, VW, VH); g.moveTo(VW / 2 + Math.max(0, r), VH / 2); g.arc(VW / 2, VH / 2, Math.max(0, r), 0, Math.PI * 2, true); g.fill("evenodd"); }
+  hud();
+}
+resetLevel(); CAM = 0;
+// the title shows over the first level's background while the learner's courses load
+FLASH = Array(5).fill(["", ""]); MYTHS = Array(4).fill(["", ""]);
+(async () => {
+  try { await load(false);
+    $("#story").textContent = `Learn with ${G.comp.name}: collect flashcards, answer quiz blocks, bust myths and clear each module's quiz. Every module of your courses is a level, and the points you earn buy perks.`;
+    $("#start").disabled = false; $("#start").textContent = `Play with ${first(G.comp)}`;
+    if (G.auto) setTimeout(() => $("#start").click(), 300); }
+  catch (e) { $("#story").textContent = e.status === 401 ? "Sign in to play Game Mode." : e.message; $("#start").hidden = true;
+    if (e.status === 401) { $("#signin").hidden = false; } }
+})();
+window.__state = () => ({ mode: G.mode, ov: G.ov && G.ov.kind, x: Math.round(P.x / T * 10) / 10, pts: G.pts, lvpts: LV.pts, cards: LV.cards, right: LV.right, wrong: LV.wrong, myths: LV.myths, sparks: LV.sparks, hp: B.hp, hearts: LV.hearts, world: WORLD && WORLD.slug, m: LVM, mapAt: G.mapAt, auto: G.auto });
+window.__go = { mapGo, playModule, openNode, switchWorld, leaveLevel };
+let prev = performance.now();
+const loop = (now) => { const dt = (now - prev) / 1000; prev = now; advance(dt); frame(); requestAnimationFrame(loop); };
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

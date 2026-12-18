@@ -55,9 +55,14 @@ def local_now(user: dict, now: datetime | None = None) -> datetime:
 
 def record_activity(user: dict) -> None:
     """Mark today as a study day. Days follow the learner's own calendar, so streaks match their evenings."""
+    from app import game
+
+    today = local_now(user).date()
     with db.connect() as conn:
-        conn.execute("INSERT OR IGNORE INTO activity (user_id, day) VALUES (?, ?)",
-                     (user["id"], local_now(user).date().isoformat()))
+        if not conn.execute("SELECT 1 FROM activity WHERE user_id = ? AND day = ?", (user["id"], today.isoformat())).fetchone():
+            # the first study of the day: a missed yesterday is bridged with a streak freeze, if one is saved
+            game.use_freeze(conn, user["id"], (today - timedelta(days=1)).isoformat(), (today - timedelta(days=2)).isoformat())
+        conn.execute("INSERT OR IGNORE INTO activity (user_id, day) VALUES (?, ?)", (user["id"], today.isoformat()))
 
 
 def teacher_for(user: dict, companion_id: int | None, item: str | None = None) -> dict:

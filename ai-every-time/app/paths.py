@@ -14,7 +14,7 @@ from app.config import settings
 # The first part of every page's path. Anything else is a page that isn't there (app/main.py answers 404).
 PAGES = frozenset({
     "", "signin", "signup", "reset-password", "get-started", "feed", "guides", "posts", "companions", "my-companion",
-    "courses", "tracks", "certificates", "learn", "lessons", "quizzes", "practice", "flashcards", "progress",
+    "courses", "tracks", "certificates", "learn", "lessons", "quizzes", "practice", "game", "flashcards", "progress",
     "profile", "pricing", "billing", "invite-friends", "privacy", "support", "staff", "about", "events",
 })
 

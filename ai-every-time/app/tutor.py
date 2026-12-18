@@ -467,6 +467,84 @@ def offline_clips(lesson: Lesson, body: str) -> list[dict] | None:
     return visuals.LessonClips.model_validate({"clips": [{"section": heads[0], "title": lesson.title[:60], "scenes": scenes}]}).model_dump()["clips"]
 
 
+# ------------------------------------------------------------------ Game Mode: a module as a level
+
+GAME_RULES = """Turn this module into a level of Learning City, the course's platform game. The learner collects
+flashcards from blocks, answers quiz blocks, jumps on myths to bust them, and answers the module quiz to clear the
+fog at the end. Write, from this module's lessons only:
+- flash: exactly 5 flashcards, the module's key terms in lesson order. term: 1-4 words (at most 40 characters).
+  text: what it means, one or two plain sentences (at most 200 characters).
+- quiz: exactly 4 questions on the flashcards, applied to a small everyday or work situation where you can.
+  q: at most 160 characters; a: exactly 3 short options (at most 70 characters each), one right; ok: the right one's
+  index (0, 1 or 2), spread across positions; why: why it's right, one sentence (at most 170 characters).
+- myths: exactly 4 common misconceptions about this module's topic, each with its correction. myth: a short false
+  claim, at most 28 characters, as people say it ("AI is brand new"). fact: the truth, one sentence, at most 100
+  characters.
+- boss: exactly 4 module-quiz questions, harder than the quiz blocks and about different points, in the quiz format.
+Every fact comes from the module's lessons; when unsure, leave it out. Plain, friendly English; no markdown, no
+emoji, no trick questions."""
+
+GAME_JSON = ('The level as one JSON object: {"flash": [{"term": "...", "text": "..."}], "quiz": [{"q": "...", "a": '
+             '["...", "...", "..."], "ok": 1, "why": "..."}], "myths": [{"myth": "...", "fact": "..."}], "boss": [...]}.')
+
+
+class GamePackDraft(BaseModel):
+    pack_json: str = Field(description=GAME_JSON)
+
+
+def _game_question(q) -> dict | None:
+    if not isinstance(q, dict):
+        return None
+    a = [_short(x, 80) for x in (q.get("a") or q.get("options") or []) if str(x or "").strip()][:3]
+    ok = q.get("ok", q.get("answer"))
+    if len(a) != 3 or not isinstance(ok, int) or not 0 <= ok < 3 or not str(q.get("q") or "").strip():
+        return None
+    return {"q": _short(q["q"], 200), "a": a, "ok": ok, "why": _short(q.get("why") or "", 200)}
+
+
+def checked_pack(raw: str) -> dict | None:
+    """A level's content in the shape the game reads, mended where it can be: [[term, text]] flashcards, quiz and
+    boss questions with 3 options, [[myth, fact]]; None unless every part is complete."""
+    data = _loads(raw)
+    if not isinstance(data, dict):
+        log.warning("Designed game level wasn't JSON: %s", (raw or "")[:200])
+        return None
+    flash = [[_short(f.get("term"), 40), _short(f.get("text"), 220)] for f in data.get("flash") or []
+             if isinstance(f, dict) and f.get("term") and f.get("text")][:5]
+    myths = [[_short(m.get("myth"), 30), _short(m.get("fact"), 120)] for m in data.get("myths") or []
+             if isinstance(m, dict) and m.get("myth") and m.get("fact")][:4]
+    quiz = [x for x in map(_game_question, data.get("quiz") or []) if x][:4]
+    boss = [x for x in map(_game_question, data.get("boss") or []) if x][:4]
+    if (len(flash), len(quiz), len(myths), len(boss)) != (5, 4, 4, 4):
+        log.warning("Designed game level was incomplete: %s flashcards, %s quiz, %s myths, %s boss",
+                    len(flash), len(quiz), len(myths), len(boss))
+        return None
+    return {"flash": flash, "quiz": quiz, "myths": myths, "boss": boss}
+
+
+async def design_game_level(persona: Persona, course: str, module: str, briefs: list[str]) -> dict | None:
+    """A module as a level of the course's game, by its instructor: flashcards, quiz blocks, myths and the boss."""
+    if settings.offline:
+        return offline_game_level(module, briefs)
+    prompt = (f"You teach the course '{course}'. Its module '{module}' has these lessons:\n\n" + "\n\n".join(briefs)
+              + f"\n\n{GAME_RULES}")
+    out = await _parse(persona, prompt, GamePackDraft, effort="medium")
+    return checked_pack(out.pack_json) if out else None
+
+
+def offline_game_level(module: str, briefs: list[str]) -> dict:
+    """Demo mode's level: flashcards from the lessons' titles, and questions about which lesson says what."""
+    titles = [b.splitlines()[0].replace("Lesson: ", "").strip() for b in briefs] or [module]
+    while len(titles) < 5:
+        titles.append(titles[len(titles) % max(1, len(briefs))] if briefs else module)
+    flash = [[_short(t, 40), _short(f"One of the ideas in {module}. Read the lesson to learn it in full.", 220)] for t in titles[:5]]
+    q = lambda k: {"q": _short(f"Which of these is part of {module}?", 200), "a": [_short(titles[k % len(titles)], 80), "Nothing at all", "Something else"],
+                   "ok": 0, "why": "It's one of this module's lessons."}
+    myths = [["Practice doesn't help", "Practising what you learn helps you remember it."], ["You must know it all now", "Learning builds up one lesson at a time."],
+             ["Mistakes mean failure", "Every wrong answer teaches you something."], ["Reading once is enough", "Coming back to an idea makes it stick."]]
+    return {"flash": flash, "quiz": [q(k) for k in range(4)], "myths": myths, "boss": [q(k + 1) for k in range(4)]}
+
+
 def offline_figures(lesson: Lesson) -> dict:
     """Demo mode's figures, from the lesson's objectives and key points."""
     goals = [{"title": o[:60], "text": ""} for o in lesson.objectives[:6]] or [{"title": lesson.title[:60], "text": ""}]

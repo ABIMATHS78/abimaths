@@ -230,11 +230,38 @@ Each message picks up one real thing (their last conversation, what the companio
 
 Sponsored offers from AI Every Time's CJ affiliate partners pop up one at a time, picked at random, in a card that slides up in the bottom corner (a sheet along the foot on phones). Each card leads with a deal: the partner's coupon code with a Copy button, or its current deal ("No code needed"), or, for a partner with no current offer, its latest deals ("See what's on sale now"). It also has the partner's logo, a countdown when the deal ends within two weeks, who it's for when that's only some countries ("US only"), and a button that copies the code and opens the partner through its CJ referral link in a new tab (marked `rel="sponsored"`). Partners closer to what learners study here (software, hosting, security, professional training) come up more often, and live deals about twice as often as partners without one; the last dozen shown aren't picked again.
 
-One comes 3 seconds after each page opens, on every page of the site and for everyone, unless one is still up. Its ×, **Not now** or Escape closes it, and **No offers today** stops them until the next day. It waits while the visitor is typing or a dialog is open, and isn't in the iPhone app, on paper or on very short screens. The delay is `PAD` at the top of the partner offers in `static/app.js`.
+One comes 3 seconds after each page opens, on every page of the site but Game Mode and for everyone, unless one is still up. Its ×, **Not now** or Escape closes it, and **No offers today** stops them until the next day. It waits while the visitor is typing or a dialog is open, and isn't in the iPhone app, on paper or on very short screens. The delay is `PAD` at the top of the partner offers in `static/app.js`.
 
 To see a particular partner's straight away, add its `id` from the list to any page's address, such as `?partner_offer=nordpass` (`?partner_offer=1` for any).
 
 The partners are in `static/partners/partners.json` and their logos in `static/partners/logos/`, built from CJ's partner sheet (the Excel file with one referral link per partner): `python scripts/partners/build.py CJ_Partners_Referral_Links.xlsx`. The words on each card (each partner's name, pitch and line about it, and each offer's headline) are in that script, as are the partners left out and why. An offer past its end date drops out by itself, leaving the partner's pitch, so rebuild from a fresh sheet every month or so to pick up new deals. CJ reports the clicks and commissions.
+
+### Game Mode
+
+The Game Mode tab (`/game`) is Learning City, a platform game of the learner's own courses: each course they've
+joined is a world on a map (AI for Everyone for someone who hasn't joined one), and each module a level. In a
+level they hit blocks for the module's 5 flashcards, answer its 4 quiz blocks, jump on 4 myths to bust them, and
+clear the fog at the end by answering 3 of its 4 module-quiz questions, with their own companion alongside. The map
+also has a daily question, the perk shop, the capstone project and the certificate.
+
+- **Levels.** A module's level is written once by its instructor from the module's lessons
+  (`tutor.design_game_level`, checked and mended by `tutor.checked_pack`), in the background, and kept in
+  `game_levels` for everyone; the first player waits about a minute. A hand-written level in
+  `app/game_data/<course>-<module>.json` takes its place (AI for Everyone's Module 1 has one). Modules open as on
+  the course page: the first of every course for everyone, the rest with a plan or a perk.
+- **Points** are kept by the server (`app/game.py`): flashcard 20, quiz block 50 right or 10 for a try (the rest
+  once it's right), myth 30, spark 10, module-quiz question 50, clearing the level 100 (only once 3 module-quiz
+  answers are on record), daily question 30 or 10. Each thing earns its points once, the server checks every
+  answer, and replays are practice. Playing counts as a study day.
+- **Perks** take effect straight away: +5 AI requests for 24 hours (150, once a day), a streak freeze (200, up to
+  2 saved; it bridges one missed day), one more guide this month (400, up to 3), a module open for 7 days (600),
+  and a week of Plus (1,500, once every 90 days, not for anyone with Plus or more). Each is honoured where that
+  thing is decided: `usage.allowance`, `learning.record_activity`, `billing.guide_access`,
+  `billing.course_item_open`, and the referral reward time in `subscriptions.reward_until`.
+- **The page** is `static/game/play.html`, shown in a frame by `viewGame` in `static/app.js`. It's built from the
+  concept in `concepts/learning-city-game/` (its look, level, physics and drawing) and the parts in
+  `scripts/game/` (`data.js`, `screens.js`, `run.js`): edit those and run `python3 scripts/game/build.py`. Add `?auto`
+  to its address to have it play itself. The companion's note and partner offers don't pop up on `/game`.
 
 ### Search engines and AI assistants
 

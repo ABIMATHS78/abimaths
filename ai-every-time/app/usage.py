@@ -89,11 +89,13 @@ def allowance(user: dict) -> int | None:
         return None
     if user.get("ai_allowance") is not None:
         return user["ai_allowance"] or None
+    from app import game  # five more for a day, bought with Game Mode points
+
     full, confirming_matters = _full(user)
     if full <= 0:
         return None
     lower = unconfirmed_allowance(full) if confirming_matters else None
-    return lower if lower is not None and not user.get("email_confirmed_at") else full
+    return (lower if lower is not None and not user.get("email_confirmed_at") else full) + game.extra_requests(user["id"])
 
 
 def confirm_would_raise(user: dict) -> int | None:

@@ -189,9 +189,13 @@ def require(user: dict, feature: str) -> None:
 
 def course_item_open(user: dict, item_id: str) -> bool:
     """Whether the learner can open a course's module, lesson, lab or project, or (by its slug) the whole course.
-    Ids that aren't a course's are always open. Everyone can take the first module of every course."""
+    Ids that aren't a course's are always open. Everyone can take the first module of every course, and a learner
+    any module a Game Mode perk has opened for them."""
+    from app import game  # here, as game imports this module
+
     p = catalog.place(item_id)
-    return p is None or 0 < p.m <= FREE_MODULES or unlocked(user, "courses")
+    return (p is None or 0 < p.m <= FREE_MODULES or unlocked(user, "courses")
+            or (p.m > 0 and game.module_open(user["id"], p.course.slug, p.m)))
 
 
 def require_course_item(user: dict, item_id: str) -> None:
@@ -205,7 +209,9 @@ def guide_access(user: dict, post: dict, record: bool = True) -> dict:
     `record` (in chat, say) only guides already opened this month are open. Posts that aren't guides always are."""
     if not post.get("kind") or unlocked(user, "guides"):
         return {"full": True, "left": None, "limit": None}
-    month, limit = db.now()[:7], max(0, settings.free_guides)
+    from app import game
+
+    month, limit = db.now()[:7], max(0, settings.free_guides) + game.extra_guides(user["id"])
     with db.connect() as conn:
         if record:
             conn.execute("BEGIN IMMEDIATE")  # count and claim in one go, so two tabs can't both take the last one
@@ -592,7 +598,10 @@ def view(user: dict) -> dict:
         if paywall() and "guides" not in unlocks:
             used = conn.execute("SELECT COUNT(*) FROM guide_reads WHERE user_id = ? AND month = ?",
                                 (user["id"], db.now()[:7])).fetchone()[0]
-            guides = {"limit": settings.free_guides, "left": max(0, settings.free_guides - used)}
+            from app import game
+
+            limit = settings.free_guides + game.extra_guides(user["id"])
+            guides = {"limit": limit, "left": max(0, limit - used)}
     rewarded = reward_tier(sub) != "free"
     return {
         "tier": current, "name": p.name, "paywall": paywall(), "payments": payments(), "unlocks": sorted(unlocks),
