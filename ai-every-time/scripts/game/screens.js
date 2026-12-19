@@ -147,21 +147,27 @@ $("#start").addEventListener("click", () => { if (!STATE) return; $("#title").hi
 function toMap(back) {
   G.mode = "map"; document.body.classList.remove("lv");
   if (back) { const at = NODES.findIndex((n) => n.k === "mod" && n.m === LVM - 1); if (at >= 0) G.mapAt = at; }
-  const p = nodeXY(G.mapAt); FM.x = p.x - 50; FM.y = p.y - 80;
+  const p = nodeXY(G.mapAt); FM.x = p.x - 50; FM.y = p.y - 80; MAPSNAP = true; MAPFREE = false;
   if (back === "cleared") { const nx = MODS[LVM]; say(nx ? `Module ${LVM}, done! Next up: Module ${LVM + 1}, ${nx.t}.` : `Module ${LVM}, done! That's every module of ${WORLD.title}.`, 4.2); }
   else if (!back) say(`Hi, I'm ${first(G.comp)}! Let's learn ${WORLD.title} together. Every module is a level: walk to Module 1 to start.`, 4.6);
 }
 function leaveLevel() { flushSparks(); const cleared = LV.done; wipeTo(async () => { toMap(cleared ? "cleared" : true); try { await load(true); } catch { /* the map still works */ } }); }
 function startLevel() { resetLevel(); G.mode = "level"; document.body.classList.add("lv"); say(`Each card block holds a flashcard from Module ${LVM}. Jump up and hit it!`, 4.2); }
 function wipeTo(fn) { G.wipe = { at: G.t, fn, done: false }; }
-function switchWorld(i) { if (i === WI || !STATE.worlds[i]) return; G.mapAt = 0; G.mw = null; setWorld(i); const p = nodeXY(0); FM.x = p.x - 50; FM.y = p.y - 80; G.sayQ = []; G.say = null; say(`World ${WI + 1}: ${WORLD.title}. Walk to Module 1 to start.`, 3.6); }
+function switchWorld(i) { if (i === WI || !STATE.worlds[i]) return; G.mapAt = 0; G.mw = null; setWorld(i); const p = nodeXY(0); FM.x = p.x - 50; FM.y = p.y - 80; MAPSNAP = true; MAPFREE = false; G.sayQ = []; G.say = null; say(`World ${WI + 1}: ${WORLD.title}. Walk to Module 1 to start.`, 3.6); }
 
-// map: walk along the path from stop to stop
-function mapBox() { const portrait = VH > VW * 1.05, top = portrait ? 140 : 80, bot = portrait ? VH - 100 : VH - 30; return { portrait, L: 24, W: VW - 48, Tp: top, H: bot - top }; }
+// map: walk along the path from stop to stop. On a tall, narrow screen (a phone) the stops climb the screen in two
+// columns, at least STEP apart however many there are, and the map scrolls: it follows you, and a finger drags it.
+const STEP = 100;
+let MAPY = 0, MAPFREE = false, MAPSNAP = true;   // how far up the map is scrolled (0 = its foot; below 0 = further up), whether the learner moved it, and whether it jumps to you
+function mapBox() { const portrait = VH > VW * 1.05, top = portrait ? (VH < 560 ? 124 : 140) : 80, bot = portrait ? VH - 126 : VH - 30; return { portrait, L: 24, W: VW - 48, Tp: top, H: bot - top }; }
 function nodeXY(i) { const n = NODES[i], b = mapBox(); if (!n) return { x: 0, y: 0 };
   if (!b.portrait) return { x: b.L + n.u * b.W, y: b.Tp + n.v * b.H };
-  return { x: b.L + b.W * (.2 + .6 * clamp((n.v - .45) / .29)), y: b.Tp + b.H * (.97 - n.u * .94) }; }
-function mapGo(i, open = true) { if (G.mw || i === G.mapAt) { if (open && !G.mw) openNode(i); return; } const path = []; for (let k = G.mapAt; k !== i; k += Math.sign(i - G.mapAt)) path.push(k); path.push(i); G.mw = { path, k: 0, t0: G.t, open }; }
+  const step = Math.max(STEP, (b.H - 40) / Math.max(1, NODES.length - 1));
+  return { x: b.L + b.W * (i % 2 ? .24 : .76), y: b.Tp + b.H - 20 - i * step }; }
+function mapTop() { const b = mapBox(); return b.portrait && NODES.length ? Math.min(0, nodeXY(NODES.length - 1).y - 90 - b.Tp) : 0; }
+function mapScroll(y) { MAPY = clamp(y, mapTop(), 0); }
+function mapGo(i, open = true) { MAPFREE = false; if (G.mw || i === G.mapAt) { if (open && !G.mw) openNode(i); return; } const path = []; for (let k = G.mapAt; k !== i; k += Math.sign(i - G.mapAt)) path.push(k); path.push(i); G.mw = { path, k: 0, t0: G.t, open }; }
 function openNode(i) { const n = NODES[i]; if (n.k === "start") return; if (n.k === "shop") openOv("shop"); else openOv("node", { i }); }
 function mapPos() { if (!G.mw) return { ...nodeXY(G.mapAt), dx: 0 }; const a = nodeXY(G.mw.path[G.mw.k]), b = nodeXY(G.mw.path[G.mw.k + 1]), u = clamp((G.t - G.mw.t0) / .42); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, dx: b.x - a.x }; }
 function stepMap() {

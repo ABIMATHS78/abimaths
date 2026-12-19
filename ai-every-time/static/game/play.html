@@ -126,6 +126,9 @@ body.lv .pad { display: none; }
 .hud .quit { padding: 9px 14px; }
 .wsw { display: flex; gap: 4px; margin-left: 4px; } .wsw button { width: 28px; height: 28px; border-radius: 50%; background: #f0eefb; padding: 0; } .wsw button:disabled { opacity: .35; cursor: default; }
 .title .alt { display: inline-flex; align-items: center; text-decoration: none; }
+/* a phone's frame, short: the title screen tightens so the button stays on screen */
+@media (max-height: 440px) { .title > div { padding: 10px 0; } .title h1 { font-size: 38px; } .title .tag { margin-top: 8px; font-size: 11px; }
+  .title .story { margin-top: 6px; font-size: 13px; line-height: 1.45; } .looks { margin-top: 8px; } .lk { width: 30px; height: 30px; } .big { margin-top: 10px; min-height: 44px; font-size: 16px; } }
 
 </style>
 </head>
@@ -389,21 +392,27 @@ $("#start").addEventListener("click", () => { if (!STATE) return; $("#title").hi
 function toMap(back) {
   G.mode = "map"; document.body.classList.remove("lv");
   if (back) { const at = NODES.findIndex((n) => n.k === "mod" && n.m === LVM - 1); if (at >= 0) G.mapAt = at; }
-  const p = nodeXY(G.mapAt); FM.x = p.x - 50; FM.y = p.y - 80;
+  const p = nodeXY(G.mapAt); FM.x = p.x - 50; FM.y = p.y - 80; MAPSNAP = true; MAPFREE = false;
   if (back === "cleared") { const nx = MODS[LVM]; say(nx ? `Module ${LVM}, done! Next up: Module ${LVM + 1}, ${nx.t}.` : `Module ${LVM}, done! That's every module of ${WORLD.title}.`, 4.2); }
   else if (!back) say(`Hi, I'm ${first(G.comp)}! Let's learn ${WORLD.title} together. Every module is a level: walk to Module 1 to start.`, 4.6);
 }
 function leaveLevel() { flushSparks(); const cleared = LV.done; wipeTo(async () => { toMap(cleared ? "cleared" : true); try { await load(true); } catch { /* the map still works */ } }); }
 function startLevel() { resetLevel(); G.mode = "level"; document.body.classList.add("lv"); say(`Each card block holds a flashcard from Module ${LVM}. Jump up and hit it!`, 4.2); }
 function wipeTo(fn) { G.wipe = { at: G.t, fn, done: false }; }
-function switchWorld(i) { if (i === WI || !STATE.worlds[i]) return; G.mapAt = 0; G.mw = null; setWorld(i); const p = nodeXY(0); FM.x = p.x - 50; FM.y = p.y - 80; G.sayQ = []; G.say = null; say(`World ${WI + 1}: ${WORLD.title}. Walk to Module 1 to start.`, 3.6); }
+function switchWorld(i) { if (i === WI || !STATE.worlds[i]) return; G.mapAt = 0; G.mw = null; setWorld(i); const p = nodeXY(0); FM.x = p.x - 50; FM.y = p.y - 80; MAPSNAP = true; MAPFREE = false; G.sayQ = []; G.say = null; say(`World ${WI + 1}: ${WORLD.title}. Walk to Module 1 to start.`, 3.6); }
 
-// map: walk along the path from stop to stop
-function mapBox() { const portrait = VH > VW * 1.05, top = portrait ? 140 : 80, bot = portrait ? VH - 100 : VH - 30; return { portrait, L: 24, W: VW - 48, Tp: top, H: bot - top }; }
+// map: walk along the path from stop to stop. On a tall, narrow screen (a phone) the stops climb the screen in two
+// columns, at least STEP apart however many there are, and the map scrolls: it follows you, and a finger drags it.
+const STEP = 100;
+let MAPY = 0, MAPFREE = false, MAPSNAP = true;   // how far up the map is scrolled (0 = its foot; below 0 = further up), whether the learner moved it, and whether it jumps to you
+function mapBox() { const portrait = VH > VW * 1.05, top = portrait ? (VH < 560 ? 124 : 140) : 80, bot = portrait ? VH - 126 : VH - 30; return { portrait, L: 24, W: VW - 48, Tp: top, H: bot - top }; }
 function nodeXY(i) { const n = NODES[i], b = mapBox(); if (!n) return { x: 0, y: 0 };
   if (!b.portrait) return { x: b.L + n.u * b.W, y: b.Tp + n.v * b.H };
-  return { x: b.L + b.W * (.2 + .6 * clamp((n.v - .45) / .29)), y: b.Tp + b.H * (.97 - n.u * .94) }; }
-function mapGo(i, open = true) { if (G.mw || i === G.mapAt) { if (open && !G.mw) openNode(i); return; } const path = []; for (let k = G.mapAt; k !== i; k += Math.sign(i - G.mapAt)) path.push(k); path.push(i); G.mw = { path, k: 0, t0: G.t, open }; }
+  const step = Math.max(STEP, (b.H - 40) / Math.max(1, NODES.length - 1));
+  return { x: b.L + b.W * (i % 2 ? .24 : .76), y: b.Tp + b.H - 20 - i * step }; }
+function mapTop() { const b = mapBox(); return b.portrait && NODES.length ? Math.min(0, nodeXY(NODES.length - 1).y - 90 - b.Tp) : 0; }
+function mapScroll(y) { MAPY = clamp(y, mapTop(), 0); }
+function mapGo(i, open = true) { MAPFREE = false; if (G.mw || i === G.mapAt) { if (open && !G.mw) openNode(i); return; } const path = []; for (let k = G.mapAt; k !== i; k += Math.sign(i - G.mapAt)) path.push(k); path.push(i); G.mw = { path, k: 0, t0: G.t, open }; }
 function openNode(i) { const n = NODES[i]; if (n.k === "start") return; if (n.k === "shop") openOv("shop"); else openOv("node", { i }); }
 function mapPos() { if (!G.mw) return { ...nodeXY(G.mapAt), dx: 0 }; const a = nodeXY(G.mw.path[G.mw.k]), b = nodeXY(G.mw.path[G.mw.k + 1]), u = clamp((G.t - G.mw.t0) / .42); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, dx: b.x - a.x }; }
 function stepMap() {
@@ -693,6 +702,8 @@ function drawMap() {
   g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2.5; g.lineCap = "round"; for (let i = 0; i < 30; i++) { const x = ((i * 211 + G.t * 12) % (VW + 200)) - 100, y = (i * 137) % VH; g.beginPath(); g.arc(x, y, 12, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
   CLOUDS.forEach(([x, y, s]) => { const cx = ((x + G.t * 10 * s) % (VW + 300)) - 150, cy = y * VH * .9; g.fillStyle = "rgba(255,255,255,.75)";
     [[0, 0, 40], [34, 7, 30], [-34, 9, 26]].forEach(([dx, dy, r]) => { g.beginPath(); g.ellipse(cx + dx * s, cy + dy * s, r * s, r * s * .7, 0, 0, 7); g.fill(); }); });
+  { const b = mapBox(); if (b.portrait) { const want = clamp(mapPos().y - (b.Tp + b.H * .58), mapTop(), 0); mapScroll(MAPSNAP ? want : MAPFREE ? MAPY : MAPY + (want - MAPY) * .12); } else MAPY = 0; MAPSNAP = false; }
+  g.save(); g.translate(0, -MAPY);
   const pts = NODES.map((_, i) => nodeXY(i)), isl = Math.min(VW, VH) * .24, path = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); };
   // other worlds, out at sea
   const b = mapBox(), spots = b.portrait ? [[VW * .82, VH * .2], [VW * .18, VH * .12]] : [[VW * .62, 150], [VW * .86, 205]];
@@ -704,24 +715,31 @@ function drawMap() {
   g.lineJoin = "round"; g.lineCap = "round";
   g.strokeStyle = "#fff1cf"; g.lineWidth = isl + 34; path(); g.stroke(); g.strokeStyle = "#a6e9cf"; g.lineWidth = isl + 8; path(); g.stroke(); g.strokeStyle = "#c9f3df"; g.lineWidth = isl - 10; path(); g.stroke(); drawIsles();
   // trees and little buildings along the way
-  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], c = pts[i + 1]; for (const [u, s] of [[.3, 1], [.7, -1]]) { const x = a.x + (c.x - a.x) * u, y = a.y + (c.y - a.y) * u, nx = -(c.y - a.y), ny = c.x - a.x, l = Math.hypot(nx, ny), ox = nx / l * isl * .3 * s, oy = ny / l * isl * .3 * s;
+  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], c = pts[i + 1]; for (const [u, s] of b.portrait ? [[.5, 1], [.5, -1]] : [[.3, 1], [.7, -1]]) { const x = a.x + (c.x - a.x) * u, y = a.y + (c.y - a.y) * u, nx = -(c.y - a.y), ny = c.x - a.x, l = Math.hypot(nx, ny), ox = nx / l * isl * .3 * s, oy = ny / l * isl * .3 * s;
     if ((i + (s > 0 ? 0 : 1)) % 2) { g.fillStyle = "#7a5a3c"; g.fillRect(x + ox - 2, y + oy - 4, 4, 12); g.fillStyle = "#5fcf9f"; g.beginPath(); g.arc(x + ox, y + oy - 10, 12, 0, 7); g.fill(); g.fillStyle = "#7fe3b8"; g.beginPath(); g.arc(x + ox - 4, y + oy - 14, 6, 0, 7); g.fill(); }
     else { g.fillStyle = BOOKC[i % 6]; g.beginPath(); g.moveTo(x + ox - 13, y + oy - 6); g.lineTo(x + ox, y + oy - 18); g.lineTo(x + ox + 13, y + oy - 6); g.fill(); g.fillStyle = "#fff"; g.fillRect(x + ox - 10, y + oy - 6, 20, 16); g.fillStyle = "#c9c2f3"; g.fillRect(x + ox - 3, y + oy + 2, 6, 8); } } }
   g.setLineDash([2, 15]); g.lineWidth = 7; g.strokeStyle = "#fff"; path(); g.stroke(); g.setLineDash([]);
   { let last = -1; NODES.forEach((n, i) => { if (n.k === "mod" && MODS[n.m].cleared) last = i; });   // the way you have come, in gold
     if (last > 0) { g.setLineDash([2, 15]); g.strokeStyle = "#ffc23d"; g.beginPath(); for (let i = 0; i <= Math.min(last + 1, pts.length - 1); i++) (i ? g.lineTo(pts[i].x, pts[i].y) : g.moveTo(pts[i].x, pts[i].y)); g.stroke(); g.setLineDash([]); } }
   NODES.forEach((n, i) => mapNode(n, i, pts[i]));
-  // banner
-  { let fs = 19; g.font = `900 ${fs}px Inter, sans-serif`; while (fs > 12 && g.measureText(WORLD.title).width > Math.min(420, VW - 72)) g.font = `900 ${--fs}px Inter, sans-serif`;
-    const bw = Math.min(VW - 32, Math.max(300, g.measureText(WORLD.title).width + 40)), x = b.portrait ? VW / 2 : Math.max(VW * .22, bw / 2 + 16), y = b.portrait ? VH - 40 : 128;
-    g.fillStyle = "#fff"; g.shadowColor = "rgba(40,30,110,.16)"; g.shadowBlur = 18; g.beginPath(); g.roundRect(x - bw / 2, y - 30, bw, 58, 18); g.fill(); g.shadowBlur = 0;
-    g.textAlign = "center"; g.fillStyle = "#5b4cdb"; g.font = "900 11px Inter, sans-serif"; g.fillText(`WORLD ${WI + 1} · ${WORLD.level.toUpperCase()}`, x, y - 10); g.fillStyle = "#1c1a29"; g.font = `900 ${fs}px Inter, sans-serif`; g.fillText(WORLD.title, x, y + 13); }
   // you and your companion
   const p = mapPos(), k = clamp(Math.min(VW, VH) / 760, .8, 1.25) * 1.05, walking = !!G.mw, face = p.dx < 0 ? -1 : 1;
   if (walking) G.mface = face; const fc = G.mface || 1;
   you(p.x, p.y + 4, k, fc, walking ? Math.sin(G.t * 16) : 0, true, 0);
   FM.x += (p.x - fc * 46 * k - FM.x) * .08; FM.y += (p.y - 82 * k - FM.y) * .08; if (G.comp) companion(FM.x, FM.y, k * .9);
   if (G.comp) speech(FM.x, FM.y - 28 * k, 0, VW);
+  g.restore();
+  // banner: the world and its course, whose title goes onto two lines when one would be too small to read
+  { const max = Math.min(420, VW - 72), tw = (t) => g.measureText(t).width; let fs = 19, lines = [WORLD.title];
+    const set = () => { g.font = `900 ${fs}px Inter, sans-serif`; }; set();
+    while (fs > 15 && tw(WORLD.title) > max) { fs--; set(); }
+    if (tw(WORLD.title) > max) { const w = WORLD.title.split(" "); let n = w.length - 1; while (n > 1 && tw(w.slice(0, n).join(" ")) > max) n--;
+      lines = [w.slice(0, n).join(" "), w.slice(n).join(" ")]; while (fs > 13 && lines.some((l) => tw(l) > max)) { fs--; set(); }
+      let t = lines[1]; if (tw(t) > max) { while (t.length > 1 && tw(t + "…") > max) t = t.slice(0, -1); lines[1] = t.trimEnd() + "…"; } }
+    const lh = fs + 5, up = (lines.length - 1) * lh, bw = Math.min(VW - 32, Math.max(300, Math.max(...lines.map(tw)) + 40)), x = b.portrait ? VW / 2 : Math.max(VW * .22, bw / 2 + 16), y = b.portrait ? VH - 40 : 128 + up;
+    g.fillStyle = "#fff"; g.shadowColor = "rgba(40,30,110,.16)"; g.shadowBlur = 18; g.beginPath(); g.roundRect(x - bw / 2, y - 30 - up, bw, 58 + up, 18); g.fill(); g.shadowBlur = 0;
+    g.textAlign = "center"; g.fillStyle = "#5b4cdb"; g.font = "900 11px Inter, sans-serif"; g.fillText(`WORLD ${WI + 1} · ${WORLD.level.toUpperCase()}`, x, y - 10 - up);
+    g.fillStyle = "#1c1a29"; set(); lines.forEach((l, n) => g.fillText(l, x, y + 13 - up + n * lh)); }
 }
 
 function mapNode(n, i, p) {
@@ -785,9 +803,19 @@ addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) G.keys[k] = fa
 addEventListener("blur", () => { G.keys = {}; });
 const hold = (id, k) => { const b = $(id); b.addEventListener("pointerdown", (e) => { e.preventDefault(); stopAuto(); G.keys[k] = true; }); for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { G.keys[k] = false; }); };
 hold("#bl", "l"); hold("#br", "r"); hold("#bj", "j");
-cv.addEventListener("pointerdown", (e) => { if (G.mode !== "map" || G.ov) return; stopAuto();
-  const isle = ISLES.find((s) => Math.hypot(s.x - e.clientX, s.y - e.clientY) < 80); if (isle) { switchWorld(isle.i); return; }
-  let best = -1, bd = 60; NODES.forEach((_, i) => { const p = nodeXY(i), d = Math.hypot(p.x - e.clientX, p.y - e.clientY); if (d < bd) { bd = d; best = i; } }); if (best >= 0) mapGo(best, true); });
+// the map: a tap walks to the stop (or the island) under it; on a phone a drag scrolls the map, as does a wheel
+let touch = null;
+cv.addEventListener("pointerdown", (e) => { if (G.mode !== "map" || G.ov) return; stopAuto(); touch = { y: e.clientY, at: MAPY, moved: false, id: e.pointerId }; });
+cv.addEventListener("pointermove", (e) => { if (!touch || touch.id !== e.pointerId || G.mode !== "map" || !mapBox().portrait) return;
+  if (!touch.moved && Math.abs(e.clientY - touch.y) < 8) return;
+  if (!touch.moved) { touch.moved = true; try { cv.setPointerCapture(e.pointerId); } catch { /* only for dragging off the canvas */ } }
+  MAPFREE = true; mapScroll(touch.at - (e.clientY - touch.y)); });
+cv.addEventListener("pointerup", (e) => { const t = touch; touch = null; if (!t || t.moved || G.mode !== "map" || G.ov) return;
+  const x = e.clientX, y = e.clientY + MAPY;   // where on the map, scrolled or not
+  const isle = ISLES.find((s) => Math.hypot(s.x - x, s.y - y) < 80); if (isle) { switchWorld(isle.i); return; }
+  let best = -1, bd = 60; NODES.forEach((_, i) => { const p = nodeXY(i), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = i; } }); if (best >= 0) mapGo(best, true); });
+cv.addEventListener("pointercancel", () => { touch = null; });
+cv.addEventListener("wheel", (e) => { if (G.mode !== "map" || G.ov || !mapBox().portrait) return; e.preventDefault(); MAPFREE = true; mapScroll(MAPY + e.deltaY); }, { passive: false });
 $("#quit").addEventListener("click", () => { if (G.mode === "level" && !G.wipe) leaveLevel(); });
 $("#wPrev").addEventListener("click", () => switchWorld(WI - 1)); $("#wNext").addEventListener("click", () => switchWorld(WI + 1));
 // full screen is the site's page's (static/app.js, viewGame): it says when it's on, and this asks it to stop
@@ -825,8 +853,8 @@ FLASH = Array(5).fill(["", ""]); MYTHS = Array(4).fill(["", ""]);
   catch (e) { $("#story").textContent = e.status === 401 ? "Sign in to play Game Mode." : e.message; $("#start").hidden = true;
     if (e.status === 401) { $("#signin").hidden = false; } }
 })();
-window.__state = () => ({ mode: G.mode, ov: G.ov && G.ov.kind, x: Math.round(P.x / T * 10) / 10, pts: G.pts, lvpts: LV.pts, cards: LV.cards, right: LV.right, wrong: LV.wrong, myths: LV.myths, sparks: LV.sparks, hp: B.hp, hearts: LV.hearts, world: WORLD && WORLD.slug, m: LVM, mapAt: G.mapAt, auto: G.auto });
-window.__go = { mapGo, playModule, openNode, switchWorld, leaveLevel };
+window.__state = () => ({ mode: G.mode, ov: G.ov && G.ov.kind, x: Math.round(P.x / T * 10) / 10, pts: G.pts, lvpts: LV.pts, cards: LV.cards, right: LV.right, wrong: LV.wrong, myths: LV.myths, sparks: LV.sparks, hp: B.hp, hearts: LV.hearts, world: WORLD && WORLD.slug, m: LVM, mapAt: G.mapAt, mapY: Math.round(MAPY), auto: G.auto });
+window.__go = { mapGo, playModule, openNode, switchWorld, leaveLevel, nodeXY, closeOv };
 let prev = performance.now();
 const loop = (now) => { const dt = (now - prev) / 1000; prev = now; advance(dt); frame(); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);

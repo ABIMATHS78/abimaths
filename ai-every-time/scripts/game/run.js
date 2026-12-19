@@ -59,9 +59,19 @@ addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) G.keys[k] = fa
 addEventListener("blur", () => { G.keys = {}; });
 const hold = (id, k) => { const b = $(id); b.addEventListener("pointerdown", (e) => { e.preventDefault(); stopAuto(); G.keys[k] = true; }); for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { G.keys[k] = false; }); };
 hold("#bl", "l"); hold("#br", "r"); hold("#bj", "j");
-cv.addEventListener("pointerdown", (e) => { if (G.mode !== "map" || G.ov) return; stopAuto();
-  const isle = ISLES.find((s) => Math.hypot(s.x - e.clientX, s.y - e.clientY) < 80); if (isle) { switchWorld(isle.i); return; }
-  let best = -1, bd = 60; NODES.forEach((_, i) => { const p = nodeXY(i), d = Math.hypot(p.x - e.clientX, p.y - e.clientY); if (d < bd) { bd = d; best = i; } }); if (best >= 0) mapGo(best, true); });
+// the map: a tap walks to the stop (or the island) under it; on a phone a drag scrolls the map, as does a wheel
+let touch = null;
+cv.addEventListener("pointerdown", (e) => { if (G.mode !== "map" || G.ov) return; stopAuto(); touch = { y: e.clientY, at: MAPY, moved: false, id: e.pointerId }; });
+cv.addEventListener("pointermove", (e) => { if (!touch || touch.id !== e.pointerId || G.mode !== "map" || !mapBox().portrait) return;
+  if (!touch.moved && Math.abs(e.clientY - touch.y) < 8) return;
+  if (!touch.moved) { touch.moved = true; try { cv.setPointerCapture(e.pointerId); } catch { /* only for dragging off the canvas */ } }
+  MAPFREE = true; mapScroll(touch.at - (e.clientY - touch.y)); });
+cv.addEventListener("pointerup", (e) => { const t = touch; touch = null; if (!t || t.moved || G.mode !== "map" || G.ov) return;
+  const x = e.clientX, y = e.clientY + MAPY;   // where on the map, scrolled or not
+  const isle = ISLES.find((s) => Math.hypot(s.x - x, s.y - y) < 80); if (isle) { switchWorld(isle.i); return; }
+  let best = -1, bd = 60; NODES.forEach((_, i) => { const p = nodeXY(i), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = i; } }); if (best >= 0) mapGo(best, true); });
+cv.addEventListener("pointercancel", () => { touch = null; });
+cv.addEventListener("wheel", (e) => { if (G.mode !== "map" || G.ov || !mapBox().portrait) return; e.preventDefault(); MAPFREE = true; mapScroll(MAPY + e.deltaY); }, { passive: false });
 $("#quit").addEventListener("click", () => { if (G.mode === "level" && !G.wipe) leaveLevel(); });
 $("#wPrev").addEventListener("click", () => switchWorld(WI - 1)); $("#wNext").addEventListener("click", () => switchWorld(WI + 1));
 // full screen is the site's page's (static/app.js, viewGame): it says when it's on, and this asks it to stop
@@ -99,8 +109,8 @@ FLASH = Array(5).fill(["", ""]); MYTHS = Array(4).fill(["", ""]);
   catch (e) { $("#story").textContent = e.status === 401 ? "Sign in to play Game Mode." : e.message; $("#start").hidden = true;
     if (e.status === 401) { $("#signin").hidden = false; } }
 })();
-window.__state = () => ({ mode: G.mode, ov: G.ov && G.ov.kind, x: Math.round(P.x / T * 10) / 10, pts: G.pts, lvpts: LV.pts, cards: LV.cards, right: LV.right, wrong: LV.wrong, myths: LV.myths, sparks: LV.sparks, hp: B.hp, hearts: LV.hearts, world: WORLD && WORLD.slug, m: LVM, mapAt: G.mapAt, auto: G.auto });
-window.__go = { mapGo, playModule, openNode, switchWorld, leaveLevel };
+window.__state = () => ({ mode: G.mode, ov: G.ov && G.ov.kind, x: Math.round(P.x / T * 10) / 10, pts: G.pts, lvpts: LV.pts, cards: LV.cards, right: LV.right, wrong: LV.wrong, myths: LV.myths, sparks: LV.sparks, hp: B.hp, hearts: LV.hearts, world: WORLD && WORLD.slug, m: LVM, mapAt: G.mapAt, mapY: Math.round(MAPY), auto: G.auto });
+window.__go = { mapGo, playModule, openNode, switchWorld, leaveLevel, nodeXY, closeOv };
 let prev = performance.now();
 const loop = (now) => { const dt = (now - prev) / 1000; prev = now; advance(dt); frame(); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);
