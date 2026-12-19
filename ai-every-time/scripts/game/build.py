@@ -29,6 +29,9 @@ css += """
 .hud .quit { padding: 9px 14px; }
 .wsw { display: flex; gap: 4px; margin-left: 4px; } .wsw button { width: 28px; height: 28px; border-radius: 50%; background: #f0eefb; padding: 0; } .wsw button:disabled { opacity: .35; cursor: default; }
 .title .alt { display: inline-flex; align-items: center; text-decoration: none; }
+/* a phone's frame, short: the title screen tightens so the button stays on screen */
+@media (max-height: 440px) { .title > div { padding: 10px 0; } .title h1 { font-size: 38px; } .title .tag { margin-top: 8px; font-size: 11px; }
+  .title .story { margin-top: 6px; font-size: 13px; line-height: 1.45; } .looks { margin-top: 8px; } .lk { width: 30px; height: 30px; } .big { margin-top: 10px; min-height: 44px; font-size: 16px; } }
 """
 
 html = """<!doctype html>
@@ -95,6 +98,10 @@ function finish() { const acc = LV.right / Math.max(1, LV.right + LV.wrong), st 
   post({ kind: "clear", stars: st }).then(() => { if (G.mode === "level" && !G.ov) openOv("results", { stars: st }); }); }
 """
 drawing = sub(L(486, 687), [
+    # on a phone the map scrolls (screens.js, MAPY): it follows you unless a finger has moved it
+    ('const pts = NODES.map((_, i) => nodeXY(i)), isl',
+     '{ const b = mapBox(); if (b.portrait) { const want = clamp(mapPos().y - (b.Tp + b.H * .58), mapTop(), 0); mapScroll(MAPSNAP ? want : MAPFREE ? MAPY : MAPY + (want - MAPY) * .12); } else MAPY = 0; MAPSNAP = false; }\n'
+     '  g.save(); g.translate(0, -MAPY);\n  const pts = NODES.map((_, i) => nodeXY(i)), isl'),
     ('g.fillText("MODULE 1 COMPLETE", x, GY - 232);', 'g.fillText(`MODULE ${LVM} COMPLETE`, x, GY - 232);'),
     ('const im = G.comp && IMG[G.comp.slug], bob', 'const im = FACE, bob'),
     ('const b = mapBox(), isles = b.portrait ? [[VW * .82, VH * .2, "WORLD 2", "Generative AI Fundamentals"], [VW * .18, VH * .12, "WORLD 3", "Generative AI at Work"]] : [[VW * .62, 150, "WORLD 2", "Generative AI Fundamentals"], [VW * .86, 205, "WORLD 3", "Generative AI at Work"]];',
@@ -104,6 +111,7 @@ drawing = sub(L(486, 687), [
     ('if (VW >= 640) for (const [x, y, w1, w2] of isles) {', 'const drawIsles = () => { if (VW >= 640) for (const [x, y, w1, w2, wi] of isles) { ISLES.push({ x, y, i: wi });'),
     ('g.fillStyle = "#6a6780"; g.fillText(w2, x, y + 60); }', 'g.fillStyle = "#6a6780"; g.fillText(w2, x, y + 60); } };'),
     ('g.strokeStyle = "#c9f3df"; g.lineWidth = isl - 10; path(); g.stroke();', 'g.strokeStyle = "#c9f3df"; g.lineWidth = isl - 10; path(); g.stroke(); drawIsles();'),
+    ('for (const [u, s] of [[.3, 1], [.7, -1]])', 'for (const [u, s] of b.portrait ? [[.5, 1], [.5, -1]] : [[.3, 1], [.7, -1]])'),   # on a phone, clear of the stops' names
     ('g.fillStyle = "rgba(28,26,41,.75)"; g.beginPath(); g.roundRect(x - 13, y - 34, 26, 22, 6); g.fill(); g.strokeStyle = "rgba(28,26,41,.75)"; g.lineWidth = 3; g.beginPath(); g.arc(x, y - 34, 7, Math.PI, 0); g.stroke();',
      'g.fillStyle = BOOKC[wi % 6]; g.beginPath(); g.roundRect(x - 15, y - 34, 30, 22, 5); g.fill(); g.fillStyle = "#fff"; g.fillRect(x - 1, y - 32, 2, 18);'),
     ('if (G.cleared[0]) { g.setLineDash([2, 15]); g.strokeStyle = "#ffc23d"; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); g.lineTo(pts[1].x, pts[1].y); g.lineTo(pts[2].x, pts[2].y); g.stroke(); g.setLineDash([]); }',
@@ -116,6 +124,22 @@ drawing = sub(L(486, 687), [
     ('g.fillText("WORLD 1 · BEGINNER", x, y - 10); g.fillStyle = "#1c1a29"; g.font = "900 19px Inter, sans-serif"; g.fillText("AI for Everyone", x, y + 13); }',
      'g.fillText(`WORLD ${WI + 1} · ${WORLD.level.toUpperCase()}`, x, y - 10); g.fillStyle = "#1c1a29"; g.font = `900 ${fs}px Inter, sans-serif`; g.fillText(WORLD.title, x, y + 13); }'),
 ])
+# you and your companion go on the map (which scrolls), then the world's banner over it all, where it stays
+i, j = drawing.index("  // banner\n"), drawing.index("  // you and your companion\n"); k = drawing.index("\n}", j)
+drawing = drawing[:i] + drawing[j:k] + "\n  g.restore();\n" + drawing[i:j].rstrip("\n") + drawing[k:]
+# the banner: the world and its course, whose title goes onto two lines when one would be too small to read
+i = drawing.index("  // banner\n"); k = drawing.index("\n}", i)
+drawing = drawing[:i] + """  // banner: the world and its course, whose title goes onto two lines when one would be too small to read
+  { const max = Math.min(420, VW - 72), tw = (t) => g.measureText(t).width; let fs = 19, lines = [WORLD.title];
+    const set = () => { g.font = `900 ${fs}px Inter, sans-serif`; }; set();
+    while (fs > 15 && tw(WORLD.title) > max) { fs--; set(); }
+    if (tw(WORLD.title) > max) { const w = WORLD.title.split(" "); let n = w.length - 1; while (n > 1 && tw(w.slice(0, n).join(" ")) > max) n--;
+      lines = [w.slice(0, n).join(" "), w.slice(n).join(" ")]; while (fs > 13 && lines.some((l) => tw(l) > max)) { fs--; set(); }
+      let t = lines[1]; if (tw(t) > max) { while (t.length > 1 && tw(t + "…") > max) t = t.slice(0, -1); lines[1] = t.trimEnd() + "…"; } }
+    const lh = fs + 5, up = (lines.length - 1) * lh, bw = Math.min(VW - 32, Math.max(300, Math.max(...lines.map(tw)) + 40)), x = b.portrait ? VW / 2 : Math.max(VW * .22, bw / 2 + 16), y = b.portrait ? VH - 40 : 128 + up;
+    g.fillStyle = "#fff"; g.shadowColor = "rgba(40,30,110,.16)"; g.shadowBlur = 18; g.beginPath(); g.roundRect(x - bw / 2, y - 30 - up, bw, 58 + up, 18); g.fill(); g.shadowBlur = 0;
+    g.textAlign = "center"; g.fillStyle = "#5b4cdb"; g.font = "900 11px Inter, sans-serif"; g.fillText(`WORLD ${WI + 1} · ${WORLD.level.toUpperCase()}`, x, y - 10 - up);
+    g.fillStyle = "#1c1a29"; set(); lines.forEach((l, n) => g.fillText(l, x, y + 13 - up + n * lh)); }""" + drawing[k:]
 end = (here / "run.js").read_text()
 header = ("// Learning City, Game Mode (app/game.py serves its data). Built from the concept in concepts/learning-city-game/\n"
           "// by scripts/game/build.py: edit the parts there, not this file.\n")

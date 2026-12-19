@@ -3254,8 +3254,17 @@ function viewGame() {
     if (gone() || e.origin !== location.origin || e.source !== iframe.contentWindow || e.data?.aietGame !== "exit") return;
     if (document.fullscreenElement) document.exitFullscreen(); else setMax(false);
   };
+  // On a phone the frame fills the screen between the page's top and the tab bar, whatever their heights.
+  const fit = () => {
+    if (gone()) { removeEventListener("resize", fit); return; }
+    if (!matchMedia("(max-width: 640px)").matches) { frame.style.height = ""; return; }
+    const bar = $(".tabbar"), foot = bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : innerHeight;
+    frame.style.height = `${Math.max(320, Math.round(foot - 10 - (frame.getBoundingClientRect().top + scrollY)))}px`;
+  };
   document.addEventListener("fullscreenchange", onFull);
   addEventListener("message", onMessage);
+  addEventListener("resize", fit);
+  requestAnimationFrame(fit);
   return main;
 }
 
@@ -5159,15 +5168,15 @@ function upgradeBanner(main) {
    count only once it reaches its minimum (app/billing.py); otherwise the note says what the plan gives, or the
    owner's own average for it. With the owner's own figure for the average a week set (AIET_UPGRADE_NOTE_AVERAGE), it
    opens with "On average, 300–400 learners upgrade every week". It covers the plans above the learner's own (staff
-   see them all). It's on screen everywhere but the welcome page and the pages for paying, signing in, setting up and
-   certificates, until its × closes it for the rest of the visit; it isn't in the iPhone app (nothing is for sale
+   see them all). It's on screen everywhere but the welcome page, Game Mode (it would cover the game) and the pages for
+   paying, signing in, setting up and certificates, until its × closes it for the rest of the visit; it isn't in the iPhone app (nothing is for sale
    there), on paper, or on very short screens. It stops changing while pointed at or focused, and doesn't change at
    all for those who prefer less motion. */
 const POP_CLOSED = "aiet-upgrade-pop-closed";
 const upgradePopState = { data: null, at: 0, timer: 0, i: 0, loading: null };
 const upgradePopClosed = () => { try { return sessionStorage.getItem(POP_CLOSED) === "1"; } catch { return false; } };
 const upgradePopOff = () => location.pathname === "/"
-  || /^\/(pricing|billing|signin|signup|reset-password|get-started|certificates)\b/.test(location.pathname);
+  || /^\/(pricing|billing|signin|signup|reset-password|get-started|certificates|game)\b/.test(location.pathname);
 async function upgradePop() {
   if (inApp) return;
   const hide = () => { if ($("#upgradePop")) $("#upgradePop").hidden = true; };
