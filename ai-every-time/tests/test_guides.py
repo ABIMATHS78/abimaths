@@ -311,7 +311,7 @@ def test_every_guide_written_here_has_its_graphic_and_links_only_to_guides_that_
         slugs = {r[0] for r in conn.execute("SELECT slug FROM posts WHERE slug IS NOT NULL")}
     graphics, sources = APP_DIR.parent / "static" / "guides", APP_DIR.parent / "scripts" / "guides"
     folders = sorted(p for p in (APP_DIR / "guide_data").iterdir() if p.is_dir())
-    assert len(folders) >= 12
+    assert len(folders) >= 17
     for d in folders:
         assert json.loads((d / "guide.json").read_text())["companion"] in STARTERS, d.name
         assert (graphics / f"{d.name}.webp").is_file() and (sources / d.name / "graphic.html").is_file(), d.name

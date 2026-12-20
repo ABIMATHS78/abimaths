@@ -345,6 +345,8 @@ Then export to PowerPoint, PDF or Google Slides, as in section 6.
 
 > **Tip:** Already have an old deck? Gamma can import .pptx, Word and PDF files. Click **Import** below the prompt box, then **Add a file**. ([Gamma's import page](https://help.gamma.app/en/articles/11047840-how-can-i-import-slides-or-content-into-gamma).)
 
+**Read next:** [One Good Prompt: Five Rules and One Template That Fix Generic Answers](/guides/one-good-prompt-five-rules-and-one-template-that-fix-generic-answers)
+
 ---
 
 ## 8. Make it a team standard
