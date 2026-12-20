@@ -222,7 +222,7 @@ Type **/** to see more options and commands.
 | **Sonnet 5.5** | Everyday tasks, documents, slides and spreadsheets | Fast | All, including Free |
 | **Haiku 5.5** | Quick, high-volume jobs | Fastest | All, including Free |
 
-Not sure? Anthropic says start with **Opus 5.5**. For everyday chat, it also suggests Sonnet or Haiku, which use less of your limit.
+Not sure? Anthropic says start with **Opus 5.5** ([more on Opus 5.5](/guides/opus-5-5-in-plain-words-which-claude-and-effort-to-pick-and-how-to-make-it)). For everyday chat, it also suggests Sonnet or Haiku, which use less of your limit.
 
 The same menu holds **Effort**: Low, Medium, High, Extra high and Max. Higher effort thinks longer and uses more of your limit. The recommended level is marked **Default**. For everyday tasks, leave it.
 
@@ -516,6 +516,8 @@ You'll see these in announcements and on social media. None of them matters in y
 
 The two you'll meet first: **tokens** (Claude tells you if a message is too long) and **effort** (leave it on the default).
 
+**[Claude in plain English →](/guides/write-it-plain-how-to-stop-the-ai-slop-in-claudes-drafts)**
+
 ---
 
 ## 10. Ten small experiments for week one
@@ -585,6 +587,8 @@ What in this should I double-check before I use it? List each fact, number or as
 Last, open **Settings → Usage** and look at **Current session**. Now you know what a task like this costs you.
 
 **How you know it worked:** you have a file you'd actually use, and a short list of things to verify before you do.
+
+**[Write one good prompt →](/guides/one-good-prompt-five-rules-and-one-template-that-fix-generic-answers)**
 
 ---
 

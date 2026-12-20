@@ -499,6 +499,8 @@ Everything else inside my working folder, just do.
 
 Read Anthropic's page on [using Cowork safely](https://support.claude.com/en/articles/13364135-use-claude-cowork-safely) for the full picture.
 
+**Read next:** [Hand Claude the Mouse: Let Claude Use Your Computer Safely, in Six Steps](/guides/hand-claude-the-mouse-let-claude-use-your-computer-safely-in-six-steps)
+
 ---
 
 ## 7. Stop being the bottleneck
@@ -819,5 +821,7 @@ Put the jobs you repeat on a schedule: type **/schedule** in a task, or click **
 The first whole task is the one that changes how you use Cowork.
 
 **[Next: Cowork projects →](/guides/give-every-job-a-home-cowork-projects-from-your-first-to-three-youll-use-every)**
+
+**Read next:** [Claude Is a Toolkit: Six Tools in One App, and How to Set Each One Up](/guides/claude-is-a-toolkit-six-tools-in-one-app-and-how-to-set-each-one-up)
 
 Set it up once, then let it work.

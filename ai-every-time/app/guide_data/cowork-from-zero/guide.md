@@ -310,6 +310,8 @@ So watch for anything unexpected: files or sites you never mentioned, or a task 
 
 > **Watch out:** You stay responsible for everything Claude does on your behalf: messages sent, purchases, files changed. Switch to **Manually approve** for sensitive files, accounts or sites, for a new plugin, or when a mistake would be hard to undo. Keep it away from bank accounts and medical records. ([Use Cowork safely](https://support.claude.com/en/articles/13364135-use-claude-cowork-safely).)
 
+**Read next:** [Hand Claude the Mouse: Let Claude Use Your Computer Safely, in Six Steps](/guides/hand-claude-the-mouse-let-claude-use-your-computer-safely-in-six-steps)
+
 ---
 
 ## 10. A half-hour plan
