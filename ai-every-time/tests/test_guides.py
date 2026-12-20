@@ -3,6 +3,7 @@ when the file changes, and browsed in the feed, the library and on a page of the
 
 import gzip
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -294,6 +295,28 @@ def test_guides_written_here_load_with_the_others(client, tmp_path, monkeypatch)
     # The guides from the site offer none.
     assert "downloads" not in client.get(f"/api/posts/{other}").json()
     assert client.get(f"/api/posts/{other}/downloads/{KIT}.zip").status_code == 404
+
+
+def test_every_guide_written_here_has_its_graphic_and_links_only_to_guides_that_exist(client, tmp_path, monkeypatch):
+    """Each written guide is by a starter companion, has its graphic and the HTML it's rendered from, and every link
+    it makes to another guide (/guides/<slug>) reaches a guide that loaded."""
+    from app import db, guides
+    from app.starter_companions import STARTERS
+
+    a, _ = two_starters()
+    path = tmp_path / "guides.json.gz"
+    write(path, [guide("61", a.slug, "2026-09-01T10:00:00Z")])
+    load(monkeypatch, path, images=guides.IMAGES, written=APP_DIR / "guide_data")
+    with db.connect() as conn:
+        slugs = {r[0] for r in conn.execute("SELECT slug FROM posts WHERE slug IS NOT NULL")}
+    graphics, sources = APP_DIR.parent / "static" / "guides", APP_DIR.parent / "scripts" / "guides"
+    folders = sorted(p for p in (APP_DIR / "guide_data").iterdir() if p.is_dir())
+    assert len(folders) >= 12
+    for d in folders:
+        assert json.loads((d / "guide.json").read_text())["companion"] in STARTERS, d.name
+        assert (graphics / f"{d.name}.webp").is_file() and (sources / d.name / "graphic.html").is_file(), d.name
+        for slug in re.findall(r"\]\(/guides/([a-z0-9-]+)\)", (d / "guide.md").read_text()):
+            assert slug in slugs, f"{d.name} links to /guides/{slug}, which no guide has"
 
 
 def test_a_guide_sends_its_downloads(client, tmp_path, monkeypatch):
