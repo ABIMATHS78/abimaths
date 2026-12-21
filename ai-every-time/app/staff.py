@@ -475,10 +475,19 @@ def set_allowance(user_id: int, body: AllowanceChange, user: dict = Admin):
 
 
 @router.get("/log")
-def decisions(user: dict = Depends(auth.current_user)):
+def decisions(kind: Literal["all", "decisions", "views", "exports"] = "all", offset: int = Query(0, ge=0),
+              limit: int = Query(100, ge=1, le=500), user: dict = Depends(auth.current_user)):
+    """The decision log, newest first: every staff decision, and each time an admin opened a person's details or
+    conversation (views) or downloaded a list (exports). Admins also see the name of each person a line is about."""
     if auth.role_of(user) == "learner":
         raise HTTPException(403, "You don't have permission to do that")
+    where = {"all": "1", "views": "l.action LIKE 'view:%'", "exports": "l.action LIKE 'export:%'",
+             "decisions": "l.action NOT LIKE 'view:%' AND l.action NOT LIKE 'export:%'"}[kind]
+    admin = auth.role_of(user) == "admin"
     with db.connect() as conn:
-        rows = conn.execute("SELECT l.*, u.display_name AS staff_name FROM moderation_log l "
-                            "LEFT JOIN users u ON u.id = l.staff_id ORDER BY l.id DESC LIMIT 100").fetchall()
+        rows = conn.execute(f"SELECT l.*, u.display_name AS staff_name, "
+                            f"{'t.display_name' if admin else 'NULL'} AS target_name FROM moderation_log l "
+                            "LEFT JOIN users u ON u.id = l.staff_id "
+                            "LEFT JOIN users t ON l.target_type = 'user' AND t.id = l.target_id "
+                            f"WHERE {where} ORDER BY l.id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
     return [dict(r) for r in rows]

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
 from app import (about, account, analytics, auth, billing, campaigns, catalog, companions, content, course_guide,
-                 courses, db, digest, game, guides, insights, learning, legacy, llm, outreach, pages, photos, push,
+                 courses, db, digest, game, guides, insights, learning, legacy, llm, outreach, pages, people, photos, push,
                  reactions, referrals, reminders, staff, tokens, usage, visuals)
 from app import plans, seo
 from app.avatar import render_initials, render_svg
@@ -85,6 +85,7 @@ app.include_router(referrals.links)
 app.include_router(campaigns.router)
 app.include_router(outreach.router)
 app.include_router(analytics.router)
+app.include_router(people.router)
 app.include_router(legacy.router)
 app.include_router(tokens.router)
 User = Depends(auth.current_user)

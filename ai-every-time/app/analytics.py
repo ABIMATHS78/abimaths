@@ -1,8 +1,9 @@
 """The admin Analytics page: growth, revenue, plans, conversations and referrals, worked out from the database each
 time it's opened, over the last 7, 30 or 90 days.
 
-It shows counts and money, never what anyone wrote: conversations are counted, not read. Learners appear by name,
-with their email address shortened, and Stripe's ids aren't shown at all.
+It shows counts and money, never what anyone wrote: conversations are counted here, and read only from a person's page
+(app/people.py), which the decision log records. Learners appear by name, with their email address shortened, each a
+link to their page, and Stripe's ids aren't shown at all.
 """
 
 from __future__ import annotations
@@ -75,7 +76,7 @@ def analytics(days: int = Query(30, ge=7, le=90), user: dict = Depends(auth.requ
         by_tier = [dict(r) for r in conn.execute(
             "SELECT COALESCE(tier, 'unknown') AS tier, SUM(amount_cents) AS amount, SUM(kind = 'payment') AS payments "
             "FROM revenue_events WHERE created_at >= ? AND currency = 'usd' GROUP BY 1 ORDER BY amount DESC", (since,))]
-        recent = [{"when": r["created_at"], "name": r["display_name"] or "Deleted account",
+        recent = [{"when": r["created_at"], "user_id": r["user_id"], "name": r["display_name"] or "Deleted account",
                    "email": _masked(r["email"]) if r["email"] else "", "kind": r["kind"], "amount": r["amount_cents"],
                    "currency": r["currency"], "tier": r["tier"], "interval": r["billing_interval"]}
                   for r in conn.execute("SELECT e.*, u.display_name, u.email FROM revenue_events e "
@@ -93,7 +94,7 @@ def analytics(days: int = Query(30, ge=7, le=90), user: dict = Depends(auth.requ
                               "WHERE created_at >= ? GROUP BY 1, 2", (since,)):
             if r["day"] in per_day:
                 per_day[r["day"]][r["event_type"]] = r["n"]
-        events = [{"when": r["created_at"], "name": r["display_name"] or "Deleted account", "from": r["from_tier"],
+        events = [{"when": r["created_at"], "user_id": r["user_id"], "name": r["display_name"] or "Deleted account", "from": r["from_tier"],
                    "to": r["to_tier"], "type": r["event_type"], "source": r["source"]}
                   for r in conn.execute("SELECT e.*, u.display_name FROM subscription_events e LEFT JOIN users u "
                                         "ON u.id = e.user_id ORDER BY e.created_at DESC, e.id DESC LIMIT 25")]
@@ -121,7 +122,7 @@ def analytics(days: int = Query(30, ge=7, le=90), user: dict = Depends(auth.requ
             "rewards_earned": one("SELECT COUNT(*) FROM referral_rewards WHERE created_at >= ?", since),
             "rewards_claimed": one("SELECT COUNT(*) FROM referral_rewards WHERE claimed_at >= ?", since),
             "top": [dict(r) for r in conn.execute(
-                "SELECT u.display_name AS name, COUNT(*) AS counted FROM referral_invites r JOIN users u ON u.id = r.referrer_id "
+                "SELECT u.id, u.display_name AS name, COUNT(*) AS counted FROM referral_invites r JOIN users u ON u.id = r.referrer_id "
                 "WHERE r.qualified_at IS NOT NULL GROUP BY r.referrer_id ORDER BY counted DESC LIMIT 5")],
         }
         email = {

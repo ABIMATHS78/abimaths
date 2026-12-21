@@ -122,6 +122,8 @@ def describe(path: str, user: dict | None) -> Page:
         return _certificate(ref)
     if first in OWN and not more and re.fullmatch(OWN[first][1], ref):
         return Page(OWN[first][0], public=False)
+    if first == "staff" and re.fullmatch(r"people/\d{1,15}(/chats/\d{1,15})?", rest):  # a person, and their conversations
+        return Page("Staff", public=False)
     return Page("Page not found", public=False, status=404)
 
 
