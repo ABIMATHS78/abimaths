@@ -546,7 +546,9 @@ const routes = [
   [/^\/game$/, viewGame],
   [/^\/flashcards(?:\/(\d+))?$/, viewReview],
   [/^\/progress$/, viewProgress],
-  [/^\/staff(?:\/(insights|analytics|reports|appeals|paths|roles|campaigns|setup|log))?$/, viewStaff],
+  [/^\/staff(?:\/(insights|analytics|reports|appeals|paths|roles|conversations|checkouts|campaigns|setup|log))?$/, viewStaff],
+  [/^\/staff\/people\/(\d+)$/, viewStaffPerson],
+  [/^\/staff\/people\/(\d+)\/chats\/(\d+)$/, viewStaffChat],
 ];
 const routeFor = (path) => {
   for (const [re, view, needsAuth = true] of routes) {
@@ -984,7 +986,7 @@ async function viewPrivacy() {
   document.title = "Privacy · AI Every Time";
   openPage(`<article class="prose page-text">
     <h1>Privacy at AI Every Time</h1>
-    <p class="muted">Last updated 29 October 2026</p>
+    <p class="muted">Last updated 21 December 2026</p>
     <p>AI Every Time is a place to learn about AI with AI companions. This page says what we keep about you, why, who else
       handles it, and the choices you have. If anything isn't clear, write to us at ${mailLink(email)}.</p>
     <h2>What we keep</h2>
@@ -1022,9 +1024,13 @@ async function viewPrivacy() {
     </ul>
     <p>Each of them handles your data only to do that work for us, and must protect it at least as well as this page
       says we do. We don't sell your data, show adverts, or let anyone follow you across other apps and websites.</p>
-    <h2>What others can see</h2>
-    <p>Your chats with companions are yours alone. Companions you publish to the community can be seen by other learners,
-      with your name as their designer. Our moderators see what they need to look into a report or an appeal.</p>
+    <h2>Who can see what</h2>
+    <p>Other learners never see your chats with companions. Companions you publish to the community can be seen by other
+      learners, with your name as their designer. Our moderators see what they need to look into a report or an appeal.</p>
+    <p>Our admins, the small team that runs AI Every Time, can see your account and what you do here (your plan, your
+      progress and activity) and can read your chats with companions. They do this to help you when you ask, to look into
+      problems, reports and payments, to keep AI Every Time safe, and to improve how companions teach. Each time an admin
+      opens your details or one of your chats, it's recorded with their name.</p>
     <h2>Emails and notifications</h2>
     <p>We email you to confirm your address, to reset your password when you ask, and about payments for a plan. Daily
       reminders and our news come only if you choose them, and each one has a link to stop them. You can turn
@@ -2889,7 +2895,7 @@ function showAppeal(c, onSent) {
   });
 }
 
-function showDialog(html, { done = "Done" } = {}) {
+function showDialog(html, { done = "Done", wide = false } = {}) {
   let d = $("#dialog");
   if (!d) {
     d = document.createElement("dialog");
@@ -2898,6 +2904,7 @@ function showDialog(html, { done = "Done" } = {}) {
     document.body.appendChild(d);
     d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
   }
+  d.classList.toggle("wide", wide);
   d.innerHTML = `<div class="prose">${html}</div>${done ? `<div class="row" style="justify-content:flex-end"><button class="btn primary" data-close>${done}</button></div>` : ""}`;
   d.showModal();
 }
@@ -3346,7 +3353,7 @@ function planForm(paths, minutes) {
 /* -------------------------------------------------------------------- staff */
 
 const ROLE_CAN = { moderator: ["reports", "appeals", "log"], reviewer: ["paths", "log"],
-  admin: ["analytics", "insights", "reports", "appeals", "paths", "roles", "campaigns", "setup", "log"] };
+  admin: ["analytics", "insights", "roles", "conversations", "checkouts", "reports", "appeals", "paths", "campaigns", "setup", "log"] };
 const REASON_LABEL = { impersonation: "Impersonation", harmful: "Harmful", misleading: "Misleading", spam: "Spam", other: "Other" };
 const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
 
@@ -3355,14 +3362,14 @@ async function viewStaff(m) {
   if (!tabs.length) { navigate("/feed", { replace: true }); return; }
   const tab = tabs.includes(m[1]) ? m[1] : tabs[0];
   const names = { analytics: "Analytics", insights: "AI usage", reports: "Reported companions", appeals: "Appeals", paths: "Path reviews", roles: "People",
-    campaigns: "Emails", setup: "Setup", log: "Decision log" };
+    conversations: "Conversations", checkouts: "Unfinished checkouts", campaigns: "Emails", setup: "Setup", log: "Decision log" };
   const main = shell("staff", `
     <h1>Staff</h1>
     <div class="tabs">${tabs.map((t) => `<a class="btn ${t === tab ? "on" : ""}" href="/staff/${t}">${names[t]}</a>`).join("")}</div>
     <div id="staffBody" class="stack"><div class="card empty">Loading…</div></div>`);
   const body = $("#staffBody", main);
   await { analytics: staffAnalytics, insights: staffInsights, reports: staffReports, appeals: staffAppeals, paths: staffPaths, roles: staffRoles,
-    campaigns: staffCampaigns, setup: staffSetup, log: staffLog }[tab](body, m);
+    conversations: staffConversations, checkouts: staffCheckouts, campaigns: staffCampaigns, setup: staffSetup, log: staffLog }[tab](body, m);
 }
 
 /* Insights (admins): learners, how they learn, and the AI the site uses against its allowances. */
@@ -3392,25 +3399,25 @@ async function staffInsights(body) {
   body.innerHTML = `
     <h2 class="section">Learners</h2>
     <div class="tiles">
-      ${tile(fmt(l.total), "learners", `${fmt(l.new_this_week)} new this week`)}
-      ${tile(fmt(l.active_this_week), "studied this week", share(l.active_this_week))}
-      ${tile(fmt(l.confirmed), "confirmed their email", share(l.confirmed))}
-      ${tile(fmt(l.with_notifications), "get notifications", share(l.with_notifications))}
+      ${drillTile(fmt(l.total), "learners", `${fmt(l.new_this_week)} new this week`, { metric: "everyone" })}
+      ${drillTile(fmt(l.active_this_week), "studied this week", share(l.active_this_week), { metric: "active", days: 7 })}
+      ${drillTile(fmt(l.confirmed), "confirmed their email", share(l.confirmed), { metric: "confirmed" })}
+      ${drillTile(fmt(l.with_notifications), "get notifications", share(l.with_notifications), { metric: "notifications" })}
     </div>
     <h2 class="section">Learning this week</h2>
     <div class="tiles">
-      ${tile(fmt(s.lessons_completed), "lessons completed")}
-      ${tile(fmt(s.quizzes), "quizzes and exams taken", s.quiz_average != null ? `average score ${s.quiz_average}%` : "")}
-      ${tile(fmt(s.chat_messages), "questions asked in chats")}
-      ${tile(fmt(c.designed), "companions designed by learners", `${fmt(c.published)} shared with the community`)}
+      ${drillTile(fmt(s.lessons_completed), "lessons completed", "", { metric: "lessons", days: 7 })}
+      ${drillTile(fmt(s.quizzes), "quizzes and exams taken", s.quiz_average != null ? `average score ${s.quiz_average}%` : "", { metric: "quizzes", days: 7 })}
+      ${drillTile(fmt(s.chat_messages), "questions asked in chats", "", { metric: "chatting", days: 7 })}
+      ${drillTile(fmt(c.designed), "companions designed by learners", `${fmt(c.published)} shared with the community`, { metric: "designers" })}
     </div>
     <h2 class="section">AI requests, last 14 days</h2>
     <div class="tiles">
       ${tile(fmt(sum(ai.days, "requests")), "AI requests from learners", `${fmt(ai.units_last_24h)} counted in the last 24 hours${lim.site > 0 ? ` of ${fmt(lim.site)}` : ""}`
         + (lim.site > 0 ? bar(Math.min(ai.units_last_24h, lim.site), lim.site) : ""))}
-      ${tile(money(ai.cost), "estimated cost", `${fmt(sum(ai.kinds, "input_tokens") + sum(ai.kinds, "output_tokens") + sum(ai.kinds, "cache_read_tokens") + sum(ai.kinds, "cache_write_tokens"))} tokens at list prices, scheduled posts included`)}
-      ${tile(fmt(away.allowance.requests + away.site.requests), "requests turned away",
-        `${plural(away.allowance.learners, "learner")} reached their limit${away.site.requests ? `; ${fmt(away.site.requests)} paused by the site ceiling` : ""}`)}
+      ${drillTile(money(ai.cost), "estimated cost", `${fmt(sum(ai.kinds, "input_tokens") + sum(ai.kinds, "output_tokens") + sum(ai.kinds, "cache_read_tokens") + sum(ai.kinds, "cache_write_tokens"))} tokens at list prices, scheduled posts included`, { metric: "ai", days: 14 })}
+      ${drillTile(fmt(away.allowance.requests + away.site.requests), "requests turned away",
+        `${plural(away.allowance.learners, "learner")} reached their limit${away.site.requests ? `; ${fmt(away.site.requests)} paused by the site ceiling` : ""}`, { metric: "turned_away", days: 14 })}
       ${tile(fmt(sum(ai.kinds, "failed")), "failed calls to Claude", "not counted against anyone")}
     </div>
     <div class="card stack">
@@ -3447,6 +3454,7 @@ async function staffInsights(body) {
       </div>
     </div>`;
   wireDayChart(body, ai.days);
+  wireDrills(body);
 }
 
 /* Gridline spacing that gives two to four clean steps above zero. */
@@ -3496,7 +3504,9 @@ function wireDayChart(root, days) {
 /* Ranked horizontal bars for one series, each value at its bar's tip. */
 function rankBars(rows) {
   const max = Math.max(...rows.map((r) => r.value)) || 1;
-  return `<div class="rankbars">${rows.map((r) => `<div>${esc(r.label)}</div>
+  const name = (r) => (r.href ? `<a href="${r.href}">${esc(r.label)}</a>` : r.drill ? `<button type="button" class="textbtn" data-drill="${r.drill.metric}"
+    data-key="${esc(r.drill.key ?? "")}" data-days="${r.drill.days ?? 30}">${esc(r.label)}</button>` : esc(r.label));
+  return `<div class="rankbars">${rows.map((r) => `<div>${name(r)}</div>
     <div class="track"><span style="width:${(100 * r.value) / max}%"></span></div><div class="value">${esc(r.value.toLocaleString())}</div>`).join("")}</div>`;
 }
 
@@ -3658,7 +3668,7 @@ async function staffRoles(body, m) {
     <p class="muted small">Give a learner an AI allowance of their own, for a class: the number of AI requests they can make in any 24 hours, or no limit. Leave the number empty for their plan's allowance, then save.</p></div>`;
   const form = $("#userSearch", body);
   const used = (ai) => `${ai.used.toLocaleString()} used${ai.limit === null ? "" : ` of ${ai.limit.toLocaleString()}`}`;
-  const row = (u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>
+  const row = (u) => `<tr data-id="${u.id}"><td>${personLink(u.id, u.display_name)}</td><td>${esc(u.email)}</td><td>
       ${u.fixed || u.id === state.me.id ? `${label(u.role)} <span class="muted small">(${u.fixed ? "set in server config" : "you"})</span>`
         : `<select data-role aria-label="Role for ${esc(u.display_name)}">${["learner", "reviewer", "moderator", "admin"].map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${label(r)}</option>`).join("")}</select>`}
     </td><td>${planCell(u)}</td><td>${u.role === "admin" ? `<span class="muted small">No limit (admin)</span>` : `
@@ -3791,12 +3801,510 @@ function givePlan(id, name, done) {
   });
 }
 
+/* The decision log: every staff decision, each time an admin opened someone's details or conversation, and each
+   download of a list. Admins see who each line is about, with a link to their page. */
+const LOG_KINDS = [["all", "Everything"], ["decisions", "Decisions"], ["views", "Looks at people"], ["exports", "Downloads"]];
 async function staffLog(body) {
-  const rows = await api("/api/staff/log");
-  body.innerHTML = rows.length ? `<div class="card"><table class="table"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Note</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td class="muted small">${timeAgo(r.created_at)}</td><td>${esc(r.staff_name || "–")}</td>
-      <td>${esc(label(r.action.replace(":", " → ")))} ${esc(r.target_type)} #${r.target_id}</td><td class="small">${esc(r.note)}</td></tr>`).join("")}
-  </tbody></table></div>` : `<div class="card empty">No decisions yet.</div>`;
+  let kind = "all", offset = 0;
+  body.innerHTML = `
+    <div class="tabs" role="group" aria-label="Show" style="margin:0">${LOG_KINDS.map(([k, t]) => `<button type="button" class="btn ${k === kind ? "on" : ""}" data-kind="${k}">${t}</button>`).join("")}</div>
+    <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Note</th></tr></thead><tbody id="logRows"></tbody></table></div>
+      <div class="row" style="justify-content:center"><button type="button" class="btn ghost" id="logMore" hidden>Show more</button></div></div>`;
+  const about = (r) => (state.me.role === "admin" && r.target_type === "user" && r.target_name) ? personLink(r.target_id, r.target_name) : `${esc(r.target_type)} #${r.target_id}`;
+  const what = (r) => r.action === "view:person" ? `Opened the details of ${about(r)}`
+    : r.action === "view:conversation" ? `Read a conversation of ${about(r)}`
+    : r.action.startsWith("export:") ? `Downloaded ${esc({ "export:users": "the People list", "export:users:news": "the People list (news emails)", "export:checkouts": "the unfinished checkouts" }[r.action] || r.action.slice(7))}`
+    : `${esc(label(r.action.replace(":", " → ")))} ${about(r)}`;
+  const load = async (more) => {
+    offset = more ? offset : 0;
+    let rows;
+    try { rows = await api(`/api/staff/log?kind=${kind}&offset=${offset}&limit=100`); }
+    catch (err) { if (!(err instanceof StaleView)) toast(err.message); return; }
+    const html = rows.map((r) => `<tr><td class="muted small" title="${esc(dateTime(r.created_at))}">${timeAgo(r.created_at)}</td><td>${esc(r.staff_name || "–")}</td>
+      <td>${what(r)}</td><td class="small">${esc(r.note)}</td></tr>`).join("");
+    const tbody = $("#logRows", body);
+    if (more) tbody.insertAdjacentHTML("beforeend", html);
+    else tbody.innerHTML = html || `<tr><td colspan="4" class="muted">Nothing here yet.</td></tr>`;
+    offset += rows.length;
+    $("#logMore", body).hidden = rows.length < 100;
+  };
+  $$("[data-kind]", body).forEach((b) => b.addEventListener("click", () => {
+    kind = b.dataset.kind;
+    $$("[data-kind]", body).forEach((x) => x.classList.toggle("on", x === b));
+    load(false);
+  }));
+  $("#logMore", body).addEventListener("click", () => load(true));
+  await load(false);
+}
+
+/* -------------------------------------------------- staff: people in detail (admins) */
+
+const personHref = (id) => `/staff/people/${id}`;
+const chatHref = (id, companionId) => `/staff/people/${id}/chats/${companionId}`;
+const personLink = (id, name, attrs = "") => (id ? `<a href="${personHref(id)}" ${attrs}>${esc(name)}</a>` : esc(name));
+const dateTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–");
+const shortDate = (iso) => (!iso ? "–" : iso.length === 10 ? utcDate(iso, { day: "numeric", month: "short", year: "numeric" })
+  : new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }));
+/* When something happened: how long ago, with the date and time on hover. */
+const staffWhen = (iso) => (iso ? `<span title="${esc(dateTime(iso))}">${esc(timeAgo(iso))}</span>` : `<span class="muted">–</span>`);
+const yesNo = (v) => (v ? "Yes" : "No");
+
+/* A tile whose number opens the people behind it (app/people.py's drill-downs), or a page. */
+const drillTile = (value, label_, sub, drill) => `<button type="button" class="card tile drill" data-drill="${drill.metric}" data-key="${esc(drill.key ?? "")}" data-days="${drill.days ?? 30}">
+  <span class="big">${value}</span><span class="small">${label_}</span>${sub ? `<span class="muted small">${sub}</span>` : ""}<span class="drill-hint" aria-hidden="true">See who ›</span></button>`;
+const linkTile = (value, label_, sub, href) => `<a class="card tile drill" href="${href}">
+  <span class="big">${value}</span><span class="small">${label_}</span>${sub ? `<span class="muted small">${sub}</span>` : ""}<span class="drill-hint" aria-hidden="true">Open ›</span></a>`;
+
+/* Any [data-drill] inside root opens its list of people. */
+function wireDrills(root) {
+  if (root.dataset.drills) return;
+  root.dataset.drills = "1";
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-drill]");
+    if (b) drillDown(b.dataset.drill, { key: b.dataset.key || "", days: Number(b.dataset.days || 30) });
+  });
+}
+
+async function drillDown(metric, { key = "", days = 30 } = {}) {
+  let d;
+  try { d = await api(`/api/staff/drill/${metric}?days=${days}&key=${encodeURIComponent(key)}`); }
+  catch (err) { if (!(err instanceof StaleView)) toast(err.message); return; }
+  const cell = (v) => (v == null || v === "" ? `<span class="muted">–</span>` : typeof v === "number" ? fmt(v)
+    : /^\d{4}-\d{2}-\d{2}(T|$)/.test(v) ? esc(shortDate(v)) : esc(v));
+  showDialog(`<h2 style="margin-top:0">${esc(d.title)}</h2>
+    <p class="muted small">${d.days ? `Last ${d.days} days · ` : ""}${plural(d.rows.length, "person", "people")}${d.capped ? " (the first 500)" : ""}. Open someone to see everything about them.</p>
+    ${d.rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>${esc(d.columns[0])}</th><th>${esc(d.columns[1])}</th><th>Latest</th></tr></thead><tbody>
+      ${d.rows.map((r) => `<tr><td>${personLink(r.id, r.name, "data-close")}<div class="muted small">${esc(r.email)}</div></td><td>${cell(r.value)}</td>
+        <td class="small">${cell(r.detail)}</td><td class="muted small">${r.at ? esc(timeAgo(r.at)) : "–"}${r.companion_id ? ` · <a href="${chatHref(r.id, r.companion_id)}" data-close>Read</a>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty">No one.</div>`}`, { wide: true });
+}
+
+/* Conversations: every learner's conversations with companions, newest first; each opens to be read. */
+const PERIODS = [[0, "Any time"], [1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]];
+async function staffConversations(body) {
+  body.innerHTML = `
+    <form id="convForm" class="card stack" style="gap:10px">
+      <p class="small" style="margin:0">Every conversation between a learner and a companion. Open one to read it. Each conversation you open is recorded in the <a href="/staff/log">decision log</a>.</p>
+      <div class="row" style="gap:8px">
+        <input type="search" name="q" placeholder="Search by learner or companion" aria-label="Search conversations" style="flex:1 1 220px">
+        <button class="btn">Search</button>
+      </div>
+      <div class="row" style="gap:8px">
+        <select name="companion" aria-label="Companion" style="width:auto;flex:1 1 200px"><option value="">Every companion</option></select>
+        <select name="days" aria-label="Period" style="width:auto;flex:1 1 160px">${PERIODS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
+        <select name="sort" aria-label="Order" style="width:auto;flex:1 1 160px"><option value="recent">Latest first</option><option value="messages">Most messages</option><option value="oldest">Quietest first</option></select>
+      </div>
+    </form>
+    <div class="tiles" id="convTiles" style="margin:0"></div>
+    <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Learner</th><th>Companion</th><th class="num">Messages</th><th>Started</th><th>Latest message</th><th></th></tr></thead><tbody id="convRows"></tbody></table></div>
+      <div class="row" style="justify-content:center"><button type="button" class="btn ghost" id="convMore" hidden>Show more</button></div></div>`;
+  const form = $("#convForm", body), more = $("#convMore", body);
+  let shown = 0, total = 0, loads = 0, filled = false;
+  const tile = (value, label_, sub = "") => `<div class="card tile"><div class="big">${value}</div><div class="small">${label_}</div>${sub ? `<div class="muted small">${sub}</div>` : ""}</div>`;
+  const row = (r) => `<tr><td>${personLink(r.user_id, r.name)}<div class="muted small">${esc(r.email)}</div></td>
+    <td>${esc(r.companion.name)} ${esc(r.companion.flag)}</td><td class="num">${fmt(r.messages)} <span class="muted small">(${fmt(r.from_them)} from them)</span></td>
+    <td class="small">${esc(shortDate(r.first_at))}</td><td class="small">${staffWhen(r.last_at)}</td>
+    <td><a class="btn" href="${chatHref(r.user_id, r.companion.id)}">Read</a></td></tr>`;
+  const load = async (append) => {
+    const mine = ++loads, f = new FormData(form), p = new URLSearchParams();
+    for (const k of ["q", "companion", "days", "sort"]) { const v = String(f.get(k) || "").trim(); if (v && v !== "0") p.set(k, v); }
+    p.set("offset", String(append ? shown : 0));
+    p.set("limit", "50");
+    let d;
+    try { d = await api(`/api/staff/conversations?${p}`); }
+    catch (err) { if (!(err instanceof StaleView)) toast(err.message); return; }
+    if (mine !== loads) return;
+    if (!filled) {
+      filled = true;
+      form.companion.insertAdjacentHTML("beforeend", d.companions.map((c) => `<option value="${c.id}">${esc(c.name)} ${esc(c.flag || "")} (${fmt(c.conversations)})</option>`).join(""));
+    }
+    const rows = $("#convRows", body);
+    if (append) rows.insertAdjacentHTML("beforeend", d.rows.map(row).join(""));
+    else rows.innerHTML = d.rows.map(row).join("") || `<tr><td colspan="6" class="muted">No conversations match.</td></tr>`;
+    shown = (append ? shown : 0) + d.rows.length;
+    total = d.total;
+    $("#convTiles", body).innerHTML = tile(fmt(d.total), "conversations", "these filters") + tile(fmt(d.messages), "messages in them")
+      + tile(fmt(d.learners), d.learners === 1 ? "learner" : "learners");
+    more.hidden = shown >= total;
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); load(false); });
+  form.addEventListener("change", (e) => { if (e.target.name !== "q") load(false); });
+  more.addEventListener("click", () => load(true));
+  await load(false);
+}
+
+/* Unfinished checkouts: learners who chose a plan on the pricing page and didn't finish paying. */
+async function staffCheckouts(body) {
+  const filters = { days: 0, tier: "" };
+  const render = async () => {
+    const q = new URLSearchParams();
+    if (filters.days) q.set("days", filters.days);
+    if (filters.tier) q.set("tier", filters.tier);
+    let c;
+    try { c = await api(`/api/staff/checkouts?${q}`); }
+    catch (err) { if (!(err instanceof StaleView)) toast(err.message); return; }
+    const tile = (value, label_, sub = "") => `<div class="card tile"><div class="big">${value}</div><div class="small">${label_}</div>${sub ? `<div class="muted small">${sub}</div>` : ""}</div>`;
+    const reminder = (r) => (r.reminded_at ? `Sent ${esc(shortDate(r.reminded_at))}` : r.news ? `<span class="muted">Not yet</span>` : `<span class="muted">No: didn't agree to news emails</span>`);
+    body.innerHTML = `
+      <div class="card stack" style="gap:10px">
+        <p class="small" style="margin:0">Learners who chose a plan on the pricing page and went to checkout but haven't paid for it (or for a better plan) yet.
+          Those who agreed to news and offers get one reminder email a day after choosing. Email the others only about their account.</p>
+        ${c.selling ? "" : `<p class="small" style="margin:0"><b>Payments aren't switched on,</b> so no one can finish checking out yet. See the Setup tab.</p>`}
+        <div class="row" style="gap:8px">
+          <select id="coDays" aria-label="Chose a plan" style="width:auto;flex:1 1 170px">${[[0, "Any time"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, t]) => `<option value="${v}" ${v === filters.days ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <select id="coTier" aria-label="Plan" style="width:auto;flex:1 1 170px"><option value="">Every plan</option>${["digital", "plus", "pro", "insider", "teams"].map((t) => `<option value="${t}" ${t === filters.tier ? "selected" : ""}>${PLAN_NAMES[t]}</option>`).join("")}</select>
+          <a class="btn" href="/api/staff/checkouts.csv${q.toString() ? `?${q}` : ""}" download>Download (CSV)</a>
+        </div>
+      </div>
+      <div class="tiles" style="margin:0">
+        ${tile(fmt(c.total), "chose a plan and didn't pay", `${fmt(c.this_week)} in the last 7 days`)}
+        ${tile(money(c.monthly / 100), "a month, if they all paid", "yearly plans counted as a twelfth")}
+        ${tile(fmt(c.reminded), "got the reminder email", `${fmt(c.can_remind)} agreed to news emails`)}
+      </div>
+      ${c.by_plan.length ? `<div class="card stack"><h3 style="margin:0">By plan chosen</h3>${rankBars(c.by_plan.map((p) => ({ label: p.name, value: p.count })))}</div>` : ""}
+      <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Learner</th><th>Chose</th><th>When</th><th>On now</th><th>Reminder email</th><th>Last signed in</th><th class="num">Study days</th><th class="num">Messages</th></tr></thead><tbody>
+        ${c.rows.map((r) => `<tr><td>${personLink(r.user_id, r.name)}<div class="muted small">${esc(r.email)}</div></td>
+          <td><b>${esc(r.plan)}</b> <span class="muted small">${esc(r.interval)} · ${esc(dollars(r.price))}</span>${r.trial_used ? `<div class="muted small">had a trial before</div>` : ""}</td>
+          <td class="small">${staffWhen(r.at)}</td><td class="small">${esc(r.now_name)}${r.paid_status ? ` <span class="muted">(${esc(STATUS_TEXT[r.paid_status] || r.paid_status)})</span>` : ""}</td>
+          <td class="small">${reminder(r)}</td><td class="small">${staffWhen(r.last_signed_in)}</td><td class="num">${fmt(r.study_days)}</td><td class="num">${fmt(r.messages)}</td></tr>`).join("")
+          || `<tr><td colspan="8" class="muted">No unfinished checkouts${filters.days || filters.tier ? " for these filters" : ""}.</td></tr>`}
+      </tbody></table></div></div>`;
+    $("#coDays", body).addEventListener("change", (e) => { filters.days = Number(e.target.value); render(); });
+    $("#coTier", body).addEventListener("change", (e) => { filters.tier = e.target.value; render(); });
+  };
+  await render();
+}
+
+/* A person's page (admins): everything about them, in sections. Opening it is in the decision log. */
+const PERSON_SECTIONS = [["overview", "Overview"], ["plan", "Plan and payments"], ["learning", "Learning"], ["game", "Game Mode"],
+  ["chats", "Conversations"], ["ai", "AI use"], ["community", "Community"], ["activity", "Activity"]];
+const EMAIL_KIND = { follow_up: "Reminder to finish checking out", nudge: "Weekly email for the free plan", campaign: "Email from staff",
+  companion: "Email from their companion" };
+const EVENT_ICON = { joined: "🎉", lesson: "📘", quiz: "📝", flashcards: "🗂️", chat: "💬", course: "🎓", certificate: "🏅", game: "🎮",
+  plan: "💳", payment: "💵", checkout: "🛒", email: "✉️", community: "🤝", ai: "✨" };
+
+async function viewStaffPerson(m) {
+  if (state.me.role !== "admin") { navigate("/staff", { replace: true }); return; }
+  const id = m[1];
+  const main = shell("staff", `<div class="stack" id="personPage"><div class="card empty">Loading…</div></div>`);
+  const root = $("#personPage", main);
+  let p;
+  try { p = await api(`/api/staff/people/${id}`); }
+  catch (err) { if (!(err instanceof StaleView)) root.innerHTML = `<div class="card empty">${esc(err.message)}</div>`; return; }
+  const f = p.profile, s = p.summary;
+  document.title = `${f.display_name} · Staff · AI Every Time`;
+  const tile = (value, label_, sub = "") => `<div class="card tile"><div class="big">${value}</div><div class="small">${label_}</div>${sub ? `<div class="muted small">${sub}</div>` : ""}</div>`;
+  const chips = [label(f.role), p.plan.name, f.imported ? "From the old site" : "", f.email_confirmed_at ? "" : "Email not confirmed",
+    f.ai_off_at || !f.ai_consent_at ? "Claude off" : "", f.news ? "Agreed to news emails" : ""].filter(Boolean);
+  root.innerHTML = `
+    <div class="row spread"><a href="/staff/roles" class="small">← People</a><span class="muted small">Opening this page is recorded in the decision log.</span></div>
+    <div class="card person-head">
+      <span class="initial" aria-hidden="true">${esc((f.display_name.trim()[0] || "?").toUpperCase())}</span>
+      <div class="stack" style="gap:6px;min-width:0">
+        <h1 style="margin:0;overflow-wrap:anywhere">${esc(f.display_name)}</h1>
+        <div class="small" style="overflow-wrap:anywhere"><a href="mailto:${esc(f.email)}">${esc(f.email)}</a> · joined ${esc(shortDate(f.created_at))} · last seen ${f.last_seen ? esc(timeAgo(f.last_seen)) : "never"}</div>
+        <div class="row" style="gap:6px">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>
+      </div>
+    </div>
+    <div class="tiles" style="margin:0">
+      ${tile(fmt(s.study_days), "study days", `${fmt(s.study_days_30)} in the last 30 · streak ${fmt(s.streak)} (best ${fmt(s.longest_streak)})`)}
+      ${tile(fmt(s.lessons_completed), "lessons finished", `${fmt(s.lessons_started)} started and not finished`)}
+      ${tile(fmt(s.quizzes), "quizzes and exams taken", s.quiz_average != null ? `average ${s.quiz_average}%` : "")}
+      ${tile(fmt(s.messages), "messages to companions", `in ${plural(s.conversations, "conversation")}`)}
+      ${tile(fmt(s.points), "Game Mode points", `${fmt(s.balance)} left to spend`)}
+      ${tile(fmt(s.ai_requests), "AI requests", `about ${money(s.ai_cost)} at list prices`)}
+      ${tile(fmt(s.courses), "courses", `${plural(s.certificates, "certificate")}`)}
+      ${tile(fmt(s.flashcards), "flashcards", `${plural(s.designed, "companion")} designed`)}
+    </div>
+    <div class="tabs" role="tablist" aria-label="About ${esc(f.display_name)}" style="margin:0">${PERSON_SECTIONS.map(([k, t]) => `<button type="button" class="btn" role="tab" data-sec="${k}">${t}${k === "chats" ? ` (${fmt(s.conversations)})` : ""}</button>`).join("")}</div>
+    <div id="personBody" class="stack"></div>`;
+  const out = $("#personBody", root);
+  const show = (sec) => {
+    $$("[data-sec]", root).forEach((b) => { b.classList.toggle("on", b.dataset.sec === sec); b.setAttribute("aria-selected", String(b.dataset.sec === sec)); });
+    history.replaceState(history.state, "", `${location.pathname}${sec === "overview" ? "" : `#${sec}`}`);
+    personSection[sec](out, p, () => viewStaffPerson(m));
+  };
+  $$("[data-sec]", root).forEach((b) => b.addEventListener("click", () => show(b.dataset.sec)));
+  wireDrills(out);
+  const start = location.hash.slice(1);
+  show(PERSON_SECTIONS.some(([k]) => k === start) ? start : "overview");
+}
+
+/* A small table, or a line saying there's nothing. */
+const miniTable = (heads, rows, empty, cls = "") => (rows.length ? `<div class="table-wrap"><table class="table ${cls}"><thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
+  ${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="muted small">${empty}</div>`);
+const factList = (pairs) => `<dl class="facts">${pairs.filter(([, v]) => v !== undefined).map(([k, v]) => `<dt>${k}</dt><dd>${v === "" || v == null ? `<span class="muted">–</span>` : v}</dd>`).join("")}</dl>`;
+
+/* The days someone studied, as a calendar of the last 26 weeks (UTC days), Mondays at the top. */
+function studyCalendar(days) {
+  const on = new Set(days), today = new Date(), cells = [];
+  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  start.setUTCDate(start.getUTCDate() - (7 * 25 + ((start.getUTCDay() + 6) % 7)));
+  for (let d = new Date(start); d <= today; d.setUTCDate(d.getUTCDate() + 1)) {
+    const key = d.toISOString().slice(0, 10);
+    cells.push(`<span class="${on.has(key) ? "on" : ""}" title="${esc(longDay(key))}${on.has(key) ? ": studied" : ""}"></span>`);
+  }
+  return `<div class="heat" role="img" aria-label="${days.length} study days, shown for the last 26 weeks">${cells.join("")}</div>`;
+}
+
+const personSection = {
+  overview(out, p) {
+    const f = p.profile, c = p.community;
+    out.innerHTML = `
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">About them</h3>${factList([
+          ["Email", `<a href="mailto:${esc(f.email)}">${esc(f.email)}</a>`], ["Role", esc(label(f.role)) + (f.fixed_admin ? ` <span class="muted small">(set in server config)</span>` : "")],
+          ["AI level", esc(label(f.level || ""))], ["What they want to learn", esc(f.goals)], ["Interests", esc(f.interests)],
+          ["Time zone", esc(f.timezone)], ["Reminder time", f.reminder_hour == null ? "" : `${f.reminder_hour}:00`],
+          ["Joined", esc(dateTime(f.created_at))], ["Last signed in", esc(dateTime(f.last_signed_in))], ["Last seen", f.last_seen ? staffWhen(f.last_seen) : ""],
+          ["Signs in with", esc(label(f.login_method || "email"))], ["Came from", esc(f.signup_source || "Direct")],
+          ["Email confirmed", f.email_confirmed_at ? esc(shortDate(f.email_confirmed_at)) : "Not yet"], ["News and offers emails", yesNo(f.news)],
+          ["Daily reminder emails", yesNo(f.reminders)], ["Claude", f.ai_off_at ? `Turned off ${esc(shortDate(f.ai_off_at))}` : f.ai_consent_at ? `Agreed ${esc(shortDate(f.ai_consent_at))}` : "Hasn't agreed"],
+          ["AI requests, last 24 hours", `${fmt(f.ai.used)}${f.ai.limit == null ? " (no limit)" : ` of ${fmt(f.ai.limit)}`}${f.ai_allowance != null ? ` <span class="muted small">(own allowance)</span>` : ""}`],
+          ["Their companion", f.primary_companion ? `<a href="${to.companion(f.primary_companion)}">${esc(f.primary_companion.name)} ${esc(f.primary_companion.flag)}</a>` : ""],
+          ["Notifications", f.devices.length ? f.devices.map((d) => esc(d.device || "A device")).join(", ") : "Off"],
+          ["From the old site", yesNo(f.imported)], ["Invited by", c.invited_by ? personLink(c.invited_by.id, c.invited_by.display_name) : ""],
+          ["Invite code", esc(f.referral_code || "")], ["Account number", `#${f.id}`]])}</div>
+        <div class="stack">
+          <div class="card stack"><div><h3 style="margin:0">Days they studied</h3><div class="muted small">The last 26 weeks. ${plural(p.summary.study_days, "study day")} in all.</div></div>${studyCalendar(p.study_days)}</div>
+          <div class="card stack"><h3 style="margin:0">Staff decisions about them</h3>${miniTable(["When", "Who", "What"], c.decisions.map((d) =>
+            [staffWhen(d.created_at), esc(d.staff_name || "–"), `${esc(label(d.action.replace(":", " → ")))}${d.note ? ` <span class="muted small">${esc(d.note)}</span>` : ""}`]), "None.")}</div>
+          <div class="card stack"><h3 style="margin:0">Staff who looked at them</h3>${miniTable(["When", "Who", "What"], c.views.map((d) =>
+            [staffWhen(d.created_at), esc(d.staff_name || "–"), d.action === "view:conversation" ? `Read a conversation ${esc(d.note)}` : "Opened their details"]), "No one yet.")}</div>
+        </div>
+      </div>`;
+  },
+
+  plan(out, p, reload) {
+    const plan = p.plan, sub = plan.subscription, ck = p.checkout;
+    out.innerHTML = `
+      <div class="two-col">
+        <div class="card stack"><div class="row spread"><h3 style="margin:0">Plan now: ${esc(plan.name)}</h3><button type="button" class="btn" id="givePlanBtn">${plan.grant ? "Change given plan" : "Give a plan"}</button></div>
+          ${factList([
+            ["Pays for", sub ? `${esc(sub.name)} · ${esc(sub.interval)} · ${esc(dollars(sub.amount || 0))}` : "Nothing"],
+            ["Payment status", sub ? esc(STATUS_TEXT[sub.status] || sub.status) + (sub.cancel_at_period_end ? " · cancelling" : "") : undefined],
+            [sub && sub.trial_end ? "Trial ends" : "Renews or ends", sub ? esc(shortDate(sub.trial_end || sub.period_end)) : undefined],
+            ["Seats", sub && sub.seats > 1 ? fmt(sub.seats) : undefined],
+            ["Managed at Stripe", sub ? yesNo(sub.manageable) : undefined],
+            ["Given plan", plan.grant ? `${esc(plan.grant.name)} until ${plan.grant.until ? esc(longDate(plan.grant.until)) : "for good"}${plan.grant.note ? ` <span class="muted small">${esc(plan.grant.note)}</span>` : ""}` : "None"],
+            ["Referral reward", plan.reward ? `${esc(plan.reward.name)} until ${esc(longDate(plan.reward.until))}` : "None"],
+            ["Had a free trial", p.sub ? yesNo(p.sub.trial_used) : "No"],
+            ["Guides left this month", plan.guides ? `${fmt(plan.guides.left)} of ${fmt(plan.guides.limit)}` : undefined]])}
+        </div>
+        <div class="card stack ${ck && !ck.finished ? "flag" : ""}"><h3 style="margin:0">Checkout</h3>
+          ${ck ? factList([["Chose", `<b>${esc(ck.name)}</b> · ${esc(ck.interval)} · ${esc(dollars(ck.price))}`], ["When", esc(dateTime(ck.at))],
+            ["Finished paying", ck.finished ? "Yes, or has a better plan" : "<b>No</b>"], ["Reminder email", ck.reminded_at ? `Sent ${esc(dateTime(ck.reminded_at))}` : p.profile.news ? "Not yet" : "No: didn't agree to news emails"]])
+            : `<div class="muted small">They haven't chosen a plan to pay for.</div>`}
+        </div>
+      </div>
+      <div class="card stack"><h3 style="margin:0">Plan changes</h3>${miniTable(["When", "From", "To", "Change", "How"], p.plan_changes.map((e) =>
+        [staffWhen(e.created_at), esc(PLAN_NAMES[e.from_tier]), esc(PLAN_NAMES[e.to_tier]), esc(EVENT_NAMES[e.event_type] || e.event_type), esc(e.source)]), "None.")}</div>
+      <div class="card stack"><h3 style="margin:0">Payments</h3>${miniTable(["When", "What", "Plan", "Amount"], p.payments.map((e) =>
+        [staffWhen(e.created_at), e.kind === "refund" ? "Refund" : "Payment", `${esc(PLAN_NAMES[e.tier] || "–")} <span class="muted small">${esc(e.billing_interval || "")}</span>`,
+          `${esc(dollars(e.amount_cents))} ${esc((e.currency || "").toUpperCase())}`]), "No payments.", "num")}</div>
+      <div class="card stack"><h3 style="margin:0">Emails about plans and offers</h3>${miniTable(["When", "Email", "Sent"], p.emails.map((e) =>
+        [staffWhen(e.sent_at), esc(EMAIL_KIND[e.kind] || label(e.kind)), e.failed ? `<span class="chip bad">Didn't send</span>` : "Yes"]), "None.")}</div>`;
+    $("#givePlanBtn", out).addEventListener("click", () => givePlan(p.profile.id, p.profile.display_name, reload));
+  },
+
+  learning(out, p) {
+    const L = p.learning;
+    out.innerHTML = `
+      <div class="card stack"><h3 style="margin:0">Courses</h3>${miniTable(["Course", "Enrolled", "Lessons", "Labs passed", "Project", "Certificate", "Rating"], L.courses.map((c) =>
+        [`<a href="${to.course(c.slug)}">${esc(c.title)}</a>`, esc(shortDate(c.enrolled_at)), `${fmt(c.lessons_done)} of ${fmt(c.lessons_total)}${bar(c.lessons_done, c.lessons_total || 0)}`,
+          `${fmt(c.labs_passed)} of ${fmt(c.labs_total)}`, c.project_passed ? "Passed" : "–", c.certificate ? `<a href="${to.certificate(c.certificate)}">View</a>` : "–", c.rating ? "★".repeat(c.rating) : "–"]), "Not enrolled in any course.")}</div>
+      <div class="card stack"><h3 style="margin:0">Lessons <span class="muted small">(${fmt(L.lessons.length)})</span></h3>${miniTable(["Lesson", "From", "Status", "When"], L.lessons.map((l) =>
+        [esc(l.title), `<span class="small">${esc(l.where)}</span>`, l.status === "completed" ? "Finished" : "Started", staffWhen(l.updated_at)]), "No lessons yet.")}</div>
+      <div class="card stack"><h3 style="margin:0">Quizzes and mock exams <span class="muted small">(${fmt(L.assessments.length)})</span></h3>${miniTable(["Title", "Kind", "With", "Score", "Asked for", "Handed in"], L.assessments.map((a) =>
+        [esc(a.title), a.kind === "exam" ? "Mock exam" : "Quiz", a.companion ? esc(`${a.companion.name} ${a.companion.flag}`) : "–",
+          a.submitted_at ? `${fmt(a.score)} of ${fmt(a.total)} <span class="${a.percent >= 70 ? "" : "muted"}">(${a.percent}%)</span>` : `<span class="muted">Not handed in</span>`,
+          staffWhen(a.created_at), staffWhen(a.submitted_at)]), "None yet.")}</div>
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">Flashcard decks</h3>${miniTable(["Deck", "Cards", "Learned", "Due", "Reviews"], L.decks.map((d) =>
+          [`${esc(d.title)}<div class="muted small">${esc(shortDate(d.created_at))}</div>`, fmt(d.cards), fmt(d.learned), fmt(d.due), `${fmt(d.reviews)} <span class="muted small">(${fmt(d.lapses)} missed)</span>`]), "No decks.")}</div>
+        <div class="card stack"><h3 style="margin:0">Labs and projects handed in</h3>${miniTable(["Course", "Work", "Result", "When"], L.submissions.map((x) =>
+          [esc(x.course), x.item === "project" ? "Project" : `Lab, module ${esc(x.item.slice(4))}`, x.passed ? `Passed${x.score != null ? ` · ${x.score}%` : ""}` : `<span class="muted">Not yet${x.score != null ? ` · ${x.score}%` : ""}</span>`, staffWhen(x.created_at)]), "None.")}</div>
+      </div>
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">Certificates</h3>${miniTable(["For", "Issued"], L.certificates.map((x) =>
+          [`<a href="${to.certificate(x.code)}">${esc(x.title)}</a> <span class="muted small">${esc(x.kind)}</span>`, esc(shortDate(x.issued_at))]), "None yet.")}</div>
+        <div class="card stack"><h3 style="margin:0">Their own paths and study plans</h3>${miniTable(["Path", "Lessons", "Shared", "Made"], L.paths.map((x) =>
+          [esc(x.title), fmt(x.lessons), esc(label(x.status)), esc(shortDate(x.created_at))]), "No paths of their own.")}
+          ${L.study_plans.length ? `<div class="small">${plural(L.study_plans.length, "study plan")}, the latest for ${fmt(L.study_plans[0].weekly_minutes)} minutes a week (${esc(shortDate(L.study_plans[0].created_at))}).</div>` : ""}</div>
+      </div>`;
+  },
+
+  game(out, p) {
+    const g = p.game, cleared = g.levels.filter((l) => l.stars > 0).length;
+    const tile = (value, label_, sub = "") => `<div class="card tile"><div class="big">${value}</div><div class="small">${label_}</div>${sub ? `<div class="muted small">${sub}</div>` : ""}</div>`;
+    out.innerHTML = `
+      <div class="tiles" style="margin:0">
+        ${tile(fmt(g.earned), "points earned", `${fmt(g.spent)} spent on perks`)}
+        ${tile(fmt(g.earned - g.spent), "points to spend")}
+        ${tile(fmt(cleared), "levels cleared", `${fmt(g.levels.reduce((t, l) => t + l.stars, 0))} stars`)}
+        ${tile(`${fmt(g.daily.right)} of ${fmt(g.daily.answered)}`, "daily questions right", g.daily.last ? `last on ${esc(shortDate(g.daily.last))}` : "")}
+      </div>
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">Points by world</h3>${g.by_course.length ? rankBars(g.by_course.map((x) => ({ label: x.label, value: x.points }))) : `<div class="muted small">No points yet.</div>`}</div>
+        <div class="card stack"><h3 style="margin:0">Levels</h3>${miniTable(["World", "Level", "Stars"], g.levels.map((l) => [esc(l.course), fmt(l.module), "★".repeat(l.stars) || "–"]), "No levels cleared.")}</div>
+      </div>
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">Perks bought</h3>${miniTable(["Perk", "Cost", "When", "Used"], g.perks.map((x) =>
+          [esc(x.name) + (x.note ? ` <span class="muted small">${esc(x.note)}</span>` : ""), fmt(x.cost), staffWhen(x.claimed_at), x.used_at ? esc(shortDate(x.used_at)) : "–"]), "None.")}
+          ${g.unlocks.length ? `<div class="small">Modules opened: ${g.unlocks.map((x) => `${esc(x.course)} ${x.module} (until ${esc(shortDate(x.until))})`).join(", ")}</div>` : ""}</div>
+        <div class="card stack"><h3 style="margin:0">Latest points</h3>${miniTable(["For", "Points", "When"], g.recent.map((x) => [esc(x.what), fmt(x.points), staffWhen(x.at)]), "None yet.")}</div>
+      </div>`;
+  },
+
+  chats(out, p) {
+    const id = p.profile.id;
+    out.innerHTML = `<div class="card stack">
+      <p class="small" style="margin:0">Each conversation you open is recorded in the decision log.</p>
+      ${miniTable(["Companion", "Messages", "Remembers", "Started", "Latest", ""], p.conversations.map((t) =>
+        [`<span class="row" style="gap:8px;flex-wrap:nowrap"><img class="avatar" src="/api/companions/${t.companion.id}/avatar" width="32" height="32" alt="" loading="lazy">${esc(t.companion.name)} ${esc(t.companion.flag || "")}</span>`,
+          `${fmt(t.messages)} <span class="muted small">(${fmt(t.from_them)} from them)</span>`, `${plural(t.memories, "fact")}${t.notes ? ` · ${plural(t.notes, "note")}` : ""}`,
+          esc(shortDate(t.first_at)), staffWhen(t.last_at), `<a class="btn" href="${chatHref(id, t.companion.id)}">Read</a>`]), "They haven't chatted with a companion.")}</div>`;
+  },
+
+  ai(out, p) {
+    const a = p.ai, f = p.profile, total = a.days.reduce((t, d) => t + d.requests, 0);
+    const tile = (value, label_, sub = "") => `<div class="card tile"><div class="big">${value}</div><div class="small">${label_}</div>${sub ? `<div class="muted small">${sub}</div>` : ""}</div>`;
+    const away = a.turned_away.reduce((t, r) => t + r.count, 0);
+    out.innerHTML = `
+      <div class="tiles" style="margin:0">
+        ${tile(fmt(p.summary.ai_requests), "AI requests in all", `${fmt(total)} in the last 30 days`)}
+        ${tile(money(p.summary.ai_cost), "estimated cost", "at list prices")}
+        ${tile(`${fmt(f.ai.used)}${f.ai.limit == null ? "" : ` / ${fmt(f.ai.limit)}`}`, "used in the last 24 hours", f.ai.limit == null ? "no limit" : "")}
+        ${tile(fmt(away), "requests turned away", "by their limit or the site's")}
+      </div>
+      <div class="card stack"><div><h3 style="margin:0">AI requests per day</h3><div class="muted small">The last 30 days (UTC), requests that went through.</div></div>
+        ${total ? dayChart(a.days) : `<div class="empty">No AI requests in the last 30 days.</div>`}</div>
+      <div class="card stack"><h3 style="margin:0">What they asked the AI for</h3>${miniTable(["Request", "Requests", "Failed", "Counted", "Tokens", "Est. cost"], a.kinds.map((k) =>
+        [esc(KIND_LABEL[k.kind] || k.kind), fmt(k.requests), fmt(k.failed), fmt(k.units), fmt(k.tokens), money(k.cost)]), "None yet.", "num")}</div>
+      ${a.turned_away.length ? `<div class="card stack"><h3 style="margin:0">Turned away</h3>${miniTable(["Hour (UTC)", "Why", "Requests"], a.turned_away.map((r) =>
+        [esc(r.hour.replace("T", " ")), r.reason === "site" ? "The site's ceiling" : "Their allowance", fmt(r.count)]), "")}</div>` : ""}`;
+    if (total) wireDayChart(out, a.days);
+  },
+
+  community(out, p) {
+    const c = p.community, comp = (x) => (x ? `<a href="${to.companion(x)}">${esc(x.name)} ${esc(x.flag || "")}</a>` : "A companion");
+    out.innerHTML = `
+      <div class="card stack"><h3 style="margin:0">Companions they designed</h3>${miniTable(["Companion", "Shared", "Followers", "Posts", "Reports", "Made"], c.designed.map((x) =>
+        [comp(x), x.removed ? `<span class="chip bad">Removed</span>` : x.hidden ? "Hidden after reports" : yesNo(x.is_public), fmt(x.followers), fmt(x.posts), fmt(x.reports), esc(shortDate(x.created_at))]), "None.")}</div>
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">Follows</h3>${c.follows.length ? `<div class="chips-row">${c.follows.map((x) => `<span class="chip">${comp(x.companion)}</span>`).join("")}</div>` : `<div class="muted small">No one.</div>`}
+          <h3 style="margin:8px 0 0">Reactions to posts</h3>${c.post_reactions.length ? `<div class="chips-row">${c.post_reactions.map((r) => `<span class="chip">${esc(label(r.kind))}: ${fmt(r.n)}</span>`).join("")}</div>` : `<div class="muted small">None.</div>`}
+          <h3 style="margin:8px 0 0">Guides read in full</h3>${c.guides_read.length ? `<div class="chips-row">${c.guides_read.map((g) => `<span class="chip">${esc(g.month)}: ${fmt(g.n)}</span>`).join("")}</div>` : `<div class="muted small">None counted (only plans with a monthly limit count them).</div>`}</div>
+        <div class="card stack"><h3 style="margin:0">Invites</h3>${factList([["Invited by", c.invited_by ? personLink(c.invited_by.id, c.invited_by.display_name) : ""],
+          ["Free months earned", `${fmt(c.rewards.length)} (${fmt(c.rewards.filter((r) => r.claimed_at).length)} claimed)`]])}
+          ${miniTable(["Friend", "Invited", "Confirmed", "Subscribed"], c.friends_invited.map((x) =>
+            [personLink(x.id, x.display_name || "Deleted account"), esc(shortDate(x.created_at)), x.qualified_at ? esc(shortDate(x.qualified_at)) : "–", x.subscribed_at ? esc(shortDate(x.subscribed_at)) : "–"]), "They haven't invited anyone.")}</div>
+      </div>
+      <div class="two-col">
+        <div class="card stack"><h3 style="margin:0">Reports, appeals and blocks</h3>
+          ${miniTable(["Reported", "Why", "When"], c.reports_made.map((r) => [comp(r.companion), esc(label(r.reason)), staffWhen(r.created_at)]), "No reports made.")}
+          ${miniTable(["Appealed", "Status", "When"], c.appeals.map((a) => [comp(a.companion), esc(label(a.status)), staffWhen(a.created_at)]), "No appeals.")}
+          ${c.blocked.length ? `<div class="small">Blocked: ${c.blocked.map((b) => personLink(b.id, b.display_name)).join(", ")}</div>` : ""}</div>
+        <div class="card stack"><h3 style="margin:0">Notices sent to them</h3>${miniTable(["When", "Notice", "Read"], c.notices.map((n) =>
+          [staffWhen(n.created_at), esc(n.text), n.read_at ? "Yes" : "No"]), "None.")}</div>
+      </div>`;
+  },
+
+  async activity(out, p) {
+    const id = p.profile.id;
+    out.innerHTML = `<div class="card stack"><p class="small muted" style="margin:0">Everything they did, newest first. Chats and Game Mode are one line per day.</p>
+      <ol class="timeline" id="tl"></ol><div class="row" style="justify-content:center"><button type="button" class="btn ghost" id="tlMore" hidden>Show older</button></div></div>`;
+    let last = null, lastDay = "";
+    const load = async () => {
+      let d;
+      try { d = await api(`/api/staff/people/${id}/activity${last ? `?before=${encodeURIComponent(last)}` : ""}`); }
+      catch (err) { if (!(err instanceof StaleView)) toast(err.message); return; }
+      const tl = $("#tl", out);
+      if (!tl) return;
+      let html = "";
+      for (const e of d.events) {
+        const day = new Date(e.at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+        if (day !== lastDay) { html += `<li class="tl-day">${esc(day)}</li>`; lastDay = day; }
+        html += `<li><span class="tl-icon" aria-hidden="true">${EVENT_ICON[e.kind] || "•"}</span><div><div>${esc(e.text)}${e.companion_id ? ` · <a href="${chatHref(id, e.companion_id)}">Read</a>` : ""}</div>
+          <div class="muted small">${esc(new Date(e.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}${e.detail ? ` · ${esc(e.detail)}` : ""}</div></div></li>`;
+      }
+      tl.insertAdjacentHTML("beforeend", html || (last ? "" : `<li class="muted">Nothing yet.</li>`));
+      if (d.events.length) last = d.events.at(-1).at;
+      $("#tlMore", out).hidden = !d.more;
+    };
+    $("#tlMore", out).addEventListener("click", load);
+    await load();
+  },
+};
+
+/* One conversation, as both sides wrote it, with what the companion remembers. Opening it is in the decision log. */
+async function viewStaffChat(m) {
+  if (state.me.role !== "admin") { navigate("/staff", { replace: true }); return; }
+  const [, id, cid] = m;
+  const main = shell("staff", `<div class="stack" id="chatPage"><div class="card empty">Loading…</div></div>`);
+  const root = $("#chatPage", main);
+  let t;
+  try { t = await api(`/api/staff/people/${id}/chats/${cid}`); }
+  catch (err) { if (!(err instanceof StaleView)) root.innerHTML = `<div class="card empty">${esc(err.message)}</div><a href="${personHref(id)}" class="small">← Back</a>`; return; }
+  const who = t.person, c = t.companion;
+  document.title = `${who.display_name} and ${c.name} · Staff · AI Every Time`;
+  root.innerHTML = `
+    <div class="row spread"><a href="${personHref(who.id)}#chats" class="small">← ${esc(who.display_name)}</a><a href="/staff/conversations" class="small">All conversations</a></div>
+    <div class="card row" style="gap:14px;flex-wrap:nowrap">
+      <img class="avatar" src="/api/companions/${c.id}/avatar" width="56" height="56" alt="">
+      <div style="min-width:0"><h1 style="margin:0;font-size:22px">${personLink(who.id, who.display_name)} and ${esc(c.name)} ${esc(c.flag)}</h1>
+        <div class="muted small">${plural(t.counts.messages, "message")}, ${fmt(t.counts.from_them)} from ${esc(who.display_name)} · ${esc(shortDate(t.counts.first_at))} to ${esc(shortDate(t.counts.last_at))}</div></div>
+    </div>
+    <div class="card small privacy-note">This is a private conversation. Opening it is recorded in the decision log, with your name.</div>
+    <div class="chat-layout">
+      <div class="card stack"><div class="row" style="justify-content:center"><button type="button" class="btn ghost" id="earlier" ${t.more ? "" : "hidden"}>Show earlier messages</button></div>
+        <div class="staff-log" id="slog"></div></div>
+      <div class="stack">
+        <div class="card stack"><h3 style="margin:0">What ${esc(c.name)} remembers about ${esc(who.display_name)}</h3>
+          ${t.memories.length ? `<ul class="small" style="margin:0;padding-left:18px">${t.memories.map((x) => `<li>${esc(x.fact)} <span class="muted">(${esc(shortDate(x.created_at))})</span></li>`).join("")}</ul>` : `<div class="muted small">Nothing yet.</div>`}</div>
+        ${t.notes.length ? `<div class="card stack"><h3 style="margin:0">Notes ${esc(c.name)} sent unasked</h3>${t.notes.map((n) => `<div class="small"><b>${n.kind === "email" ? "Email" : "Note"} · ${esc(shortDate(n.created_at))}</b>${n.accepted_at ? " · they replied" : ""}<div class="prose">${md(n.body)}</div></div>`).join("")}</div>` : ""}
+        <div class="card stack"><h3 style="margin:0">Their conversations</h3>${t.others.map((o) => `<a class="row small" style="gap:8px" href="${chatHref(who.id, o.companion_id)}">
+          ${o.companion_id === c.id ? "<b>" : ""}${esc(o.companion?.name || "A companion")} ${esc(o.companion?.flag || "")}${o.companion_id === c.id ? "</b>" : ""} <span class="muted">${plural(o.messages, "message")}</span></a>`).join("")}</div>
+      </div>
+    </div>`;
+  const log = $("#slog", root);
+  let oldest = null, firstDay = null;
+  const bubbles = (messages) => {
+    let html = "", day = null;
+    for (const msg of messages) {
+      const d = new Date(msg.created_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+      if (d !== day) { html += `<div class="day-sep">${esc(d)}</div>`; day = d; }
+      const body = msg.role === "assistant" ? `<div class="prose">${md(msg.content)}</div>` : esc(msg.content).replace(/\n/g, "<br>");
+      html += `<div class="msg ${msg.role}${msg.reaction ? " reacted" : ""}">${msg.post ? `<div class="small muted">About “${esc(msg.post)}”</div>` : ""}${body}
+        ${msg.reaction ? `<span class="reaction">${esc(msg.reaction)}</span>` : ""}</div>
+        <div class="msg-when ${msg.role}">${msg.role === "user" ? esc(who.display_name) : esc(c.name)} · ${esc(new Date(msg.created_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</div>`;
+    }
+    return { html, first: messages.length ? new Date(messages[0].created_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : null };
+  };
+  const first = bubbles(t.messages);
+  log.innerHTML = first.html;
+  firstDay = first.first;
+  oldest = t.messages[0]?.id;
+  log.scrollTop = log.scrollHeight;
+  $("#earlier", root).addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    let more;
+    try { more = await api(`/api/staff/people/${who.id}/chats/${c.id}?before=${oldest}`); }
+    catch (err) { b.disabled = false; if (!(err instanceof StaleView)) toast(err.message); return; }
+    const height = log.scrollHeight, older = bubbles(more.messages);
+    // The day already shown at the top is said once, above the older messages that end on it.
+    if (older.html && firstDay) {
+      const sep = log.querySelector(".day-sep");
+      if (sep && sep.textContent === new Date(more.messages.at(-1).created_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })) sep.remove();
+    }
+    log.insertAdjacentHTML("afterbegin", older.html);
+    firstDay = older.first || firstDay;
+    log.scrollTop += log.scrollHeight - height;
+    oldest = more.messages[0]?.id ?? oldest;
+    b.disabled = false;
+    b.hidden = !more.more;
+  });
 }
 
 /* ------------------------------------------------------------------ courses */
@@ -5769,12 +6277,15 @@ async function staffAnalytics(body, m) {
       `<button class="btn ${n === days ? "on" : ""}" data-days="${n}">Last ${n} days</button>`).join("")}</div>
       <span class="muted small">Updated ${esc(timeAgo(a.generated_at))}${a.paywall ? "" : " · The paywall is off, so plans don't limit anyone yet"}</span></div>
     <div class="tiles">
-      ${tile(fmt(o.users), "learners", `${fmt(o.new_users)} new in this period`)}
-      ${tile(fmt(o.paying), "paying members", `${fmt(o.trialing)} on a free trial · ${fmt(o.given_plans)} with a given plan`)}
-      ${tile(usd(o.mrr), "monthly recurring revenue", "yearly plans counted as a twelfth")}
-      ${tile(usd(o.revenue), "revenue in this period", `${usd(o.revenue_all_time)} since payments started here`)}
-      ${tile(fmt(o.checkouts_unfinished), "checkouts not finished", "chose a plan but didn't pay")}
-      ${tile(fmt(o.active_learners), "learners who studied", `in the last ${days} days`)}
+      ${drillTile(fmt(o.users), "learners", "everyone, the newest first", { metric: "everyone" })}
+      ${drillTile(fmt(o.new_users), "new learners", `in the last ${days} days`, { metric: "joined", days })}
+      ${drillTile(fmt(o.paying), "paying members", `${fmt(o.trialing)} on a free trial · ${fmt(o.given_plans)} with a given plan`, { metric: "paying" })}
+      ${drillTile(usd(o.mrr), "monthly recurring revenue", "yearly plans counted as a twelfth", { metric: "paying" })}
+      ${drillTile(usd(o.revenue), "revenue in this period", `${usd(o.revenue_all_time)} since payments started here`, { metric: "payments", days })}
+      ${linkTile(fmt(o.checkouts_unfinished), "checkouts not finished", "chose a plan but didn't pay", "/staff/checkouts")}
+      ${drillTile(fmt(o.active_learners), "learners who studied", `in the last ${days} days`, { metric: "active", days })}
+      ${o.trialing ? drillTile(fmt(o.trialing), "on a free trial", "now", { metric: "trialing" }) : ""}
+      ${o.given_plans ? drillTile(fmt(o.given_plans), "with a given plan", "or a referral reward", { metric: "given" }) : ""}
     </div>
     <div class="two-col">
       ${chart("chUsers", "New learners", "Accounts made each day (UTC days).", a.growth, (p) => p.new,
@@ -5786,7 +6297,7 @@ async function staffAnalytics(body, m) {
     <div class="two-col">
       <div class="card stack"><div><h3 style="margin:0">Members on each paid plan</h3>
         <div class="muted small">The plan each learner can use now, paid for or given. ${fmt(free.users)} ${free.users === 1 ? "learner is" : "learners are"} on the free plan.</div></div>
-        ${paidTiers.some((t) => t.users) ? rankBars(paidTiers.map((t) => ({ label: t.name, value: t.users }))) : `<div class="empty">No one is on a paid plan yet.</div>`}
+        ${paidTiers.some((t) => t.users) ? rankBars(paidTiers.map((t) => ({ label: t.name, value: t.users, drill: { metric: "plan", key: t.tier } }))) : `<div class="empty">No one is on a paid plan yet.</div>`}
         <div class="row small">${Object.entries(s.statuses).map(([k, n]) => `<span class="chip">${esc(STATUS_TEXT[k] || k)}: ${fmt(n)}</span>`).join("")}
           <span class="chip">Monthly: ${fmt(s.intervals.monthly)}</span><span class="chip">Yearly: ${fmt(s.intervals.yearly)}</span></div>
       </div>
@@ -5795,7 +6306,7 @@ async function staffAnalytics(body, m) {
           : `<div class="empty">No payments in this period.</div>`}
       </div>
     </div>
-    <div class="tiles">${Object.entries(EVENT_NAMES).map(([k, name]) => tile(fmt(s.period[k]), name.toLowerCase(), `in the last ${days} days`)).join("")}</div>
+    <div class="tiles">${Object.entries(EVENT_NAMES).map(([k, name]) => drillTile(fmt(s.period[k]), name.toLowerCase(), `in the last ${days} days`, { metric: "event", key: k, days })).join("")}</div>
     ${chart("chEvents", "Plan changes", "New plans, upgrades, downgrades, cancellations and returns, each day.", eventDays, (p) => p.n,
       { describe: (p) => [plural(p.n, "plan change"), `${longDay(p.day)} · ${Object.entries(EVENT_NAMES).filter(([k]) => p[k]).map(([k, n]) => `${n.toLowerCase()}: ${p[k]}`).join(", ") || "none"}`] })}
     <div class="two-col">
@@ -5805,43 +6316,44 @@ async function staffAnalytics(body, m) {
         </tbody></table></div>` : `<div class="empty">No changes in this period.</div>`}</div>
       <div class="card stack"><h3 style="margin:0">Latest plan changes</h3>
         ${s.recent.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Learner</th><th>Change</th></tr></thead><tbody>
-          ${s.recent.map((e) => `<tr><td class="muted small">${esc(timeAgo(e.when))}</td><td>${esc(e.name)}</td><td class="small">${esc(PLAN_NAMES[e.from])} → ${esc(PLAN_NAMES[e.to])}
+          ${s.recent.map((e) => `<tr><td class="muted small">${esc(timeAgo(e.when))}</td><td>${personLink(e.user_id, e.name)}</td><td class="small">${esc(PLAN_NAMES[e.from])} → ${esc(PLAN_NAMES[e.to])}
             <span class="muted">(${esc({ import: "old site", stripe: "Stripe", admin: "given by an admin", referral: "referral reward" }[e.source] || e.source)})</span></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">None yet.</div>`}</div>
     </div>
     <div class="card stack"><h3 style="margin:0">Latest payments</h3>
       ${a.revenue.recent.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Learner</th><th>Plan</th><th class="num">Amount</th></tr></thead><tbody>
-        ${a.revenue.recent.map((r) => `<tr><td class="muted small">${esc(timeAgo(r.when))}</td><td>${esc(r.name)} <span class="muted small">${esc(r.email)}</span></td>
+        ${a.revenue.recent.map((r) => `<tr><td class="muted small">${esc(timeAgo(r.when))}</td><td>${personLink(r.user_id, r.name)} <span class="muted small">${esc(r.email)}</span></td>
           <td>${esc(PLAN_NAMES[r.tier] || "–")}${r.interval ? ` <span class="muted small">${esc(r.interval)}</span>` : ""}</td>
           <td class="num">${r.kind === "refund" ? "Refund " : ""}${esc(dollars(r.amount))} ${esc((r.currency || "").toUpperCase())}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="empty">No payments yet. They appear here as Stripe reports them.</div>`}</div>
     <h2 class="section">Conversations</h2>
     <div class="tiles">
-      ${tile(fmt(conv.threads), "conversations", "a learner and a companion")}
-      ${tile(fmt(conv.messages), "messages in all", "learners' and companions'")}
-      ${tile(fmt(conv.messages_in_period), "questions asked", `in the last ${days} days`)}
-      ${tile(fmt(conv.learners_in_period), "learners chatting", `in the last ${days} days`)}
+      ${linkTile(fmt(conv.threads), "conversations", "a learner and a companion: open to read", "/staff/conversations")}
+      ${linkTile(fmt(conv.messages), "messages in all", "learners' and companions'", "/staff/conversations")}
+      ${drillTile(fmt(conv.messages_in_period), "questions asked", `in the last ${days} days`, { metric: "chatting", days })}
+      ${drillTile(fmt(conv.learners_in_period), "learners chatting", `in the last ${days} days`, { metric: "chatting", days })}
     </div>
     <div class="two-col">
-      ${chart("chMessages", "Questions asked", "Learners' messages to companions each day. What they wrote isn't shown here.", conv.days, (p) => p.messages,
+      ${chart("chMessages", "Questions asked", "Learners' messages to companions each day. Read them on the Conversations tab.", conv.days, (p) => p.messages,
         { describe: (p) => [plural(p.messages, "question"), longDay(p.day)] })}
       <div class="card stack"><div><h3 style="margin:0">Companions asked the most</h3><div class="muted small">In this period.</div></div>
-        ${conv.top_companions.length ? rankBars(conv.top_companions.map((c) => ({ label: `${c.name} ${c.flag || ""}`, value: c.messages }))) : `<div class="empty">No conversations in this period.</div>`}</div>
+        ${conv.top_companions.length ? rankBars(conv.top_companions.map((c) => ({ label: `${c.name} ${c.flag || ""}`, value: c.messages, drill: { metric: "companion", key: c.id, days } }))) : `<div class="empty">No conversations in this period.</div>`}</div>
     </div>
     <h2 class="section">Referrals, email and the move from the old site</h2>
     <div class="tiles">
-      ${tile(fmt(ref.invites), "friends invited", `${fmt(ref.counted)} confirmed · ${fmt(ref.subscribed)} subscribed`)}
-      ${tile(fmt(ref.rewards_earned), "free months earned", `${fmt(ref.rewards_claimed)} claimed`)}
-      ${tile(fmt(a.email.agreed_to_news), "agreed to news and offers", Object.entries(a.email.sent).map(([k, n]) => `${fmt(n)} ${k.replace("_", " ")}`).join(" · ") || "no emails sent in this period")}
-      ${tile(fmt(a.imported.accounts), "accounts from the old site", `${fmt(a.imported.signed_in_here)} have signed in here · ${fmt(a.imported.without_password)} need to set a password`)}
+      ${drillTile(fmt(ref.invites), "friends invited", `${fmt(ref.counted)} confirmed · ${fmt(ref.subscribed)} subscribed`, { metric: "referrers", days })}
+      ${drillTile(fmt(ref.rewards_earned), "free months earned", `${fmt(ref.rewards_claimed)} claimed`, { metric: "referrers", days })}
+      ${drillTile(fmt(a.email.agreed_to_news), "agreed to news and offers", Object.entries(a.email.sent).map(([k, n]) => `${fmt(n)} ${k.replace("_", " ")}`).join(" · ") || "no emails sent in this period", { metric: "news" })}
+      ${drillTile(fmt(a.imported.accounts), "accounts from the old site", `${fmt(a.imported.signed_in_here)} have signed in here · ${fmt(a.imported.without_password)} need to set a password`, { metric: "imported" })}
     </div>
-    ${ref.top.length ? `<div class="card stack"><h3 style="margin:0">Top inviters</h3>${rankBars(ref.top.map((t) => ({ label: t.name, value: t.counted })))}</div>` : ""}
+    ${ref.top.length ? `<div class="card stack"><h3 style="margin:0">Top inviters</h3>${rankBars(ref.top.map((t) => ({ label: t.name, value: t.counted, href: personHref(t.id) })))}</div>` : ""}
     <div class="card stack"><h3 style="margin:0">Where new learners came from</h3>
-      ${Object.keys(a.email.signups_by_source).length ? rankBars(Object.entries(a.email.signups_by_source).map(([k, n]) => ({ label: k === "old-site" ? "old site" : k, value: n })))
+      ${Object.keys(a.email.signups_by_source).length ? rankBars(Object.entries(a.email.signups_by_source).map(([k, n]) => ({ label: k === "old-site" ? "old site" : k, value: n, drill: { metric: "source", key: k, days } })))
         : `<div class="empty">No sign-ups in this period.</div>`}</div>`;
   for (const [id, points, describe] of charts) {
     const el = $(`#${id} .colchart`, body);
     if (el) wireSeries(el, points, describe);
   }
+  wireDrills(body);
   $$("[data-days]", body).forEach((b) => b.addEventListener("click", () => {
     state.analyticsDays = +b.dataset.days;
     body.style.opacity = ".6";  // the old numbers stay while the new ones load
