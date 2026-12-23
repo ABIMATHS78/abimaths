@@ -90,6 +90,15 @@ def courses_for(slug, expertise):
     return picked[:5]
 
 
+def gender_of(p) -> str:
+    bio = f" {p.bio.lower()} "
+    she = len(re.findall(r"\b(she|her|hers|herself)\b", bio))
+    he = len(re.findall(r"\b(he|him|his|himself)\b", bio))
+    if she != he:
+        return "f" if she > he else "m"
+    return "f" if p.voice.pitch > 1 else "m"
+
+
 people, used = {}, set()
 for slug, s in STARTERS.items():
     p, a = s.persona, s.persona.avatar
@@ -111,6 +120,10 @@ for slug, s in STARTERS.items():
         "spec": {"skin": a.skin, "style": a.hair_style, "hair": a.hair_color, "accessory": a.accessory,
                  "accessoryColour": a.accessory_color, "colours": [a.background, a.shirt]},
         "courses": cs, "real": s.real_person,
+        # How they sound when the page reads their lines aloud: their profile's accent, rate and pitch, and whether the
+        # browser should pick a woman's or a man's voice (the bio's pronouns; where it has none, the pitch, which is
+        # above 1 for the companions written as women).
+        "voice": {"lang": p.voice.lang, "rate": p.voice.rate, "pitch": p.voice.pitch, "gender": gender_of(p)},
     }
 missing = [k for k, v in people.items() if not v["city"]]
 data = {"people": people, "courses": {c: COURSES[c] for c in sorted(used)}}

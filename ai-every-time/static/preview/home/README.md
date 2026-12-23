@@ -21,6 +21,10 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - `live/companions.json`: all 101 companions, built by `scripts/preview_home/build_people.py` from `app/starter_companions.py`
     and `app/course_data/`. Each has a role, place, expertise, signature phrase and drawn look, and five courses: the ones they
     teach first, then courses for their expertise.
+  - The voice (`live/app.js`): what the companion says in its bubble is read aloud with the browser's own speech, a
+    woman's or a man's voice to match the companion (`companions.json`: `voice.gender`, from the bio's pronouns, else
+    the profile's pitch), at their accent, rate and pitch. It starts at the visitor's first tap, click or key (browsers
+    allow sound only then); the speaker button in the top bar mutes it, and the choice is remembered.
   - `live/lane.js`: Game Mode along the foot of the hero. The learner from Learning City runs across, jumping book
     stacks and catching sparks, with the chosen companion flying after them, and a bubbling balloon links to /game.
     The figures are drawn the way `static/game/play.html` draws them.

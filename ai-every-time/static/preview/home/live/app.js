@@ -136,7 +136,63 @@ function armPose(i) {
   a.now = { ...p };
   return p;
 }
-function say(text, hold = 2.6) { S.bubble = { text, at: t, until: t + .1 + text.length * .028 + hold }; S.grinUntil = Math.max(S.grinUntil, t + Math.min(2.4, text.length * .028 + 1)); }
+function say(text, hold = 2.6) { S.bubble = { text, at: t, until: t + .1 + text.length * .028 + hold }; S.grinUntil = Math.max(S.grinUntil, t + Math.min(2.4, text.length * .028 + 1)); voice.say(text); }
+
+/* ------------------------------------------------------------------- the voice
+   What the companion says is read aloud too, in the browser's own speech, with a woman's or a man's voice to match
+   the companion (companions.json: voice.gender) and their accent, rate and pitch where the device has a voice for it.
+   Browsers only allow sound after the visitor has touched the page, so it starts at their first tap, click or key;
+   the speaker button in the top bar turns it off and on, and the choice is remembered. */
+const voice = (() => {
+  const ok = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+  const KEY = "aiet-home-sound";
+  let on = (() => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } })();
+  let unlocked = false, pending = "";
+  const FEMALE = /female|woman|samantha|karen|moira|tessa|victoria|fiona|serena|allison|\bava\b|susan|zira|aria|jenny|hazel|libby|sonia|natasha|clara|emma|joanna|kimberly|salli|\bivy\b|kendra|nicole|veena|isha|heera|catherine|\bsara\b|martha|\bkate\b|amy|olivia|ellie|\bmia\b|leah|abeo|ezinne|imani|asilia|yaa|rosa|google us english$/i;
+  const MALE = /\bmale\b|\bman\b|daniel|\balex\b|\bfred\b|oliver|rishi|aaron|arthur|gordon|\blee\b|\btom\b|thomas|david|\bmark\b|\bguy\b|ryan|george|james|william|brian|matthew|ravi|prabhat|eric|roger|steffan|christopher|andrew|brandon|liam|connor|luke|chilemba|elimu|kofi|google uk english male/i;
+  const genderOf = (v) => (/female/i.test(v.name) ? "f" : /\bmale\b/i.test(v.name) ? "m" : FEMALE.test(v.name) ? "f" : MALE.test(v.name) ? "m" : "");
+  const pick = (want) => {
+    const all = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+    let best = null, score = -1;
+    for (const v of all) {
+      const g = genderOf(v);
+      const sc = (g === want.gender ? 10 : g ? -10 : 0) + (v.lang.replace("_", "-") === want.lang ? 3 : 0) + (/natural|neural|online|google|premium|enhanced/i.test(v.name) ? 1 : 0);
+      if (sc > score) { score = sc; best = v; }
+    }
+    return { v: best, matched: best && genderOf(best) === want.gender };
+  };
+  const speak = (text) => {
+    if (!ok || !on || !unlocked || !text) return;
+    const want = PEOPLE[S.cur]?.voice || { lang: "en-GB", rate: 1, pitch: 1, gender: "f" };
+    const { v, matched } = pick(want);
+    const u = new SpeechSynthesisUtterance(text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ""));
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = want.lang;
+    u.rate = clamp(want.rate || 1, .8, 1.2);
+    // their own pitch; and where the device has no voice of the right kind, the pitch carries it
+    u.pitch = clamp((want.pitch || 1) * (matched ? 1 : want.gender === "f" ? 1.3 : .72), 0, 2);
+    u.onstart = () => { S.speaking = true; };
+    u.onend = u.onerror = () => { S.speaking = false; };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+  const button = $("#sound");
+  const show = () => { button.setAttribute("aria-pressed", String(on)); button.title = on ? "Sound on: tap to mute" : "Sound off: tap to hear your companion"; button.classList.toggle("off", !on); };
+  if (!ok) button.hidden = true; else show();
+  button.addEventListener("click", (e) => {
+    e.stopPropagation(); on = !on; unlocked = true; show();
+    try { localStorage.setItem(KEY, on ? "on" : "off"); } catch {}
+    if (!on) { speechSynthesis.cancel(); S.speaking = false; } else speak(S.bubble && t < S.bubble.until ? S.bubble.text : `Hi, I'm ${first(S.cur)}!`);
+  });
+  // the first touch of the page lets the voice start: say what's in the bubble now, if anything
+  const unlock = (e) => {
+    if (unlocked || e.target?.closest?.("#sound")) return;
+    unlocked = true;
+    if (S.bubble && t < S.bubble.until) speak(S.bubble.text);
+  };
+  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, unlock, { capture: true, passive: true });
+  if (ok) speechSynthesis.getVoices(); // starts the list loading in browsers that fill it later
+  return { say: speak };
+})();
 function act() { S.lastAct = t; }
 function hint(step, text) { if (S.hintStep < step) { S.hintStep = step; $("#hintText").textContent = text; } }
 
@@ -319,7 +375,8 @@ function frame(now) {
   if (t > S.nextBlink) { S.blinkAt = t; S.nextBlink = t + 2.2 + Math.random() * 3.2; }
   const blink = clamp(1 - Math.abs(t - S.blinkAt - .08) / .08);
   const b = S.bubble, typing = b && t < b.at + .1 + b.text.length * .028;
-  const talk = typing ? .45 + .55 * Math.abs(Math.sin(t * 15)) : 0;
+  if (S.speaking && b) b.until = Math.max(b.until, t + .5);
+  const talk = typing || S.speaking ? .45 + .55 * Math.abs(Math.sin(t * 15)) : 0;
   const grin = t < S.grinUntil;
   ch.update({
     yaw: yawH, pitch: pitH, roll: Math.sin(t * 1.3) * .03 + (grin ? .04 * Math.sin(t * 5) : 0),
