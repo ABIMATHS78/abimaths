@@ -244,11 +244,16 @@ def post_view(user_id: int, post_id: int) -> dict | None:
 
 
 def find_post(ref: str) -> dict | None:
-    """A post by its slug, as its page's address has it, or by its id, as addresses before slugs did."""
+    """A post by its slug, as its page's address has it, or by its id, as addresses before slugs did. An address
+    naming a starter taken off the site ("…-by-gbenga") finds the post under the name of the one that replaced it."""
     with db.connect() as conn:
         found = paths.as_id(ref)
         row = (conn.execute("SELECT * FROM posts WHERE id = ?", (found,)) if found is not None
                else conn.execute("SELECT * FROM posts WHERE slug = ?", (ref,))).fetchone()
+        if row is None and found is None:
+            for was, now in companions.replaced_bylines().items():
+                if was in ref and (row := conn.execute("SELECT * FROM posts WHERE slug = ?", (ref.replace(was, now),)).fetchone()):
+                    break
     return _post(row) if row else None
 
 

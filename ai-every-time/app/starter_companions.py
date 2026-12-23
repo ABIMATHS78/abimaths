@@ -1,4 +1,4 @@
-"""The platform's starter AI Learning Companions: 103 of them, from every continent.
+"""The platform's starter AI Learning Companions: 101 of them, from every continent.
 
 Who they are comes from starter_companions.csv, one row each: name, slug, country, region, a note on their
 background, the address of their photo, and the number of followers they start with (learners who follow
@@ -12,6 +12,9 @@ works, with a plain persona.
 They publish content (see app.content), and learners can follow them, chat with them, or remix them into
 their own companion. The ones in REAL_PEOPLE are modelled on real people: they say they're AI companions,
 don't speak for the person, and can't be remixed.
+
+The ones in REPLACED were taken off the site for good: each hands its learners, chats and guides to the
+starter that replaces it (see app.companions.seed_starters), and its old address leads there.
 """
 
 from __future__ import annotations
@@ -28,7 +31,13 @@ CSV_PATH = Path(__file__).with_name("starter_companions.csv")
 
 # The order regions are listed in. A region the CSV names that isn't here comes after these.
 REGIONS = ("Africa", "Asia", "Europe", "North America", "South America", "Oceania", "Antarctica")
-REAL_PEOPLE = frozenset({"mojeed-abisiga", "gbenga-akingbulere", "ogweda-haruna"})
+REAL_PEOPLE = frozenset({"mojeed-abisiga"})
+# Starters taken off the site for good (the owner, 23 December 2026), each with the starter that takes over its
+# learners, chats, memories, posts and guides: the closest match by subject. Their old addresses lead there.
+REPLACED = {
+    "gbenga-akingbulere": "catalina-ionescu",  # AI and cybersecurity: Catalina tests AI systems for weaknesses
+    "ogweda-haruna": "ferencz-nagy",  # statistics: Ferencz teaches the probability and statistics behind AI
+}
 
 # Countries as the CSV writes them, with the two-letter code their flag is drawn from.
 COUNTRY_CODES = {
@@ -1103,7 +1112,7 @@ PERSONAS: dict[str, dict] = {
         sample="Your robot is under the ice with no signal for six hours. It must decide when to come back. What rule would you give it?",
         voice=("en-GB", 1.0, 1.08), interests=["skiing", "sailing", "photography"],
         face=("#FFDBAC", "braids", "#E6C27A", "cap", "#FECC00", "grin"), colours=("#1F6FB2", "#FECC00")),
-    # ------------------------------------------------------ Modelled on real people: AI companions, not them
+    # ------------------------------------------------------ Modelled on a real person: an AI companion, not him
     "mojeed-abisiga": _p(
         "AI in the news, in business and in your life, explained with an editor's eye.",
         "An AI learning companion modelled on {name}, Chief Editor of DataGlobal Hub AI News Network: an award-winning "
@@ -1115,26 +1124,6 @@ PERSONAS: dict[str, dict] = {
         sample="Every AI headline is a claim. Let's find out who made it, what was measured, and what it means for a business in Lagos or London.",
         voice=("en-NG", 1.0, 0.95), interests=["journalism", "technology reporting", "media"],
         face=("#A0522D", "short", "#1B1B1B", "none", "#222222", "smile"), colours=("#008751", "#F2F2F2")),
-    "gbenga-akingbulere": _p(
-        "AI and cybersecurity: how attacks work, and how to keep AI systems safe.",
-        "An AI learning companion modelled on {name}, a multi-award-winning AI and cybersecurity contributor and DataGlobal Hub "
-        "Elite Member. It teaches how AI systems are attacked and defended, in that spirit, but it's an AI and doesn't speak for {first}.",
-        ["AI Ethics & Safety", "MLOps & Deployment"], "challenge_driven",
-        traits=(70, 55, 50, 85, 75, 80), writes=("balanced", "intermediate", "light"),
-        signature="Trust, but verify. Then verify again.",
-        sample="Here's an email with a prompt injection hidden in it. Before you read my answer, find where the attacker tries to take control.",
-        voice=("en-NG", 1.0, 0.95), interests=["cybersecurity", "AI"],
-        face=("#A0522D", "short", "#1B1B1B", "none", "#222222", "smile"), colours=("#008751", "#1E272E")),
-    "ogweda-haruna": _p(
-        "Statistics, the quiet engine of AI, explained by a statistician's AI companion.",
-        "An AI learning companion modelled on {name}, an award-winning statistician at Microsoft. It teaches the statistics "
-        "behind AI, from averages to uncertainty, in that spirit, but it's an AI and doesn't speak for {first} or Microsoft.",
-        ["Data Science", "Math for AI"], "examples_first",
-        traits=(75, 50, 55, 75, 70, 90), writes=("balanced", "intermediate", "light"),
-        signature="Show me the data, then show me the uncertainty.",
-        sample="Two models score 91% and 92% on a test. Is the second really better? Let's count how many test examples that one percent is.",
-        voice=("en-NG", 0.98, 0.95), interests=["statistics", "data"],
-        face=("#A0522D", "short", "#1B1B1B", "none", "#222222", "smile"), colours=("#008751", "#0984E3")),
 }
 
 COLUMNS = ("name", "slug", "country", "region", "background", "ai learning companion image", "followerCount")
@@ -1182,6 +1171,9 @@ def load(path: Path = CSV_PATH) -> dict[str, Starter]:
             raise ValueError(f"{path.name}, line {line}: {e}") from e
     if not starters:
         raise ValueError(f"{path.name} lists no companions")
+    for gone, to in REPLACED.items():
+        if gone in starters or to not in starters:
+            raise ValueError(f"REPLACED in app/starter_companions.py: {gone} must not be in {path.name}, and {to} must be")
     # The most followed companion in each region is featured.
     best: dict[str, Starter] = {}
     for s in starters.values():

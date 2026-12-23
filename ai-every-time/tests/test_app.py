@@ -26,7 +26,7 @@ def test_starters_seeded_with_content(client):
     signup(client)
     companions = client.get("/api/companions").json()
     starters = [c for c in companions if c["is_starter"]]
-    assert len(starters) == 103
+    assert len(starters) == 101
     assert {c["persona"]["country"] for c in starters} >= {"Nigeria", "Japan", "Brazil", "India", "Fiji"}
     for c in starters:  # the drawn face behind each photo
         assert client.get(f"/api/companions/{c['id']}/avatar.svg?face=1").text.startswith("<svg")

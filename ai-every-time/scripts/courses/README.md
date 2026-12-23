@@ -161,8 +161,8 @@ for a TV or training programme, program for software), but products' own names a
 Imports, Settings | Editor | Color Scheme). The instructors bring their own voice when they teach, so keep course
 text neutral: no first person, no instructor names in lessons.
 
-**Instructors** are starter companions whose background suits the course (see the table below). Never one modelled
-on a real person (mojeed-abisiga, gbenga-akingbulere, ogweda-haruna): the checker rejects them.
+**Instructors** are starter companions whose background suits the course (see the table below). Never the one modelled
+on a real person (mojeed-abisiga): the checker rejects it.
 
 **Never name a Claude model ID** (the checker rejects them; they go out of date). Code that calls the Claude API reads
 the model from an environment variable, and the course tells learners to set it to a current model from Anthropic's
