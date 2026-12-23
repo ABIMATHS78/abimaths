@@ -112,7 +112,7 @@ function layout() {
 /* ------------------------------------------------------------ page pieces */
 const faces = PICK.map((k) => {
   const b = document.createElement("button"); b.className = "face"; b.type = "button"; b.setAttribute("aria-label", `${PEOPLE[k].name}, ${PEOPLE[k].role}`);
-  b.innerHTML = `<img src="av/${k}.svg" alt="">`; b.addEventListener("click", () => swapTo(k)); $("#picker").appendChild(b); return b;
+  b.innerHTML = `<img src="faces/${PEOPLE[k].slug}.webp" alt="" width="46" height="46" decoding="async">`; b.addEventListener("click", () => swapTo(k)); $("#picker").appendChild(b); return b;
 });
 const faceX = (k) => LY.center - (PICK.length * LY.face + (PICK.length - 1) * LY.gap) / 2 + PICK.indexOf(k) * (LY.face + LY.gap) + LY.face / 2;
 function placeFaces() { faces.forEach((f, i) => { f.style.left = `${faceX(PICK[i]) - LY.face / 2}px`; }); }

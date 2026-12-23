@@ -18,7 +18,7 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - `live/app.js`: behaviour. It holds the companions, their courses and lines in `PEOPLE` and `COURSES`, and both
     layouts in `L`.
   - `live/character.js`: the drawn 3D companion.
-  - `live/av/`: picker faces.
+  - `live/faces/`: the companions' own photos for the picker, cut square from the photos the site uses (`starter_companions.csv`).
   - `live/vendor/`: three.js r170, MIT, with its licence.
 - **To check it in a browser:** `window.__preview` drives it (`swapTo('chloe')`, `moveBy(1)`, `poke()`).
 - **Companions are AI personas,** not real people. Their names, roles, cities and courses match the site.
