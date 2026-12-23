@@ -73,7 +73,7 @@ const TRACK_COLOUR = { "Machine Learning": "#5b4cdb", "Responsible AI": "#0f8a6a
 /* ------------------------------------------------------------ layout */
 const L = {
   d: { W: 1280, H: 720, canvas: [0, 0, 1280, 720], cam: { fov: 24, pos: [0, 0.57, 19], at: [0, 0.52, 0] }, center: 640, you: [640, 290], focal: 620, SP: 262, cardY: 18, cardsTop: 488, face: 46, gap: 12, pickTop: 418, bigTop: 92, bubbleDX: 96, bubbleDY: -128, bubbleMaxRight: 936 },
-  m: { W: 390, H: 950, canvas: [0, 300, 390, 360], cam: { fov: 19.5, pos: [0, 1.35, 19], at: [0, 1.3, 0] }, center: 195, you: [195, 430], focal: 300, SP: 252, cardY: 4, cardsTop: 782, face: 38, gap: 6, pickTop: 728, bigTop: 340, bubbleDX: 40, bubbleDY: -118, bubbleMaxRight: 382 },
+  m: { W: 390, H: 1000, canvas: [0, 350, 390, 360], cam: { fov: 19.5, pos: [0, 1.35, 19], at: [0, 1.3, 0] }, center: 195, you: [195, 480], focal: 300, SP: 252, cardY: 4, cardsTop: 832, face: 38, gap: 6, pickTop: 778, bigTop: 390, bubbleDX: 40, bubbleDY: -118, bubbleMaxRight: 382 },
 };
 let mode = "d", LY = L.d, scale = 1;
 const stage = $("#stage"), wrap = $("#wrap"), canvas = $("#gl");
@@ -361,7 +361,7 @@ function frame(now) {
     const k = back(P(t, b.at, b.at + .35)) * (1 - io(P(t, b.until - .25, b.until)));
     $("#bText").textContent = b.text.slice(0, Math.ceil(b.text.length * P(t, b.at + .1, b.at + .1 + b.text.length * .028)));
     const bw = $("#bubble").offsetWidth;
-    const left = clamp(headPx[0] + LY.bubbleDX, 8, LY.bubbleMaxRight - bw), top = Math.max(mode === "m" ? 300 : 70, headPx[1] + LY.bubbleDY);
+    const left = clamp(headPx[0] + LY.bubbleDX, 8, LY.bubbleMaxRight - bw), top = Math.max(mode === "m" ? 352 : 70, headPx[1] + LY.bubbleDY);
     css($("#bubble"), { left: `${left}px`, top: `${top}px`, opacity: clamp(k * 1.2), transform: `scale(${Math.max(.01, k)})`, visibility: k > .01 ? "visible" : "hidden" });
   } else css($("#bubble"), { visibility: "hidden" });
 
@@ -426,5 +426,46 @@ function loop(now) { if (visible && !document.hidden) frame(now); else last = no
 addEventListener("resize", layout);
 layout(); getChar("amahle");
 Promise.all([document.fonts.ready]).then(() => { last = performance.now(); requestAnimationFrame(loop); });
+/* ------------------------------------------------------------ create an account or sign in, as on the home page */
+{
+  let tab = "signup";
+  const form = $("#authForm"), btn = $("#authBtn"), err = $("#authErr");
+  const sameSite = /(^|\.)aieverytime\.org$|^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // on the website the form works; in a copy elsewhere it can't
+  const setTab = (t) => {
+    tab = t;
+    $$("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+    $$("[data-only]").forEach((el) => (el.hidden = el.dataset.only !== t));
+    btn.textContent = t === "signup" ? "Create account" : "Sign in";
+    $("#f_password").autocomplete = t === "signup" ? "new-password" : "current-password";
+    err.textContent = "";
+  };
+  $$("[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  $$('a[href="#join"]').forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); setTab("signup"); $("#join").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }); setTimeout(() => $("#f_name").focus({ preventScroll: true }), REDUCED ? 0 : 600); }));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    if (!form.reportValidity()) return;
+    if (!sameSite) { err.innerHTML = `This is a test copy, so it can't create accounts. <a href="${SITE}/${tab === "signup" ? "signup" : "signin"}" target="_blank" rel="noopener">Open the real page</a>.`; return; }
+    const f = Object.fromEntries(new FormData(form));
+    let zone = ""; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
+    const ref = new URLSearchParams(location.search).get("ref");
+    const body = tab === "signup"
+      ? { ...f, marketing_emails: !!f.marketing_emails, ai_consent: !!f.ai_consent, timezone: zone, referral_code: /^[A-Za-z0-9]{6,12}$/.test(ref || "") ? ref : null, source: "" }
+      : { email: f.email, password: f.password };
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/auth/${tab}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
+      if (!res.ok) {
+        let msg = `Something went wrong (${res.status}). Please try again.`;
+        try { const d = await res.json(); if (typeof d.detail === "string") msg = d.detail; else if (Array.isArray(d.detail)) msg = d.detail.map((x) => x.msg).join("; "); } catch {}
+        throw new Error(msg);
+      }
+      const me = await res.json();
+      if (tab === "signup") { say(`Welcome, ${(f.display_name || "").split(" ")[0] || "friend"}! Let's begin.`, 1.2); setArm(0, "cheer", 1.6); setArm(1, "cheer", 1.6); if (!REDUCED) S.confettiAt = t; }
+      setTimeout(() => { location.href = me.onboarded ? "/feed" : "/get-started"; }, tab === "signup" ? 900 : 0);
+    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+}
+
 // For checks: drive the page at a given time without the clock.
 window.__preview = { S, setTime: (x) => { t = x; }, frame: (dt = 1 / 60) => { last = performance.now() - dt * 1000; frame(performance.now()); }, swapTo, moveBy, startCourse: (s) => startCourse(s), poke };
