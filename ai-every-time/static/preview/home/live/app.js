@@ -37,7 +37,7 @@ const town = (p) => p.city || p.country;
 /* ------------------------------------------------------------ layout */
 const L = {
   d: { W: 1280, H: 720, canvas: [0, 0, 1280, 720], cam: { fov: 24, pos: [0, 0.57, 19], at: [0, 0.52, 0] }, center: 640, you: [640, 290], focal: 620, SP: 262, cardY: 18, cardsTop: 488, face: 46, gap: 12, pickTop: 418, bigTop: 92, bubbleDX: 96, bubbleDY: -128, bubbleMaxRight: 936 },
-  m: { W: 390, H: 1000, canvas: [0, 350, 390, 360], cam: { fov: 19.5, pos: [0, 1.35, 19], at: [0, 1.3, 0] }, center: 195, you: [195, 480], focal: 300, SP: 252, cardY: 4, cardsTop: 832, face: 38, gap: 6, pickTop: 778, bigTop: 390, bubbleDX: 40, bubbleDY: -118, bubbleMaxRight: 382 },
+  m: { W: 390, H: 1120, canvas: [0, 350, 390, 360], cam: { fov: 19.5, pos: [0, 1.35, 19], at: [0, 1.3, 0] }, center: 195, you: [195, 480], focal: 300, SP: 252, cardY: 4, cardsTop: 832, face: 38, gap: 6, pickTop: 778, bigTop: 390, bubbleDX: 40, bubbleDY: -118, bubbleMaxRight: 382 },
 };
 let mode = "d", LY = L.d, scale = 1;
 const stage = $("#stage"), wrap = $("#wrap"), canvas = $("#gl");
@@ -411,6 +411,11 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
     err.textContent = "";
   };
   $$("[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  // The bar at the foot of a phone's screen: shown once the hero's own buttons are scrolled past, hidden at the form.
+  { const bar = $("#mbar"); let pastHero = false, atForm = false;
+    const show = () => bar.classList.toggle("show", pastHero && !atForm);
+    new IntersectionObserver(([e]) => { pastHero = !e.isIntersecting && e.boundingClientRect.top < 0; show(); }).observe($("#btns"));
+    new IntersectionObserver(([e]) => { atForm = e.isIntersecting; show(); }, { threshold: 0.15 }).observe($(".formcard")); }
   $$('a[href="#join"]').forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); setTab("signup"); $("#join").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }); setTimeout(() => $("#f_name").focus({ preventScroll: true }), REDUCED ? 0 : 600); }));
   // An invite code and where the visitor came from, kept the same way as the site's own sign-up page (static/app.js):
   // a friend's ?ref= code for 30 days, and the utm_source of the link that brought them.

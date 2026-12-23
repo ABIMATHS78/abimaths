@@ -21,6 +21,9 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - `live/companions.json`: all 101 companions, built by `scripts/preview_home/build_people.py` from `app/starter_companions.py`
     and `app/course_data/`. Each has a role, place, expertise, signature phrase and drawn look, and five courses: the ones they
     teach first, then courses for their expertise.
+  - `live/lane.js`: Game Mode along the foot of the hero. The learner from Learning City runs across, jumping book
+    stacks and catching sparks, with the chosen companion flying after them, and a bubbling balloon links to /game.
+    The figures are drawn the way `static/game/play.html` draws them.
   - `live/faces/`: each companion's face, cut from the owner's full-body picture by `scripts/preview_home/crop_faces.py`;
     Mojeed's comes from his site photo.
   - `live/vendor/`: three.js r170, MIT, with its licence.
