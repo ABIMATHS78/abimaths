@@ -17,58 +17,22 @@ const SITE = "https://www.aieverytime.org";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ------------------------------------------------------------ the people and their courses */
-const PEOPLE = {
-  amahle: { slug: "amahle-ndlovu", name: "Amahle Ndlovu", role: "Data scientist", city: "Johannesburg, South Africa", tz: "Africa/Johannesburg", tags: ["AI Ethics & Safety", "Data Science"],
-    spec: { skin: "#5C3A21", style: "braids", hair: "#0D0D0D", accessory: "earrings", accessoryColour: "#FFB612", colours: ["#007A4D", "#FFB612"], blush: 0.14 },
-    hello: "Sawubona! We grow through each other.", courses: ["ai-for-everyone", "ai-ethics-governance", "explainable-ai-interpretation", "data-analysis-python-pandas", "statistics-for-data-science"] },
-  kwame: { slug: "kwame-asante", name: "Kwame Asante", role: "Software engineer", city: "Kumasi, Ghana", tz: "Africa/Accra", tags: ["Machine Learning", "AI for Business"],
-    spec: { skin: "#7A4B2A", style: "short", hair: "#111111", accessory: "glasses", accessoryColour: "#222222", colours: ["#006B3F", "#FCD116"], blush: 0.14 },
-    hello: "Sankofa: learn from the past, then build forward.", courses: ["ai-for-everyone", "deep-learning-pytorch", "computer-vision-cnns", "time-series-forecasting", "ai-for-small-business"] },
-  annika: { slug: "annika-lindqvist", name: "Annika Lindqvist", role: "AI ethics researcher", city: "Stockholm, Sweden", tz: "Europe/Stockholm", tags: ["AI Ethics & Safety", "AI Policy"],
-    spec: { skin: "#FFDBAC", style: "long", hair: "#E6C27A", accessory: "none", colours: ["#006AA7", "#FECC00"] },
-    hello: "Lagom: just the right amount. Shall we?", courses: ["ai-ethics-governance", "explainable-ai-interpretation", "ai-strategy-for-leaders", "ai-for-everyone", "securing-llm-applications"] },
-  arjun: { slug: "arjun-sharma", name: "Arjun Sharma", role: "Product manager", city: "Gurugram, India", tz: "Asia/Kolkata", tags: ["AI Agents", "AI for Business"],
-    spec: { skin: "#A0522D", style: "short", fringe: "quiff", hair: "#1B1B1B", accessory: "none", colours: ["#FF9933", "#000080"], blush: 0.16 },
-    hello: "Chak de! Let's ship it.", courses: ["rag-and-agentic-systems", "ai-at-work-productivity", "ai-strategy-for-leaders", "prompt-engineering", "ai-for-small-business"] },
-  hiroshi: { slug: "hiroshi-yamada", name: "Hiroshi Yamada", role: "Robotics engineer", city: "Nagoya, Japan", tz: "Asia/Tokyo", tags: ["Robotics", "MLOps & Deployment"],
-    spec: { skin: "#F1C27D", style: "short", hair: "#111111", accessory: "glasses", accessoryColour: "#333333", colours: ["#BC002D", "#2D3436"] },
-    hello: "Hello! When in a hurry, take the careful road.", courses: ["mlops-mlflow", "model-serving-deployment", "ml-monitoring-drift", "computer-vision-cnns", "ai-for-everyone"] },
-  valentina: { slug: "valentina-lopez", name: "Valentina Lopez", role: "Data scientist", city: "Medellín, Colombia", tz: "America/Bogota", tags: ["AI for Business", "Data Science"],
-    spec: { skin: "#D19A6A", style: "long", hair: "#1C0F0A", accessory: "earrings", accessoryColour: "#FCD116", colours: ["#FCD116", "#003893"] },
-    hello: "¡Con toda! Let's go for it.", courses: ["ai-for-small-business", "data-analysis-python-pandas", "time-series-forecasting", "ai-strategy-for-leaders", "ai-at-work-productivity"] },
-  chloe: { slug: "chloe-tremblay", name: "Chloe Tremblay", role: "Language model researcher", city: "Montréal, Canada", tz: "America/Toronto", tags: ["Large Language Models", "Machine Learning"],
-    spec: { skin: "#FFDBAC", style: "long", hair: "#8B5A2B", accessory: "none", colours: ["#D52B1E", "#F2F2F2"] },
-    hello: "On lâche pas! We don't give up.", courses: ["transformers-and-llms", "prompting-llm-application-design", "fine-tuning-open-llms", "deep-learning-pytorch", "prompt-engineering"] },
-  aroha: { slug: "aroha-ngata", name: "Aroha Ngata", role: "Data scientist", city: "Rotorua, New Zealand", tz: "Pacific/Auckland", tags: ["AI Ethics & Safety", "Language Technology"],
-    spec: { skin: "#A0522D", style: "long", hair: "#0D0D0D", accessory: "earrings", accessoryColour: "#CC142B", colours: ["#00247D", "#CC142B"] },
-    hello: "Kia ora! Kia kaha: be strong, keep going.", courses: ["ai-ethics-governance", "securing-llm-applications", "explainable-ai-interpretation", "ai-for-everyone", "data-analysis-python-pandas"] },
-};
-const PICK = ["amahle", "kwame", "annika", "arjun", "hiroshi", "valentina", "chloe", "aroha"];
+// Every starter companion (companions.json, built from the site's companion and course files): name, role, city,
+// country, time zone, expertise, signature phrase, drawn look, and five courses (the ones they teach first).
+const DATA = await fetch("companions.json").then((r) => r.json());
+const PEOPLE = DATA.people;
+// The first eight shown in the first version lead; the rest follow in the site's order.
+const LEAD = ["amahle-ndlovu", "kwame-asante", "annika-lindqvist", "arjun-sharma", "hiroshi-yamada", "valentina-lopez", "chloe-tremblay", "aroha-ngata"];
+const PICK = [...LEAD.filter((k) => PEOPLE[k]), ...Object.keys(PEOPLE).filter((k) => !LEAD.includes(k))];
 const first = (k) => PEOPLE[k].name.split(" ")[0];
-// title, track, level, modules, lessons, and what the companion says when it's chosen
-const COURSES = {
-  "ai-for-everyone": ["AI for Everyone: Understanding AI Without Code", "Machine Learning", "Beginner", 4, 12, "AI for Everyone: the perfect place to start."],
-  "ai-ethics-governance": ["AI Ethics in Practice: Fairness, Transparency and Accountability", "Responsible AI", "Intermediate", 4, 12, "AI ethics? My favourite subject."],
-  "explainable-ai-interpretation": ["Explainable AI: Interpreting Models with SHAP and Beyond", "Responsible AI", "Intermediate", 5, 11, "Explainable AI: let's open the black box."],
-  "data-analysis-python-pandas": ["Data Analysis with Python and pandas", "Data Science", "Beginner", 4, 12, "pandas first, and data stops being scary."],
-  "statistics-for-data-science": ["Statistics for Data Science and AI", "Data Science", "Beginner", 4, 13, "Statistics: the quiet engine of AI."],
-  "rag-and-agentic-systems": ["Building RAG and Agentic Systems", "Generative AI", "Advanced", 5, 20, "Agents that look things up. Let's build one."],
-  "ai-at-work-productivity": ["Generative AI at Work: Save Hours Every Week", "AI for Business", "Beginner", 4, 12, "Hours back every week? Yes please."],
-  "ai-strategy-for-leaders": ["AI Strategy for Business Leaders", "AI for Business", "Beginner", 4, 12, "Strategy first, then the tools."],
-  "prompt-engineering": ["Prompt Engineering: From Basics to Advanced Techniques", "Generative AI", "Beginner", 4, 12, "Better prompts, better answers."],
-  "ai-for-small-business": ["AI for Small Business and Entrepreneurs", "AI for Business", "Beginner", 4, 12, "Big ideas for small businesses."],
-  "mlops-mlflow": ["MLOps Foundations: Experiments, Models and Reproducibility with MLflow", "AI Engineering", "Intermediate", 5, 17, "Track every experiment. Future you says thanks."],
-  "model-serving-deployment": ["Deploying and Serving Machine Learning Models", "AI Engineering", "Advanced", 5, 15, "Deployment, step by step. Good choice."],
-  "ml-monitoring-drift": ["Monitoring Models in Production: Drift, Data Quality and Alerts", "AI Engineering", "Advanced", 5, 15, "Models drift. We'll catch it early."],
-  "computer-vision-cnns": ["Computer Vision with Convolutional Neural Networks", "Machine Learning", "Intermediate", 5, 17, "Teaching machines to see. I love this one."],
-  "deep-learning-pytorch": ["Deep Learning with PyTorch", "Machine Learning", "Intermediate", 5, 15, "PyTorch: build it, then understand it."],
-  "time-series-forecasting": ["Time Series Analysis and Forecasting", "Data Science", "Intermediate", 5, 14, "Forecasting: like reading the seasons."],
-  "securing-llm-applications": ["Securing LLM Applications", "Cybersecurity", "Intermediate", 5, 18, "Safe AI is good AI. Great pick."],
-  "transformers-and-llms": ["Transformers and Large Language Models", "Generative AI", "Advanced", 5, 20, "How language models really learn. My field!"],
-  "prompting-llm-application-design": ["Prompting and LLM Application Design", "Generative AI", "Intermediate", 5, 20, "From prompt to real app. Let's go."],
-  "fine-tuning-open-llms": ["Fine-Tuning Open Language Models with LoRA", "Generative AI", "Advanced", 5, 16, "Make a model your own, with LoRA."],
-};
-const TRACK_COLOUR = { "Machine Learning": "#5b4cdb", "Responsible AI": "#0f8a6a", "Data Science": "#1f5fd1", "Generative AI": "#a14db3", "AI for Business": "#c2620a", "AI Engineering": "#c0263f", "Cybersecurity": "#3a4a5c" };
+// What the companion says when a course is chosen: a line for some, else one for its track.
+const LINES = { "ai-for-everyone": "AI for Everyone: the perfect place to start.", "ai-ethics-governance": "AI ethics? My favourite subject.", "explainable-ai-interpretation": "Explainable AI: let's open the black box.", "data-analysis-python-pandas": "pandas first, and data stops being scary.", "statistics-for-data-science": "Statistics: the quiet engine of AI.", "rag-and-agentic-systems": "Agents that look things up. Let's build one.", "ai-at-work-productivity": "Hours back every week? Yes please.", "ai-strategy-for-leaders": "Strategy first, then the tools.", "prompt-engineering": "Better prompts, better answers.", "ai-for-small-business": "Big ideas for small businesses.", "mlops-mlflow": "Track every experiment. Future you says thanks.", "model-serving-deployment": "Deployment, step by step. Good choice.", "ml-monitoring-drift": "Models drift. We'll catch it early.", "computer-vision-cnns": "Teaching machines to see. I love this one.", "deep-learning-pytorch": "PyTorch: build it, then understand it.", "time-series-forecasting": "Forecasting: like reading the seasons.", "securing-llm-applications": "Safe AI is good AI. Great pick.", "transformers-and-llms": "How language models really learn. My field!", "prompting-llm-application-design": "From prompt to real app. Let's go.", "fine-tuning-open-llms": "Make a model your own, with LoRA." };
+const TRACK_LINE = { "Machine Learning": "Machine learning, one clear step at a time.", "Data Science": "Data first, then the insight. Good pick.", "Generative AI": "Generative AI: let's build something.", "AI Engineering": "From notebook to production. Great choice.", "Responsible AI": "AI that's fair and clear. I love this one.", "AI for Business": "Real business value. Let's go.", "Cybersecurity": "Safe AI is good AI. Great pick.", "Cloud & DevOps": "Ship it, then keep it running.", "Data Engineering": "Pipelines that don't break. Nice.", "Computer Science": "Strong foundations make everything easier.", "Software Development": "Let's write some great code.", "Networking": "How the internet really works. Fun!", "AI in Industry": "AI in the classroom. Close to my heart." };
+// title, track, level, modules, lessons, and the line
+const COURSES = Object.fromEntries(Object.entries(DATA.courses).map(([k, c]) => [k, [...c, LINES[k] || TRACK_LINE[c[1]] || "Good choice. Let's start."]]));
+const TRACK_COLOUR = { "Machine Learning": "#5b4cdb", "Responsible AI": "#0f8a6a", "Data Science": "#1f5fd1", "Generative AI": "#a14db3", "AI for Business": "#c2620a", "AI Engineering": "#c0263f", "Cybersecurity": "#3a4a5c", "Cloud & DevOps": "#0b7285", "Data Engineering": "#2b6cb0", "Computer Science": "#6b46c1", "Software Development": "#2f855a", "Networking": "#1c7ed6", "AI in Industry": "#b7791f" };
+const place = (p) => (p.city ? `${p.city}, ${p.country}` : p.country);
+const town = (p) => p.city || p.country;
 
 /* ------------------------------------------------------------ layout */
 const L = {
@@ -106,16 +70,21 @@ function layout() {
   renderer.setPixelRatio(dpr * scale);
   renderer.setSize(cw, ch, false);
   camera.fov = LY.cam.fov; camera.aspect = cw / ch; camera.position.set(...LY.cam.pos); camera.lookAt(...LY.cam.at); camera.updateProjectionMatrix();
-  placeFaces();
 }
 
 /* ------------------------------------------------------------ page pieces */
-const faces = PICK.map((k) => {
-  const b = document.createElement("button"); b.className = "face"; b.type = "button"; b.setAttribute("aria-label", `${PEOPLE[k].name}, ${PEOPLE[k].role}`);
-  b.innerHTML = `<img src="faces/${PEOPLE[k].slug}.webp" alt="" width="46" height="46" decoding="async">`; b.addEventListener("click", () => swapTo(k)); $("#picker").appendChild(b); return b;
+const faces = PICK.map((k, i) => {
+  const b = document.createElement("button"); b.className = "face"; b.type = "button"; b.dataset.k = k; b.title = PEOPLE[k].name; b.setAttribute("aria-label", `${PEOPLE[k].name}, ${PEOPLE[k].role}`);
+  b.innerHTML = `<img src="faces/${k}.webp" alt="" width="46" height="46" decoding="async" ${i > 14 ? 'loading="lazy"' : ""}>`; b.addEventListener("click", () => swapTo(k)); $("#strip").appendChild(b); return b;
 });
-const faceX = (k) => LY.center - (PICK.length * LY.face + (PICK.length - 1) * LY.gap) / 2 + PICK.indexOf(k) * (LY.face + LY.gap) + LY.face / 2;
-function placeFaces() { faces.forEach((f, i) => { f.style.left = `${faceX(PICK[i]) - LY.face / 2}px`; }); }
+// the strip of faces scrolls; the chosen one is ringed and brought to the middle
+function showChosen(smooth = true) {
+  faces.forEach((f) => f.classList.toggle("on", f.dataset.k === S.cur));
+  const f = faces[PICK.indexOf(S.cur)], strip = $("#strip");
+  strip.scrollTo({ left: f.offsetLeft + f.offsetWidth / 2 - strip.clientWidth / 2, behavior: smooth && !REDUCED ? "smooth" : "auto" });
+}
+$("#pPrev").addEventListener("click", () => $("#strip").scrollBy({ left: -$("#strip").clientWidth * .8, behavior: "smooth" }));
+$("#pNext").addEventListener("click", () => $("#strip").scrollBy({ left: $("#strip").clientWidth * .8, behavior: "smooth" }));
 const slots = [];
 for (let k = -3; k <= 3; k++) {
   const c = document.createElement("div"); c.className = "card";
@@ -128,9 +97,9 @@ for (let i = 0; i < 30; i++) { const d = document.createElement("i"); d.style.ba
 /* ------------------------------------------------------------ state */
 let t = 0, last = performance.now();
 const S = {
-  cur: "amahle", swap: null,                     // swap: { from, to, at }
+  cur: "amahle-ndlovu", swap: null,                     // swap: { from, to, at }
   bigAt: 0.5, bigName: "Amahle", bigOutAt: -9,
-  infoAt: 2.0, infoOutAt: -9, shown: "amahle",
+  infoAt: 2.0, infoOutAt: -9, shown: "amahle-ndlovu",
   pointer: null, pointerAt: -99, everPointer: false,
   eye: [640, 290], head: [640, 290],
   lookYouUntil: 4.2, focusUntil: -9, focusX: 640,
@@ -178,6 +147,7 @@ function swapTo(k) {
   S.swap = { from: S.cur, to: k, at: t };
   S.flip = { at: t, from: S.cur, fromPos: Math.round(S.pos) };
   S.cur = k; S.pos = S.tgt = 0; S.vel = 0; S.reacted = 0;
+  showChosen();
   S.bigOutAt = t; S.bigAt = t + .45; S.bigName = first(k);
   S.infoOutAt = t; S.infoAt = t + .5;
   S.bubble = null;
@@ -199,7 +169,7 @@ function startCourse(slug) {
 function poke() {
   act();
   if (S.leaving) return;
-  const k = S.cur, lines = [`I'm ${first(k)}, ${PEOPLE[k].role.toLowerCase()} in ${PEOPLE[k].city.split(",")[0]}. Ask me anything!`, PEOPLE[k].hello, "Swipe the courses and I'll tell you what I think."];
+  const k = S.cur, lines = [`I'm ${first(k)}, ${PEOPLE[k].role.toLowerCase()} in ${town(PEOPLE[k])}. Ask me anything!`, PEOPLE[k].hello, "Swipe the courses and I'll tell you what I think."];
   const n = (S.pokes = (S.pokes || 0) + 1);
   if (n % 2) setArm(0, "wave", 1.6); else setArm(1, "thumb", 1.5);
   say(lines[n % lines.length], 2.2); S.lookYouUntil = t + 2.4;
@@ -256,7 +226,10 @@ let headPx = [640, 290];
 function headScreen() { return headPx; }
 function setBig() {
   const el = $("#bigname");
-  if (el.dataset.n !== S.bigName && t >= S.bigAt) { el.dataset.n = S.bigName; el.innerHTML = [...S.bigName].map((c) => `<span>${c}</span>`).join(""); }
+  if (el.dataset.n !== S.bigName && t >= S.bigAt) {
+    el.dataset.n = S.bigName; el.innerHTML = [...S.bigName].map((c) => `<span>${c}</span>`).join("");
+    el.style.fontSize = `${Math.min(mode === "m" ? 118 : 230, (LY.W * .96) / (S.bigName.length * .6))}px`;
+  }
   [...el.children].forEach((s, i) => {
     if (t < S.bigAt) { const x = io(P(t, S.bigOutAt + i * .03, S.bigOutAt + .35 + i * .03)); css(s, { transform: `translateY(${-x * 50}px)`, opacity: 1 - x }); }
     else { const x = out(P(t, S.bigAt + i * .05, S.bigAt + .55 + i * .05)); css(s, { transform: `translateY(${(1 - x) * 60}px)`, opacity: x }); }
@@ -266,14 +239,14 @@ function setInfo() {
   const showKey = t < S.infoAt ? S.shown : S.cur;
   if (showKey !== S.shown || !$("#iName").textContent) {
     const p = PEOPLE[showKey]; S.shown = showKey;
-    $("#iName").textContent = p.name; $("#iRole").textContent = `${p.role} · ${p.city}`; $("#iRoleM").textContent = `${p.role}, ${p.city.split(",")[0]}`;
+    $("#iName").textContent = p.name; $("#iRole").textContent = `${p.role} · ${place(p)}`; $("#iRoleM").textContent = `${p.role}, ${town(p)}`;
     $("#iTags").innerHTML = p.tags.map((x) => `<span class="chip">${x}</span>`).join("");
-    $("#iChat").textContent = `Chat with ${first(showKey)} →`; $("#iChat").href = `${SITE}/companions/${p.slug}`;
+    $("#iChat").textContent = `Chat with ${first(showKey)} →`; $("#iChat").href = `${SITE}/companions/${showKey}`;
   }
   if (Math.floor(t * 2) !== S.clockTick || !$("#iTime").textContent) {
     S.clockTick = Math.floor(t * 2);
     const p = PEOPLE[S.shown], time = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: p.tz }).format(new Date()).toUpperCase();
-    $("#iTime").innerHTML = `Online now · <b>${time}</b> in ${p.city.split(",")[0]}`;
+    $("#iTime").innerHTML = `Online now · <b>${time}</b> in ${town(p)}`;
   }
   const k = t < S.infoAt ? 1 - io(P(t, S.infoOutAt, S.infoOutAt + .35)) : out(P(t, S.infoAt, S.infoAt + .5));
   css($("#info"), { opacity: k, transform: `translateX(${(1 - k) * 16}px)` });
@@ -302,8 +275,8 @@ function frame(now) {
     css($(".eyebrow"), { opacity: out(P(t, .6, 1.1)) });
     $$("#left .w").forEach((w, i) => { const x = out(P(t, .7 + i * .07, 1.4 + i * .07)); css(w, { transform: `translateY(${(1 - x) * 105}%)`, opacity: x }); });
     enter(".lede", 1.5); enter("#btns", 1.8); enter("#pickLabel", 2.2);
-    faces.forEach((f, i) => { const k = back(P(t, 2.0 + i * .06, 2.45 + i * .06)); css(f, { opacity: clamp(k), scale: `${Math.max(.001, k)}` }); });
-    if (t > 3.5) { S.introDone = true; faces.forEach((f) => css(f, { scale: "", opacity: "" })); }
+    faces.slice(0, 14).forEach((f, i) => { const k = back(P(t, 2.0 + i * .05, 2.45 + i * .05)); css(f, { opacity: clamp(k), scale: `${Math.max(.001, k)}` }); });
+    if (t > 3.5) { S.introDone = true; faces.slice(0, 14).forEach((f) => css(f, { scale: "", opacity: "" })); }
   }
   if (!S.helloed && t > 1.7) { S.helloed = true; setArm(0, "wave", 2.2); say(`Hi, I'm ${first(S.cur)}! What would you like to learn?`, 1.6); }
 
@@ -368,9 +341,7 @@ function frame(now) {
   setBig(); setInfo();
 
   /* picker ring */
-  S.ringX = S.ringX == null ? faceX(S.cur) : follow(S.ringX, faceX(S.cur), 10, dt);
-  const ringIn = back(P(t, 2.6, 3.0));
-  css($("#selRing"), { left: `${S.ringX - LY.face / 2 - 4}px`, opacity: clamp(ringIn), transform: `scale(${Math.max(.001, ringIn)})` });
+  css($("#pickerWrap"), { opacity: out(P(t, 1.9, 2.4)) });
 
   /* course cards */
   const base = Math.floor(S.pos), f = S.pos - base, fl = S.flip;
@@ -424,7 +395,7 @@ let visible = true;
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(wrap);
 function loop(now) { if (visible && !document.hidden) frame(now); else last = now; requestAnimationFrame(loop); }
 addEventListener("resize", layout);
-layout(); getChar("amahle");
+layout(); getChar(S.cur); showChosen(false);
 Promise.all([document.fonts.ready]).then(() => { last = performance.now(); requestAnimationFrame(loop); });
 /* ------------------------------------------------------------ create an account or sign in, as on the home page */
 {

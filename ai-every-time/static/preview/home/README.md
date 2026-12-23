@@ -7,8 +7,8 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - **Cursor.** Its eyes and head follow your cursor.
   - **Courses.** Swipe or drag them, use the arrows, the arrow keys or a sideways scroll, or click a side card. The companion
     looks at each course as it arrives, gives a thumbs-up and says what it thinks.
-  - **Companions.** Pick one of the eight faces: the old one spins away, the new one spins in and says hello, and the courses
-    flip to theirs.
+  - **Companions.** All 101 are in the "Choose your companion" strip (scroll it, or use its arrows): the old one spins away,
+    the new one spins in and says hello, and the courses flip to theirs.
   - **Start.** Start on the middle course: the companion cheers, confetti, then the real course page opens.
   - **Clicks and idle.** Click the companion for a wave or a thumbs-up. Leave the page idle and it suggests swiping.
 - **Wide screens and phones:** a 1280 × 720 layout on wide screens and a 390 × 950 layout on phones, each scaled to fit.
@@ -18,7 +18,11 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - `live/app.js`: behaviour. It holds the companions, their courses and lines in `PEOPLE` and `COURSES`, and both
     layouts in `L`.
   - `live/character.js`: the drawn 3D companion.
-  - `live/faces/`: the companions' own photos for the picker, cut square from the photos the site uses (`starter_companions.csv`).
+  - `live/companions.json`: all 101 companions, built by `scripts/preview_home/build_people.py` from `app/starter_companions.py`
+    and `app/course_data/`. Each has a role, place, expertise, signature phrase and drawn look, and five courses: the ones they
+    teach first, then courses for their expertise.
+  - `live/faces/`: each companion's face, cut from the owner's full-body picture by `scripts/preview_home/crop_faces.py`;
+    Mojeed's comes from his site photo.
   - `live/vendor/`: three.js r170, MIT, with its licence.
 - **To check it in a browser:** `window.__preview` drives it (`swapTo('chloe')`, `moveBy(1)`, `poke()`).
 - **Companions are AI personas,** not real people. Their names, roles, cities and courses match the site.

@@ -89,17 +89,39 @@ function makeHair(spec, head) {
     if (spec.fringe === "quiff") { front.scale.set(HEAD.x * 1.07, HEAD.y * 1.13, HEAD.z * 1.1); front.rotation.set(0.12, 0, 0.1); }
     else { front.scale.set(HEAD.x * 1.06, HEAD.y * 1.06, HEAD.z * 1.07); front.rotation.set(0.05, 0, -0.2); }
   }
-  if (spec.style === "long") {
+  if (spec.style === "afro") {
+    const c = hairCap(mat(spec.hair, 0.95), head, 1.75, -0.6, 1.3); c.position.set(0, 0.14, -0.1);
+  }
+  if (spec.style === "bun") {
+    hairCap(m, head, 1.36, -0.42, 1.05);
+    mesh(new THREE.SphereGeometry(0.34, 32, 20), m, head, { pos: [0, 0.9, -0.52] });
+  }
+  if (spec.style === "curly") {
+    hairCap(m, head, 1.38, -0.42, 1.05);
+    const pts = [];
+    for (let pitch = 18; pitch <= 84; pitch += 13) for (let yaw = -170; yaw <= 170; yaw += 20) {
+      if (Math.abs(yaw) < 58 && pitch < 46) continue;                   // keep the face and forehead clear
+      pts.push(surf(yaw + (pitch % 2) * 10, pitch, 0.06).pos);
+    }
+    for (let yaw = -150; yaw <= 150; yaw += 22) if (Math.abs(yaw) > 70) pts.push(surf(yaw, 0, 0.05).pos, surf(yaw, -18, 0.04).pos);
+    const curls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 12, 10), m, pts.length);
+    curls.castShadow = true;
+    const M = new THREE.Matrix4(); pts.forEach((p, i) => { M.makeScale(1, 1, 1).setPosition(p); curls.setMatrixAt(i, M); });
+    head.add(curls);
+  }
+  if (spec.style === "long" || spec.style === "waves") {
+    const shortFall = spec.style === "waves";
     const hm = mat(spec.hair, 0.72, { side: THREE.DoubleSide });
     hairCap(m, head, 1.42, -0.32, 1.05);
     const front = mesh(new THREE.SphereGeometry(1, 48, 24, Math.PI / 2 - 1.08, 2.16, 0, 1.0), m, head);
     front.scale.set(HEAD.x * 1.07, HEAD.y * 1.07, HEAD.z * 1.08); front.rotation.set(0.04, 0, 0.16);
     // hair falling round the back and sides to the shoulders, open at the face
-    const fall = mesh(new THREE.CylinderGeometry(0.99, 1.16, 1.55, 48, 1, true, 0.82, Math.PI * 2 - 1.64), hm, head);
-    fall.position.set(0, -0.62, -0.06); fall.scale.set(HEAD.x * 1.04, 1, HEAD.z * 1.02);
+    const len = shortFall ? 0.95 : 1.55;
+    const fall = mesh(new THREE.CylinderGeometry(0.99, 1.16, len, 48, 1, true, 0.82, Math.PI * 2 - 1.64), hm, head);
+    fall.position.set(0, 0.16 - len / 2 - 0.0, -0.06); fall.scale.set(HEAD.x * 1.04, 1, HEAD.z * 1.02);
     // soft rounded ends
     const ends = mesh(new THREE.TorusGeometry(1.0, 0.07, 10, 48, Math.PI * 2 - 1.64), hm, head);
-    ends.position.set(0, -1.38, -0.06); ends.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.82); ends.scale.set(HEAD.x * 1.2, HEAD.z * 1.18, 1);
+    ends.position.set(0, 0.16 - len - 0.0, -0.06); ends.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.82); ends.scale.set(HEAD.x * 1.2, HEAD.z * 1.18, 1);
   }
   if (spec.style === "braids") {
     hairCap(m, head, 1.45, -0.3, 1.045);
@@ -193,6 +215,31 @@ function makeFace(spec, head, skinM) {
         { pos: [s * 0.86, -0.3, 0.05], rot: [0, s * 0.5, 0] });
     }
   });
+  const accM = mat(spec.accessoryColour || "#333333", 0.5);
+  if (spec.accessory === "cap") {
+    const c = hairCap(accM, head, 1.12, -0.22, 1.09);
+    const brim = mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 32, 1, false, -Math.PI / 2, Math.PI), accM, head);
+    brim.position.set(0, 0.6, 0.62); brim.rotation.x = 0.18;
+  }
+  if (spec.accessory === "headwrap") {
+    const c = hairCap(accM, head, 1.3, -0.5, 1.14); c.scale.y *= 1.12;
+    mesh(new THREE.SphereGeometry(0.2, 20, 14), accM, head, { pos: [0.18, 1.05, 0.42], scale: [1.3, 0.9, 1] });
+  }
+  if (spec.accessory === "headphones") {
+    const band = mesh(new THREE.TorusGeometry(1.0, 0.055, 10, 48, Math.PI), accM, head);
+    band.scale.set(HEAD.x * 1.1, HEAD.y * 1.12, 1); band.position.set(0, 0.02, -0.04);
+    [-1, 1].forEach((s) => mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 28), accM, head, { pos: [s * 0.93, -0.02, -0.04], rot: [0, 0, Math.PI / 2] }));
+  }
+  if (spec.accessory === "round_glasses") {
+    const fm = mat(spec.accessoryColour || "#222222", 0.35);
+    [-1, 1].forEach((s) => {
+      const g = placeOn(new THREE.Group(), s * 21, 3, 0.09); head.add(g);
+      mesh(new THREE.TorusGeometry(0.16, 0.022, 10, 36), fm, g);
+      const arm = mesh(new THREE.BoxGeometry(0.028, 0.028, 0.9), fm, head, {});
+      arm.position.set(s * 0.71, 0.07, 0.47); arm.rotation.y = -s * 0.39;
+    });
+    mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.12, 8), fm, head, { pos: [0, 0.07, 0.99], rot: [0, 0, Math.PI / 2] });
+  }
   if (spec.accessory === "glasses") {
     const fm = mat(spec.accessoryColour, 0.35);
     const outer = roundedRect(0.38, 0.28, 0.08); outer.holes.push(roundedRect(0.31, 0.21, 0.055));
