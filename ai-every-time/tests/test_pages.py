@@ -292,3 +292,28 @@ def test_the_old_sites_articles_move_to_their_guides_and_the_rest_are_gone(clien
     assert where("/?region=South%20America") == (301, "/companions")
     assert where("/?search={search_term_string}") == (301, "/guides")
     assert client.get("/?ref=ABC12345", follow_redirects=False).status_code == 200  # an invite link is the home page
+
+
+def test_the_home_page_for_visitors_is_the_companion_page(client):
+    """Visitors who aren't signed in get the companion home page (static/preview/home/live/), with its own files
+    found through a <base> and the home page's head; signed in, / is the app; a ?next= address keeps the app's
+    sign-in page."""
+    page = client.get("/")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+    assert '<html lang="en" class="home">' in page.text
+    assert '<base href="/static/preview/home/live/">' in page.text and 'src="app.js"' in page.text
+    tags = head(page)
+    assert tags["title"] == "AI Every Time" and tags["canonical"].endswith("/") and tags["og:url"] == tags["canonical"]
+    assert tags["robots"].startswith("index, follow") and "noindex" not in page.text
+    assert "home page preview" not in page.text and 'rel="manifest"' in page.text
+    assert "application/ld+json" in page.text and 'id="authBtn"' in page.text
+    assert "<summary>Everything on AI Every Time" in page.text and 'href="/courses/' in page.text  # for search engines
+    # Its files are where the <base> says.
+    for f in ("app.js", "character.js", "companions.json", "faces/amahle-ndlovu.webp", "vendor/three.module.min.js"):
+        assert client.get(f"/static/preview/home/live/{f}").status_code == 200, f
+    # An invite link and a link from elsewhere still land on it.
+    assert 'class="home"' in client.get("/?ref=ABC12345&utm_source=x").text
+    # Where to go after signing in: the app's own sign-in page, which knows how to go back there.
+    assert 'class="home"' not in client.get("/?next=/courses").text
+    signup(client)
+    assert 'class="home"' not in client.get("/").text and 'id="app"' in client.get("/").text

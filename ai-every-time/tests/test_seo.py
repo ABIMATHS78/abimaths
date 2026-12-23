@@ -19,6 +19,9 @@ def structured(page) -> list[dict]:
 
 
 def body(page) -> str:
+    """What the page says in plain HTML: the app's page, or the home page for visitors (it is its own page)."""
+    if 'class="home"' in page.text:
+        return page.text
     return re.search(r'<div id="app" class="app">(.*?)</div>\s*<div id="toast"', page.text, re.S)[1]
 
 
