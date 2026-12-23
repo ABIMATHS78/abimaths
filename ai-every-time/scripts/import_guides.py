@@ -36,6 +36,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent / "app"
+sys.path.insert(0, str(HERE.parent))
+from app.starter_companions import REPLACED  # noqa: E402  starters taken off the site, and who took their guides
+
 OUT = APP / "guides.json.gz"
 EDITS = HERE / "guide_edits.json"
 REPORTERS_URL = ("https://www.aieverytime.org/api/trpc/reporters.list?batch=1&input="
@@ -686,6 +689,7 @@ def main(argv: list[str] | None = None) -> None:
             if row["contentMode"] != "education" or row["format"] not in KINDS or int(row["publishedAt"]) < since:
                 continue
             slug = reporters.get(row["authorId"])
+            slug = REPLACED.get(slug, slug)  # a starter taken off the site: its guides are its replacement's
             if slug not in slugs:
                 skipped[row["authorId"]] = skipped.get(row["authorId"], 0) + 1
                 continue

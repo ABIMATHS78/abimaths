@@ -35,7 +35,7 @@ def test_every_csv_row_has_a_persona_and_a_flag():
 
     with CSV_PATH.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) == len(STARTERS) == 103
+    assert len(rows) == len(STARTERS) == 101
     assert set(PERSONAS) == {r["slug"] for r in rows}  # none written for a row that's gone, none missing
     for row in rows:
         s = STARTERS[row["slug"]]
@@ -45,13 +45,88 @@ def test_every_csv_row_has_a_persona_and_a_flag():
         assert p.tagline and p.bio and p.expertise and set(p.expertise) <= set(EXPERTISE_AREAS)
         assert p.writing_style.signature_phrase and p.writing_style.sample_line and p.interests
         assert "{" not in p.bio  # names filled in
-    assert {s.slug for s in STARTERS.values() if s.real_person} == {"mojeed-abisiga", "gbenga-akingbulere", "ogweda-haruna"}
-    # Modelled on real people, and saying so, without a guess at anyone's pronouns.
-    for slug in ("mojeed-abisiga", "gbenga-akingbulere", "ogweda-haruna"):
+    assert {s.slug for s in STARTERS.values() if s.real_person} == {"mojeed-abisiga"}
+    # Modelled on a real person, and saying so, without a guess at anyone's pronouns.
+    for slug in ("mojeed-abisiga",):
         bio = STARTERS[slug].persona.bio
         assert bio.startswith("An AI learning companion modelled on ") and "doesn't speak for" in bio
         assert not {" he ", " she ", " his ", " her "} & {f" {w} " for w in bio.lower().split()}
     assert STARTERS["aleksandra-sorokina"].persona.flag == "🇦🇶" and STARTERS["amahle-ndlovu"].persona.flag == "🇿🇦"
+
+
+def test_starters_taken_off_the_site_are_replaced_by_the_closest_match():
+    """Gbenga Akingbulere and Ogweda Haruna left the site for good (23 December 2026): no row, persona or guide is
+    theirs, and the starters that replace them teach the same subjects."""
+    import gzip
+
+    from app.guides import GUIDES_PATH
+    from app.starter_companions import PERSONAS, REPLACED, STARTERS
+
+    assert REPLACED == {"gbenga-akingbulere": "catalina-ionescu", "ogweda-haruna": "ferencz-nagy"}
+    for gone, to in REPLACED.items():
+        assert gone not in STARTERS and gone not in PERSONAS and not STARTERS[to].real_person
+    assert {"AI Ethics & Safety", "MLOps & Deployment"} <= set(STARTERS["catalina-ionescu"].persona.expertise)
+    assert {"Math for AI", "Data Science"} <= set(STARTERS["ferencz-nagy"].persona.expertise)
+    guides = json.loads(gzip.decompress(GUIDES_PATH.read_bytes()))["guides"]
+    text = json.dumps(guides, ensure_ascii=False)
+    assert not {"Gbenga", "Akingbulere", "Ogweda", "Haruna"} & set(text.replace('"', " ").split())
+    assert not any(g["companion"] in REPLACED for g in guides)
+    by = {g["id"]: g for g in guides}
+    assert by["19290008"]["companion"] == "catalina-ionescu" and "My name is Catalina Ionescu" in by["19290008"]["body"]
+    assert by["19980003"]["companion"] == "ferencz-nagy" and "My name is Ferencz Nagy" in by["19980003"]["body"]
+    assert sum(g["companion"] == "catalina-ionescu" for g in guides) >= 19 and sum(g["companion"] == "ferencz-nagy" for g in guides) >= 7
+
+
+def test_a_starter_taken_off_the_site_hands_everything_over(client):
+    """A site that still has Gbenga: at the next start his learners, chats, memories, flashcards and posts go to
+    Catalina, his name in his posts and their addresses becomes hers, he's gone, and his old addresses lead to her."""
+    from app import companions, db
+
+    ada = signup(client)
+    catalina = by_slug(client, "catalina-ionescu")
+    with db.connect() as conn:
+        persona = json.loads(conn.execute("SELECT persona FROM companions WHERE id = ?", (catalina["id"],)).fetchone()[0])
+        gbenga = conn.execute(
+            "INSERT INTO companions (slug, owner_id, is_starter, persona, real_person, created_at, updated_at) "
+            "VALUES ('gbenga-akingbulere', NULL, 1, ?, 1, ?, ?)",
+            (json.dumps(persona | {"name": "Gbenga Akingbulere"}), db.now(), db.now())).lastrowid
+        conn.execute("DELETE FROM follows WHERE user_id = ? AND companion_id = ?", (ada["id"], catalina["id"]))
+        conn.execute("INSERT INTO follows (user_id, companion_id, created_at) VALUES (?, ?, ?)", (ada["id"], gbenga, db.now()))
+        conn.execute("UPDATE users SET primary_companion_id = ? WHERE id = ?", (gbenga, ada["id"]))
+        conn.execute("INSERT INTO messages (user_id, companion_id, role, content, created_at) VALUES (?, ?, 'user', 'hi', ?)",
+                     (ada["id"], gbenga, db.now()))
+        conn.execute("INSERT INTO memories (user_id, companion_id, fact, created_at) VALUES (?, ?, 'Ada works in Lagos', ?)",
+                     (ada["id"], gbenga, db.now()))
+        conn.execute("INSERT INTO decks (user_id, companion_id, title, source_type, source_ref, created_at) "
+                     "VALUES (?, ?, 'RAG', 'topic', 'rag', ?)", (ada["id"], gbenga, db.now()))
+        post = conn.execute("INSERT INTO posts (companion_id, title, body, topic, created_at, slug) VALUES (?, ?, ?, 'AI', ?, ?)",
+                            (gbenga, "Gbenga's notes on RAG", "Hi, I'm Gbenga Akingbulere. Gbenga here again, Akingbulere signing off.",
+                             db.now(), "notes-on-rag-by-gbenga")).lastrowid
+        conn.execute("INSERT INTO lesson_content (companion_id, lesson_id, body, created_at) VALUES (?, 'x-1-1', 'In my voice', ?)",
+                     (gbenga, db.now()))
+        conn.execute("INSERT INTO companion_photos (companion_id, mime, data, updated_at) VALUES (?, 'image/webp', x'00', ?)",
+                     (gbenga, db.now()))
+
+    companions.seed_starters()
+    companions.seed_starters()  # and the next start has nothing left to do
+    with db.connect() as conn:
+        assert not conn.execute("SELECT 1 FROM companions WHERE id = ? OR slug = 'gbenga-akingbulere'", (gbenga,)).fetchone()
+        for table in ("follows", "messages", "memories", "decks", "posts", "lesson_content", "companion_photos"):
+            assert not conn.execute(f"SELECT 1 FROM {table} WHERE companion_id = ?", (gbenga,)).fetchone(), table
+        user = conn.execute("SELECT primary_companion_id FROM users WHERE id = ?", (ada["id"],)).fetchone()
+        assert user[0] == catalina["id"]
+        assert conn.execute("SELECT 1 FROM follows WHERE user_id = ? AND companion_id = ?", (ada["id"], catalina["id"])).fetchone()
+        moved = conn.execute("SELECT * FROM posts WHERE id = ?", (post,)).fetchone()
+        assert moved["companion_id"] == catalina["id"] and moved["slug"] == "notes-on-rag-by-catalina"
+        assert (moved["title"], moved["body"]) == ("Catalina's notes on RAG", "Hi, I'm Catalina Ionescu. Catalina here again, Ionescu signing off.")
+        assert conn.execute("SELECT fact FROM memories WHERE user_id = ? AND companion_id = ?", (ada["id"], catalina["id"])).fetchone()
+    assert client.get(f"/api/companions/{catalina['id']}/messages").json()[0]["content"] == "hi"
+    assert client.get("/api/companions/gbenga-akingbulere").json()["slug"] == "catalina-ionescu"
+    r = client.get("/companions/gbenga-akingbulere", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "/companions/catalina-ionescu"
+    r = client.get("/posts/notes-on-rag-by-gbenga", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "/posts/notes-on-rag-by-catalina"
+    assert "gbenga" not in client.get("/sitemap.xml").text.lower()
 
 
 def test_the_most_followed_in_each_region_is_featured():
@@ -160,7 +235,7 @@ def test_upgrading_retires_the_old_starters(client, monkeypatch):
 
     companions.seed_starters()
     with db.connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM companions WHERE is_starter = 1 AND retired = 0").fetchone()[0] == 103
+        assert conn.execute("SELECT COUNT(*) FROM companions WHERE is_starter = 1 AND retired = 0").fetchone()[0] == 101
         assert [tuple(r) for r in conn.execute("SELECT slug, retired, featured FROM companions WHERE id IN (?, ?) ORDER BY id",
                                                (adaeze, haruto))] == [("adaeze-nigeria", 1, 0), ("haruto-japan", 1, 0)]
         assert conn.execute("SELECT COUNT(*) FROM messages WHERE companion_id = ?", (adaeze,)).fetchone()[0] == 1  # kept
@@ -288,7 +363,7 @@ def test_starter_photos_are_fetched_once_and_kept_small(client, monkeypatch):
 
     monkeypatch.setattr(settings, "fetch_photos", True)
     monkeypatch.setattr(photos, "transport", httpx.MockTransport(handler))
-    assert asyncio.run(photos.ensure_starter_photos()) == 103 - 4  # three Drive links aren't shared, and one 404
+    assert asyncio.run(photos.ensure_starter_photos()) == 101 - 2  # a Drive link that isn't shared, and one 404
 
     signup(client)
     amahle = by_slug(client, "amahle-ndlovu")
@@ -298,16 +373,16 @@ def test_starter_photos_are_fetched_once_and_kept_small(client, monkeypatch):
         assert im.size == (320, 320)
     assert len(r.content) < len(original) / 10
     # Drive sharing links are asked for as the picture itself.
-    assert any(u.startswith("https://drive.google.com/thumbnail?id=1m8eYmxRLwk-kR3C8iomLAtmdVSY2jC53") for u in asked)
+    assert any(u.startswith("https://drive.google.com/thumbnail?id=1Ap0TEAfihdXsIDlJjKxVZtJABXscGOQI") for u in asked)
 
     # One that couldn't be fetched sends the browser to its own address meanwhile, and is tried again later.
     kwame = by_slug(client, "kwame-asante")
     r = client.get(f"/api/companions/{kwame['id']}/avatar", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"].startswith("https://d2xsxph8kpxj0f.cloudfront.net/")
     assert r.headers["cache-control"] == "no-cache"
-    gbenga = by_slug(client, "gbenga-akingbulere")
-    r = client.get(f"/api/companions/{gbenga['id']}/avatar", follow_redirects=False)
-    assert r.headers["location"] == "https://drive.google.com/thumbnail?id=1m8eYmxRLwk-kR3C8iomLAtmdVSY2jC53&sz=w1000"
+    diego = by_slug(client, "diego-ramirez")
+    r = client.get(f"/api/companions/{diego['id']}/avatar", follow_redirects=False)
+    assert r.headers["location"] == "https://drive.google.com/thumbnail?id=1Ap0TEAfihdXsIDlJjKxVZtJABXscGOQI&sz=w1000"
 
     photos._tried.clear()
     monkeypatch.setattr(photos, "transport", httpx.MockTransport(
@@ -315,9 +390,9 @@ def test_starter_photos_are_fetched_once_and_kept_small(client, monkeypatch):
     client.get(f"/api/companions/{kwame['id']}/avatar", follow_redirects=False)  # asks for it in the background
     wait_for(lambda: client.get(f"/api/companions/{kwame['id']}/avatar").headers["content-type"] == "image/webp")
     with db.connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM companion_photos").fetchone()[0] == 103 - 3
+        assert conn.execute("SELECT COUNT(*) FROM companion_photos").fetchone()[0] == 101 - 1
     # The next start fetches only what's still missing.
-    assert asyncio.run(photos.ensure_starter_photos()) == 3
+    assert asyncio.run(photos.ensure_starter_photos()) == 1
     assert asyncio.run(photos.ensure_starter_photos()) == 0
 
 
@@ -347,7 +422,7 @@ def test_a_photo_is_fetched_once_at_a_time(client, monkeypatch):
                              *(photos.fetch_later(i) for i in ids))
 
     asyncio.run(everything_at_once())
-    assert len(asked) == len(set(asked)) == 103 and most[0] <= photos.AT_ONCE
+    assert len(asked) == len(set(asked)) == 101 and most[0] <= photos.AT_ONCE
     assert not photos._missing()
 
 

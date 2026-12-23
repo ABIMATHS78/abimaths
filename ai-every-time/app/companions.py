@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from app import db, paths
 from app.persona import Persona
-from app.starter_companions import STARTERS
+from app.starter_companions import REPLACED, STARTERS
 
 log = logging.getLogger(__name__)
 MAX_VERSIONS = 50
@@ -56,11 +56,52 @@ def _rename_in_posts(conn, companion_id: int, old: str, new: str) -> None:
                      "summary = REPLACE(summary, :was, :now) WHERE companion_id = :id", {"was": was, "now": now, "id": companion_id})
 
 
+def _first_word(name: str) -> str:
+    return paths.slugify((name.split() or [""])[0], fallback="companion")
+
+
+def replaced_bylines() -> dict[str, str]:
+    """For each starter in REPLACED, what a post's address had for it and has now for the one that replaced it:
+    {"-by-gbenga": "-by-catalina", …}."""
+    return {f"-by-{gone.split('-')[0]}": f"-by-{_first_word(STARTERS[to].persona.name)}" for gone, to in REPLACED.items()}
+
+
+def _hand_over(conn, old, new) -> None:
+    """A starter taken off the site for good (in REPLACED) hands everything to the starter that replaces it, then
+    goes. Its learners follow the new one, or have it as their companion; their chats, memories, flashcards, quizzes,
+    plans and work carry on with it; its posts and guides become the new one's, with the new name where they named
+    the old one, and their addresses too ("…-by-gbenga" becomes "…-by-catalina"). The lessons, figures and clips it
+    wrote go (the new one writes its own, in its own voice), as do its photo, notes and reports."""
+    o, n = old["id"], new["id"]
+    was, now = json.loads(old["persona"]).get("name", ""), json.loads(new["persona"]).get("name", "")
+    log.info("Handing the starter companion %s over to %s: it's in REPLACED.", old["slug"], new["slug"])
+    conn.execute("UPDATE users SET primary_companion_id = ? WHERE primary_companion_id = ?", (n, o))
+    conn.execute("INSERT OR IGNORE INTO follows (user_id, companion_id, created_at) "
+                 "SELECT user_id, ?, created_at FROM follows WHERE companion_id = ?", (n, o))
+    if was and now:
+        for one, other in zip([was, *was.split()], [now, *now.split()]):  # the full name, then each word of it
+            conn.execute("UPDATE posts SET title = REPLACE(title, :was, :now), body = REPLACE(body, :was, :now), "
+                         "summary = REPLACE(summary, :was, :now) WHERE companion_id = :id", {"was": one, "now": other, "id": o})
+        by, to = f"-by-{_first_word(was)}", f"-by-{_first_word(now)}"
+        for post in conn.execute("SELECT id, slug FROM posts WHERE companion_id = ? AND instr(slug, ?) > 0", (o, by)).fetchall():
+            slug = post["slug"].replace(by, to)
+            if conn.execute("SELECT 1 FROM posts WHERE slug = ?", (slug,)).fetchone() is None:
+                conn.execute("UPDATE posts SET slug = ? WHERE id = ?", (slug, post["id"]))
+    for table in ("messages", "memories", "posts", "assessments", "decks", "study_plans", "custom_paths",
+                  "course_submissions"):
+        conn.execute(f"UPDATE {table} SET companion_id = ? WHERE companion_id = ?", (n, o))
+    conn.execute("UPDATE companions SET remixed_from = ? WHERE remixed_from = ?", (n, o))
+    conn.execute("UPDATE moderation_log SET target_id = ? WHERE target_type = 'companion' AND target_id = ?", (n, o))
+    conn.execute("DELETE FROM companions WHERE id = ?", (o,))  # and, with it, what's left: its lessons, photo, notes
+
+
 def seed_starters() -> None:
     """Make the starter companions match app/starter_companions.csv: add new ones, update the ones that changed,
     and retire the ones it no longer lists. A retired starter is kept, with its chats, memories and posts, for the
     learners who talked to it or have it as their companion; nobody else sees it, and it stops posting. Learners
-    who followed it start following the featured starters. Listing it again in the CSV brings it back."""
+    who followed it start following the featured starters. Listing it again in the CSV brings it back.
+
+    A starter in REPLACED isn't retired but handed over to the one that replaces it (_hand_over), for good."""
     ts = db.now()
     with db.connect() as conn:
         existing = {r["slug"]: r for r in conn.execute(
@@ -82,6 +123,11 @@ def seed_starters() -> None:
                     _rename_in_posts(conn, row["id"], was, s.persona.name)
                 conn.execute(f"UPDATE companions SET {', '.join(f'{k} = ?' for k in STARTER_FIELDS)}, updated_at = ? "
                              "WHERE id = ?", (*values, ts, row["id"]))
+        for slug, to in REPLACED.items():
+            row = existing.pop(slug, None)
+            new = conn.execute("SELECT id, slug, persona FROM companions WHERE slug = ? AND is_starter = 1", (to,)).fetchone()
+            if row is not None and new is not None:
+                _hand_over(conn, row, new)
         for slug, row in existing.items():
             if row["retired"]:
                 continue
@@ -124,11 +170,12 @@ def starter(slug: str) -> dict | None:
 
 
 def get_by_ref(ref: str) -> dict:
-    """A companion by its slug, as its page's address has it, or by its id, as addresses before slugs did."""
+    """A companion by its slug, as its page's address has it, or by its id, as addresses before slugs did. The slug
+    of a starter taken off the site (in REPLACED) finds the one that replaced it."""
     with db.connect() as conn:
         found = paths.as_id(ref)
         row = (conn.execute("SELECT * FROM companions WHERE id = ?", (found,)) if found is not None
-               else conn.execute("SELECT * FROM companions WHERE slug = ?", (ref,))).fetchone()
+               else conn.execute("SELECT * FROM companions WHERE slug = ?", (REPLACED.get(ref, ref),))).fetchone()
     if row is None:
         raise HTTPException(404, "Companion not found")
     return db.row_to_companion(row)
