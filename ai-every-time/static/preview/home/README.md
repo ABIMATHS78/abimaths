@@ -1,21 +1,28 @@
-# Home page test: moving AI learning companions (hidden preview)
+# Home page preview: interactive AI learning companions (hidden)
 
-Open `/static/preview/home/index.html`. It redirects to `live/index.html`.
+Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked anywhere, and marked noindex.
 
-- **What it is:** the owner's test of a new, interactive home page. Amahle Ndlovu, Arjun Sharma and Hiroshi Yamada
-  appear as moving 3D people, built only from the owner's own full-body pictures:
-  - a photo head (face, hair and neck from the picture);
-  - the picture projected onto a Microsoft Rocketbox body;
-  - motion capture as in the GDAI City metaverse: idle, cursor-following, the `{m,f}_wave_01` wave, thumbs-up,
-    cheer, talking hands and moving fingers;
-  - a face that talks, smiles and blinks.
-- **Status (23 Dec 2026): work in progress.** It is not the real home page. Still to do:
-  - the neck/collar join (small white notches beside the neck, a break at bigger head turns);
-  - round shoulders and elbows on raised arms;
-  - a smaller web build (about 76 MB now, loading every companion);
-  - the picker for all 100 companions.
-- **Do not edit these files.** They are a built copy: `live/` is the page, and `body/` is the 3D runtime and data.
-  The source, the photo pipelines and the build tools live in the companion work folder. The teammate handoff
-  (`HANDOFF-companions.md`) explains how to get and continue it. Replace the whole folder with a new build.
-- **Licence:** Rocketbox avatars and animations are MIT (`body/rb/LICENSE-Rocketbox.md`). Companions are AI
-  personas, not real people.
+- **What it is:** the approved companion concept video (23 December 2026), rebuilt as a real page that the visitor drives:
+  - **Hello.** The companion pops in, waves and says hello.
+  - **Cursor.** Its eyes and head follow your cursor.
+  - **Courses.** Swipe or drag them, use the arrows, the arrow keys or a sideways scroll, or click a side card. The companion
+    looks at each course as it arrives, gives a thumbs-up and says what it thinks.
+  - **Companions.** All 101 are in the "Choose your companion" strip (scroll it, or use its arrows): the old one spins away,
+    the new one spins in and says hello, and the courses flip to theirs.
+  - **Start.** Start on the middle course: the companion cheers, confetti, then the real course page opens.
+  - **Clicks and idle.** Click the companion for a wave or a thumbs-up. Leave the page idle and it suggests swiping.
+- **Wide screens and phones:** a 1280 × 720 layout on wide screens and a 390 × 950 layout on phones, each scaled to fit.
+- **Pauses** when the page isn't on screen.
+- **Files:**
+  - `live/index.html`: the page and its styles.
+  - `live/app.js`: behaviour. It holds the companions, their courses and lines in `PEOPLE` and `COURSES`, and both
+    layouts in `L`.
+  - `live/character.js`: the drawn 3D companion.
+  - `live/companions.json`: all 101 companions, built by `scripts/preview_home/build_people.py` from `app/starter_companions.py`
+    and `app/course_data/`. Each has a role, place, expertise, signature phrase and drawn look, and five courses: the ones they
+    teach first, then courses for their expertise.
+  - `live/faces/`: each companion's face, cut from the owner's full-body picture by `scripts/preview_home/crop_faces.py`;
+    Mojeed's comes from his site photo.
+  - `live/vendor/`: three.js r170, MIT, with its licence.
+- **To check it in a browser:** `window.__preview` drives it (`swapTo('chloe')`, `moveBy(1)`, `poke()`).
+- **Companions are AI personas,** not real people. Their names, roles, cities and courses match the site.
