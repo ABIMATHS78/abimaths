@@ -108,6 +108,23 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 8. **Search Console:** check the Page indexing report every week or two. The old `/article/…` news stories answer 410 and will drop out over time; anything else that grows needs a look.
 9. **Game Mode:** watch the first levels the instructors write (each module's first play makes one, a medium-effort request) and the perk balance: if points come too fast, change `game.POINTS` or the perks' costs (`game.PERKS`). Hand-written levels can be added as `app/game_data/<course>-<module>.json`.
 
+**Home page with moving companions (23 Dec 2026, hidden test page, not linked anywhere):**
+`static/preview/home/index.html` (served at `/static/preview/home/index.html`, noindex) is the owner's test of a new
+home page. On it, the real companions Amahle Ndlovu, Arjun Sharma and Hiroshi Yamada are moving 3D people:
+- each is built only from the owner's own full-body picture of that companion: a photo head plus the picture
+  projected onto a Microsoft Rocketbox body (MIT, `body/rb/LICENSE-Rocketbox.md`);
+- they move with the same motion capture as the GDAI City metaverse avatars, including the wave and the fingers;
+- the face talks, smiles and blinks.
+
+The real home page is unchanged until the owner tests and approves this.
+
+The page is a built copy, so do not edit it here. The source and the build tools live outside the repository;
+`static/preview/home/README.md` explains the copy and where the handoff for the build is. Still to do:
+- fix the neck join (small white notches beside the neck);
+- round out the shape of raised arms;
+- a smaller web build (about 76 MB now);
+- all 100 AI companions (the owner's decision).
+
 **Home page concepts (December 2026, samples only, not on the site):** `concepts/` holds the Learning City game
 (a Mario-style platform game of AI for Everyone's first module; the owner approved version 2 and it is now Game Mode) and an
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
