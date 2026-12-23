@@ -1023,4 +1023,8 @@ def page(path: str, request: Request, user: dict | None = Visitor):
     if found.move_to:
         query = f"?{request.url.query}" if request.url.query and found.keep_query else ""
         return RedirectResponse(found.move_to + query, status_code=301)
+    if address == "/" and user is None and "next" not in request.query_params and found.status == 200:
+        # Visitors who aren't signed in get the companion home page. A ?next= address (where to go after signing
+        # in) keeps the app's own sign-in page, which knows how to go back there.
+        return HTMLResponse(pages.render_home(found), headers={"Cache-Control": "no-cache"})
     return HTMLResponse(pages.render(address, found), status_code=found.status, headers={"Cache-Control": "no-cache"})

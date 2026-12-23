@@ -17,6 +17,8 @@ from app import about, catalog, events, companions, content, courses, db, paths,
 from app.config import settings
 
 INDEX = Path(__file__).resolve().parent.parent / "static" / "index.html"
+HOME_BASE = "/static/preview/home/live/"
+HOME = INDEX.parent / "preview" / "home" / "live" / "index.html"
 SITE = "AI Every Time"
 DEFAULT_IMAGE = "/static/icons/icon-512.png"
 
@@ -309,10 +311,8 @@ def _absolute(address: str) -> str:
     return address if address.startswith("https://") else f"{settings.public_url}{address}"
 
 
-def render(path: str, page: Page) -> str:
-    """static/index.html, its head made this page's."""
-    doc = INDEX.read_text(encoding="utf-8")
-    title = f"{page.title} · {SITE}" if page.title else SITE
+def _head(path: str, page: Page) -> list[str]:
+    """The tags that make a page's head this page's: Open Graph, canonical address, robots, structured data."""
     head = ['<meta property="og:site_name" content="AI Every Time">', f'<meta property="og:type" content="{page.kind}">',
             f'<meta property="og:title" content="{html.escape(page.title or SITE)}">']
     if page.description:
@@ -336,6 +336,42 @@ def render(path: str, page: Page) -> str:
         # Safari's banner for the iPhone app, once it's on the App Store. Apps' web views, the app's own included,
         # never show it.
         head.append(f'<meta name="apple-itunes-app" content="app-id={settings.ios_app_id}">')
+    return head
+
+
+def render_home(page: Page) -> str:
+    """The home page for visitors who aren't signed in: the companion page (static/preview/home/live/), its own
+    files found through a <base>, with the home page's head. Signed-in visitors get the app's home (render)."""
+    doc = HOME.read_text(encoding="utf-8")
+    doc = doc.replace('<html lang="en">', '<html lang="en" class="home">', 1)
+    doc = doc.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1)
+    doc = re.sub(r"<title>[^<]*</title>\n", "", doc, count=1)
+    doc = doc.replace('<link rel="icon" href="logo-256.webp">\n', "", 1)
+    tags = [f'<base href="{HOME_BASE}">', f"<title>{html.escape(page.title or SITE)}</title>"]
+    if page.description:
+        tags.append(f'<meta name="description" content="{html.escape(page.description)}">')
+    tags += _head("/", page)
+    tags += ['<meta name="theme-color" content="#5b4cdb">', '<link rel="manifest" href="/static/manifest.webmanifest">',
+             '<link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png">',
+             '<link rel="icon" href="/static/icons/icon-192.png" sizes="192x192" type="image/png">',
+             '<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">']
+    doc = doc.replace('<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + "\n".join(tags) + "\n", 1)
+    if page.body:
+        # What the app's home page says to search engines (every certificate, course, guide and companion), kept
+        # here folded away at the foot of the page, its heading one level down under this page's own.
+        more = re.sub(r'<header class="seo-top">.*?</header>', "", page.body, count=1, flags=re.S)
+        more = more.replace("<h1>", "<h2>").replace("</h1>", "</h2>")
+        doc = doc.replace('<div id="below">', '<section id="more"><details><summary>Everything on AI Every Time: '
+                          'certificates, courses, guides and companions</summary>' + more + '</details></section>\n'
+                          '<div id="below">', 1)
+    return doc
+
+
+def render(path: str, page: Page) -> str:
+    """static/index.html, its head made this page's."""
+    doc = INDEX.read_text(encoding="utf-8")
+    title = f"{page.title} · {SITE}" if page.title else SITE
+    head = _head(path, page)
     doc = doc.replace("<title>AI Every Time</title>", f"<title>{html.escape(title)}</title>", 1)
     if page.description:
         doc = re.sub(r'(<meta name="description" content=")[^"]*(">)',

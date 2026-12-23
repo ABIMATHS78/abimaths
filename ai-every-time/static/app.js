@@ -810,6 +810,10 @@ function inviteCode(fromLink) {
 /* The welcome page, at / for everyone; /signup and /signin open it at creating an account or signing in, and
    ?next= says which page to go back to afterwards (a guide they were reading, say). */
 async function viewWelcome(m, q) {
+  // The home page for visitors who aren't signed in is its own page (static/preview/home/live/, served at / by the
+  // server). Reached from inside the app (the logo, after signing out), load it; on the first load the server chose
+  // this page on purpose (a ?next= address to go back to), so stay.
+  if (m[0] === "/" && state.nav > 1 && !q.get("next")) { location.assign("/" + location.search); throw new StaleView(); }
   const ref = inviteCode(/^[A-Za-z0-9]{6,12}$/.test(q.get("ref") || "") ? q.get("ref") : null);
   const next = afterSignIn(q.get("next"));
   let source = "";

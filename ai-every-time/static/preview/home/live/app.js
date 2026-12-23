@@ -412,6 +412,20 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
   };
   $$("[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $$('a[href="#join"]').forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); setTab("signup"); $("#join").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }); setTimeout(() => $("#f_name").focus({ preventScroll: true }), REDUCED ? 0 : 600); }));
+  // An invite code and where the visitor came from, kept the same way as the site's own sign-up page (static/app.js):
+  // a friend's ?ref= code for 30 days, and the utm_source of the link that brought them.
+  const REF_KEY = "aiet-ref", SOURCE_KEY = "aiet-source", q = new URLSearchParams(location.search);
+  const inviteCode = () => {
+    try {
+      const fromLink = q.get("ref");
+      if (/^[A-Za-z0-9]{6,12}$/.test(fromLink || "")) localStorage.setItem(REF_KEY, JSON.stringify({ code: fromLink, until: Date.now() + 30 * 86400000 }));
+      const kept = JSON.parse(localStorage.getItem(REF_KEY) || "null");
+      return kept && kept.until > Date.now() ? kept.code : null;
+    } catch { return null; }
+  };
+  const cameFrom = () => { try { return sessionStorage.getItem(SOURCE_KEY) || ""; } catch { return ""; } };
+  try { if (q.get("utm_source")) sessionStorage.setItem(SOURCE_KEY, q.get("utm_source")); } catch {}
+  inviteCode();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     err.textContent = "";
@@ -419,9 +433,8 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
     if (!sameSite) { err.innerHTML = `This is a test copy, so it can't create accounts. <a href="${SITE}/${tab === "signup" ? "signup" : "signin"}" target="_blank" rel="noopener">Open the real page</a>.`; return; }
     const f = Object.fromEntries(new FormData(form));
     let zone = ""; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
-    const ref = new URLSearchParams(location.search).get("ref");
     const body = tab === "signup"
-      ? { ...f, marketing_emails: !!f.marketing_emails, ai_consent: !!f.ai_consent, timezone: zone, referral_code: /^[A-Za-z0-9]{6,12}$/.test(ref || "") ? ref : null, source: "" }
+      ? { ...f, marketing_emails: !!f.marketing_emails, ai_consent: !!f.ai_consent, timezone: zone, referral_code: inviteCode(), source: cameFrom() }
       : { email: f.email, password: f.password };
     btn.disabled = true;
     try {
@@ -432,6 +445,7 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
         throw new Error(msg);
       }
       const me = await res.json();
+      if (tab === "signup") try { localStorage.removeItem(REF_KEY); sessionStorage.removeItem(SOURCE_KEY); } catch {}
       if (tab === "signup") { say(`Welcome, ${(f.display_name || "").split(" ")[0] || "friend"}! Let's begin.`, 1.2); setArm(0, "cheer", 1.6); setArm(1, "cheer", 1.6); if (!REDUCED) S.confettiAt = t; }
       setTimeout(() => { location.href = me.onboarded ? "/feed" : "/get-started"; }, tab === "signup" ? 900 : 0);
     } catch (x) { err.textContent = x.message; btn.disabled = false; }
