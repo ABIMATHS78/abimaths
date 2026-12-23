@@ -467,6 +467,15 @@ Dockerfile              The image for deploying it (see Deploy it)
 
 **Accuracy.** Lessons, questions and cards are written from each lesson's vetted key points, not from the model's general knowledge alone. Generated output is checked before it is saved: questions must have exactly 4 distinct options and a valid answer, and study plans may only reference real lesson IDs and activities. A course's lessons are also told about the walkthrough beside them, and asked not to give menu paths or shortcuts of their own, so the only ones learners see are the checked ones.
 
+## Home page test with moving companions (hidden preview)
+
+`static/preview/home/` is a static copy of the interactive home-page test (`live/index.html` plus `body/`: three.js,
+the 3D runtime, Rocketbox bodies and mocap takes, and each companion's photo head and photo body built from the
+owner's own pictures). It is served as plain files at `/static/preview/home/index.html`. It is `noindex` and not
+linked from the site. Nothing in `app/` uses it, and it does not change the real home page. Rocketbox files are MIT
+(`body/rb/LICENSE-Rocketbox.md`). Replace the whole folder with a new build rather than editing files here
+(`static/preview/home/README.md`).
+
 ## Next steps
 
 - **Sign in with Google, Apple and Microsoft**, for the old site's members who used them (they can set a password meanwhile).
