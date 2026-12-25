@@ -73,6 +73,96 @@ TZ = {
 WHO = re.compile(r"^\S+ (?:is|was) (?:an? )?(?P<role>[^,.;:]+?) (?:from|in|at|based in|on) (?:the )?(?P<place>[A-ZÀ-Ý][\w'’\-À-ÿ]+(?: [A-ZÀ-Ý][\w'’\-À-ÿ]+)*)")
 
 
+# ---------------------------------------------------------------- 3D looks
+# The Rocketbox people a look can use (GDAI City's wardrobe): faces of each body frame, the ones under a covering, the
+# ones whose hair another face can wear.
+FACES = {
+    "female": ["business_female_01", "business_female_02", "business_female_03", "business_female_04", "female_adult_01",
+               "female_adult_02", "female_adult_05", "female_adult_06", "female_adult_07", "female_adult_09", "female_adult_10",
+               "female_adult_11", "female_adult_14", "female_adult_15", "female_party_02", "medical_female_02",
+               "construction_female_01"],
+    "male": ["business_male_01", "business_male_02", "business_male_03", "business_male_04", "business_male_05",
+             "business_male_06", "male_adult_02", "male_adult_03", "male_adult_04", "male_adult_05", "male_adult_07",
+             "male_adult_08", "male_adult_12", "male_adult_13", "male_adult_14", "male_adult_15", "male_adult_18",
+             "male_adult_19", "male_adult_21", "medical_male_03", "construction_male_03"],
+}
+COVERED = {"female_adult_06", "female_adult_10"}
+HAIRLESS = {"female_adult_10", "construction_female_01", "business_male_04", "business_male_05", "business_male_06",
+            "male_adult_12", "male_adult_13", "male_adult_14", "male_adult_15", "male_adult_18", "male_adult_19",
+            "male_adult_21", "medical_male_03", "construction_male_03"}
+
+
+def _hex(c, default=""):
+    return c.lower() if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c or "") else default
+
+
+def _shade(hexc, k):
+    """A colour k times as bright (in linear light): the page lights the 3D clothes, which the photo's colours already are."""
+    if not hexc:
+        return hexc
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    def srgb(c):
+        return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+    return "#" + "".join(f"{round(max(0, min(1, srgb(lin(int(hexc[i:i + 2], 16) / 255) * k))) * 255):02x}" for i in (1, 3, 5))
+
+
+def look_for(a):
+    """GDAI City's Look (shared/metaverse/look.ts) for a companion, from what was matched to their picture."""
+    frame = a["frame"]
+    face = a["face"] if a["face"] in FACES[frame] else FACES[frame][0]
+    if face in COVERED and a["cover"] == "none":
+        face = a["face2"] if a.get("face2") in FACES[frame] and a["face2"] not in COVERED else FACES[frame][0]
+    hair = a["hair"] if a["hair"] in ("none", "bald") else ""
+    colors = {"skin": _hex(a["skin"]), "hair": _hex(a["hairColour"]), "eyes": _hex(a["eyes"]),
+              "shoes": _hex(a["shoesColour"]), "bottom1": _hex(a["trousersColour"])}
+    if frame == "female":
+        if a["jacket"]:
+            top = "business_female_01"
+            colors.update(top1=_hex(a["jacketColour"]), top2=_hex(a["shirtColour"]))
+        else:
+            top = "female_adult_02"
+            colors.update(top1=_hex(a["shirtColour"]))
+        bottom = "business_female_03" if a.get("skirt") else "business_female_01"
+        shoes = "business_female_01"
+    else:
+        top = "business_male_02"
+        if a["jacket"]:
+            top = "business_male_01"                    # its tie is a colour of its own (top3): theirs, or none
+            colors.update(top1=_hex(a["jacketColour"]), top2=_hex(a["shirtColour"]),
+                          top3=_hex(a.get("tie", "")) or _hex(a["shirtColour"]))
+        else:
+            top = "business_male_06"
+            colors.update(top1=_hex(a["shirtColour"]))
+        bottom, shoes = "business_male_02", "business_male_01"
+    beard = a["beard"] if frame == "male" else "none"
+    if beard != "none":
+        colors["beard"] = _hex(a["beardColour"], colors["hair"])
+    cover = a["cover"] if frame == "female" else "none"
+    if cover != "none":
+        colors["cover"] = _hex(a["coverColour"])
+    lips = max(0.0, min(1.0, float(a.get("lipstick", 0) or 0)))
+    if lips > 0.25:
+        colors["lips"] = _hex(a["lips"])
+    # under the page's light: suits and trousers a little darker, so they come out the photo's colour
+    for k in ("top1", "bottom1"):
+        if colors.get(k):
+            colors[k] = _shade(colors[k], 0.82)
+    # the eyelids in their own skin (the stock face's lids are another colour; they show when the eyes close)
+    if colors.get("skin"):
+        colors["eyeshadow"] = _shade(colors["skin"], 0.8)
+    look = {"frame": frame, "face": face, "hair": hair, "outfit": "", "top": top, "bottom": bottom, "shoes": shoes,
+            "cover": cover, "hat": "none", "glasses": a["glasses"], "extras": [], "beard": beard,
+            "colors": {k: v for k, v in colors.items() if v},
+            "makeup": {"lips": round(lips, 2), "eyeshadow": 0.9, "blush": 0},
+            "build": {"weight": 0, "muscle": 0, "height": 0}}
+    if a.get("gele"):
+        look["gele"] = _hex(a["gele"])            # a head-tie GDAI City doesn't have: made in live/person3d.js
+    if a.get("hightop"):
+        look["hightop"] = _hex(a["hightop"])      # a high-top haircut, made there too
+    return look
+
+
 def courses_for(slug, expertise):
     if slug in KEEP:
         return KEEP[slug]
@@ -125,6 +215,12 @@ for slug, s in STARTERS.items():
         # above 1 for the companions written as women).
         "voice": {"lang": p.voice.lang, "rate": p.voice.rate, "pitch": p.voice.pitch, "gender": gender_of(p)},
     }
+# Their 3D person (live/person3d.js): built from the GDAI City people (Microsoft Rocketbox, live/people/), with the
+# face, hair, colours and clothes matched to their picture (companion_looks.json, see the README).
+people_looks = json.loads((Path(__file__).parent / "companion_looks.json").read_text())
+for k in people:
+    if k in people_looks:
+        people[k]["look"] = look_for(people_looks[k])
 missing = [k for k, v in people.items() if not v["city"]]
 data = {"people": people, "courses": {c: COURSES[c] for c in sorted(used)}}
 Path(sys.argv[1]).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
