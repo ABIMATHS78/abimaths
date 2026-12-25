@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/RoomEnvironment.js";
 import { makeCompanion } from "./character.js";
-import { loadPortrait, makePortrait, forgetPortrait } from "./portrait.js";
+import { loadCompanion3D, makePerson3D } from "./person3d.js";
 
 /* ------------------------------------------------------------ helpers */
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -44,11 +44,11 @@ let mode = "d", LY = L.d, scale = 1;
 const stage = $("#stage"), wrap = $("#wrap"), canvas = $("#gl");
 
 /* ------------------------------------------------------------ three.js */
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true });   // the stencil: a portrait's eyes
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+{ const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(); scene.environment = pmrem.fromScene(room, 0.04).texture; pmrem.dispose(); room.dispose(); }
 scene.environmentIntensity = 0.55;
 scene.add(new THREE.HemisphereLight(0xffffff, 0xe4e2ee, 1.1));
 const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(-4, 6, 8); key.castShadow = true;
@@ -59,32 +59,60 @@ const camera = new THREE.PerspectiveCamera(24, 16 / 9, 0.1, 100);
 const chars = {};
 // "Data scientist" becomes "data scientist" mid-sentence, but "NLP engineer" keeps its capitals.
 const lowerRole = (r) => (/^[A-Z]{2,}/.test(r) ? r : r.charAt(0).toLowerCase() + r.slice(1));
-// Each companion is their living portrait (portrait.js: their own picture, moving like them) where there's one, and
-// the drawn companion where there isn't. A portrait loads when it's first wanted; until then its place is empty.
-const BUSTS = "busts";
-const preload = (k) => { if (PEOPLE[k]?.bust && !chars[k]) loadPortrait(BUSTS, k); };
+// Each companion is a real 3D person (person3d.js: the GDAI City people, with the face, hair, colours and clothes
+// matched to their picture) where they have a look, and the drawn companion where they don't. A person loads when
+// first wanted (about 1 MB, shared files load once); until then their place is empty.
+const BASE = "people";
+// where the person stands in the scene, by layout: their size, and the height of their eyes
+const FRAME = { d: { scale: 5.0, eyeY: 2.95 }, m: { scale: 5.2, eyeY: 3.45 } };
+// Getting ready ahead (hovering a face, the neighbours of the one chosen): the files are fetched and parsed, two
+// companions at a time, so a flurry of hovers can't crowd out the one that's chosen.
+const warm = new Set(), warmQueue = [];
+let warming = 0;
+function pumpWarm() {
+  while (warming < 2 && warmQueue.length) {
+    const k = warmQueue.shift();
+    if (chars[k]) continue;
+    warming++;
+    loadCompanion3D(PEOPLE[k].look, { base: BASE }).then((d) => d.person.dispose(), () => warm.delete(k)).finally(() => { warming--; pumpWarm(); });
+  }
+}
+const preload = (k) => {
+  if (!PEOPLE[k]?.look || chars[k] || warm.has(k)) return;
+  warm.add(k); warmQueue.push(k);
+  while (warmQueue.length > 3) warm.delete(warmQueue.shift());   // only the last few asked for wait their turn
+  pumpWarm();
+};
+const drawn = (k) => { const c = makeCompanion(PEOPLE[k].spec); c.kind = "drawn"; c.readyAt = -9; return c; };
 const getChar = (k) => {
   if (chars[k]) return chars[k];
-  if (!PEOPLE[k].bust) { chars[k] = makeCompanion(PEOPLE[k].spec); chars[k].group.visible = false; scene.add(chars[k].group); return chars[k]; }
-  const holder = { group: new THREE.Group(), head: new THREE.Object3D(), update() {}, kind: "portrait" };
-  holder.head.position.set(0, 2.12, 0); holder.group.add(holder.head); holder.group.visible = false; scene.add(holder.group);
-  loadPortrait(BUSTS, k, true).then((d) => {
-    if (holder.gone) return;   // let go of while it loaded
+  if (!PEOPLE[k].look) { chars[k] = drawn(k); chars[k].group.visible = false; scene.add(chars[k].group); return chars[k]; }
+  const holder = { group: new THREE.Group(), head: new THREE.Object3D(), update() {}, kind: "person3d" };
+  holder.head.position.set(0, FRAME[mode].eyeY, 0); holder.group.add(holder.head); holder.group.visible = false; scene.add(holder.group);
+  const fallback = (err) => {
+    if (err) console.error(err);
+    if (holder.gone) return;
+    const real = drawn(k); holder.kind = "drawn"; holder.failed = true; holder.readyAt = t;   // for now; tried again when chosen again
+    holder.group.add(real.group); holder.head = real.head; holder.top = null; holder.update = real.update;
+  };
+  loadCompanion3D(PEOPLE[k].look, { base: BASE, renderer }).then((d) => {
+    if (holder.gone) { d.person.dispose(); return; }   // let go of while it loaded
     let real = null;
-    try { real = d && makePortrait(d); } catch (err) { console.error(err); }
-    if (!real) { real = makeCompanion(PEOPLE[k].spec); holder.kind = "drawn"; holder.failed = true; }   // for now; tried again when chosen again
+    try { real = makePerson3D(d, FRAME[mode]); } catch (err) { d.person.dispose(); return fallback(err); }
     holder.group.add(real.group);
-    holder.head = real.head; holder.top = real.top; holder.update = real.update;
-    for (const tx of real.textures || []) renderer.initTexture(tx);   // sent to the graphics card now, not mid-fade
-  });
+    holder.head = real.head; holder.top = real.top; holder.update = real.update; holder.place = real.place; holder.dispose = real.dispose;
+    for (const tx of real.textures || []) renderer.initTexture(tx);   // sent to the graphics card now, not mid-turn
+    holder.readyAt = t;
+  }, fallback);
   return (chars[k] = holder);
 };
-// Only the companions seen most recently stay in memory (a portrait is a large picture and a fine mesh); the rest
-// are let go of, and load again if they're chosen again.
+// Only the companions seen most recently stay in memory; the rest are let go of, and load again if chosen again.
 const KEEP = 4, seen = [];
 function release(c) {
   c.gone = true; scene.remove(c.group);
+  if (c.dispose) { c.dispose(); return; }   // a 3D person frees only what's theirs (the files are shared)
   c.group.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
     if (o.geometry) o.geometry.dispose();
     for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); }
   });
@@ -95,7 +123,7 @@ function keepRecent(k) {
     const old = seen.shift();
     if (old === S.cur || (S.swap && S.swap.from === old)) { seen.push(old); if (seen.length <= KEEP + 1) break; continue; }
     if (chars[old]) { release(chars[old]); delete chars[old]; }
-    forgetPortrait(old);
+    warm.delete(old);
   }
 }
 preload(PICK[0]); seen.push(PICK[0]);
@@ -112,13 +140,14 @@ function layout() {
   renderer.setPixelRatio(dpr * scale);
   renderer.setSize(cw, ch, false);
   camera.fov = LY.cam.fov; camera.aspect = cw / ch; camera.position.set(...LY.cam.pos); camera.lookAt(...LY.cam.at); camera.updateProjectionMatrix();
+  for (const k in chars) chars[k].place?.(FRAME[mode]);
 }
 
 /* ------------------------------------------------------------ page pieces */
 const faces = PICK.map((k, i) => {
   const b = document.createElement("button"); b.className = "face"; b.type = "button"; b.dataset.k = k; b.title = PEOPLE[k].name; b.setAttribute("aria-label", `${PEOPLE[k].name}, ${PEOPLE[k].role}`);
   b.innerHTML = `<img src="faces/${k}.webp" alt="" width="46" height="46" decoding="async" ${i > 14 ? 'loading="lazy"' : ""}>`; b.addEventListener("click", () => swapTo(k));
-  // their portrait starts loading before the tap: at once on a touch or focus, after a moment's hover with a mouse
+  // their 3D person starts loading before the tap: at once on a touch or focus, after a moment's hover with a mouse
   let dwell = 0;
   b.addEventListener("pointerenter", () => { clearTimeout(dwell); dwell = setTimeout(() => preload(k), 160); });
   b.addEventListener("pointerleave", () => clearTimeout(dwell));
@@ -155,7 +184,7 @@ const S = {
   grinUntil: 4.2, nextBlink: 2.6, blinkAt: -9,
   pos: 0, vel: 0, tgt: 0, reacted: 0, drag: null,
   flip: null,                                    // { at, from, fromPos }
-  confettiAt: -9, leaving: null, idleNudged: false, lastAct: 0, hintStep: 0,
+  confettiAt: -9, leaving: null, spin: 0, spinV: 0, spinDrag: null, noClickUntil: -9, idleNudged: false, lastAct: 0, hintStep: 0,
 };
 // arms: 0 = screen left, 1 = screen right; pose names as in the concept
 const POSES = {
@@ -250,8 +279,9 @@ function swapTo(k) {
   if (k === S.cur || (S.swap && t < S.swap.at + 1.4)) return;
   S.swap = { from: S.cur, to: k, at: t };
   S.flip = { at: t, from: S.cur, fromPos: Math.round(S.pos) };
+  S.spinV = 0; S.spinDrag = null; S.swapSpin = S.spin;   // the one leaving turns away from where it was; the new one comes in facing you
   voice.stop();
-  if (chars[k]?.failed && k !== S.cur) { release(chars[k]); delete chars[k]; }   // its portrait didn't load before: try again
+  if (chars[k]?.failed && k !== S.cur) { release(chars[k]); delete chars[k]; }   // they didn't load before: try again
   S.cur = k; S.pos = S.tgt = 0; S.vel = 0; S.reacted = 0;
   showChosen(); keepRecent(k);
   { const i = PICK.indexOf(k); [PICK[i - 1], PICK[i + 1]].forEach((n) => n && preload(n)); }
@@ -291,9 +321,32 @@ addEventListener("pointermove", (e) => {
   if (!S.everPointer && t > 3) { S.everPointer = true; setTimeout(() => hint(1, "Swipe the courses, or use the arrows"), 2500); }
 });
 canvas.addEventListener("click", (e) => {
+  if (t < S.noClickUntil) return;   // the end of a drag, not a tap
   const [x, y] = toStage(e), h = headScreen();
   if (Math.abs(x - h[0]) < 170 && y > h[1] - 150 && y < h[1] + 260) poke();
 });
+// Drag the companion round, like a 3D model: they turn with your mouse or finger and come back to face you.
+const onCompanion = (e) => { const [x, y] = toStage(e), h = headScreen(); return Math.abs(x - h[0]) < 170 && y > h[1] - 150 && y < h[1] + 260; };
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !onCompanion(e)) return;
+  const x = toStage(e)[0];
+  S.spinDrag = { x0: x, spin0: S.spin, lastX: x, lastTs: e.timeStamp, v: 0, moved: 0, id: e.pointerId };
+  canvas.setPointerCapture(e.pointerId); act();
+});
+canvas.addEventListener("pointermove", (e) => {
+  const d = S.spinDrag; if (!d || e.pointerId !== d.id) return;
+  const x = toStage(e)[0], dt = Math.max(4, e.timeStamp - d.lastTs) / 1000;
+  d.v = d.v * .5 + .5 * ((x - d.lastX) * .009 / dt); d.lastX = x; d.lastTs = e.timeStamp; d.moved = Math.max(d.moved, Math.abs(x - d.x0));
+  S.spin = d.spin0 + (x - d.x0) * .009;
+});
+const endSpin = (e) => {
+  const d = S.spinDrag; if (!d || e.pointerId !== d.id) return;
+  S.spinDrag = null;
+  // a fling only from a release while still moving; a cancelled pointer (the page scrolled instead) just lets go
+  S.spinV = e.type === "pointerup" && e.timeStamp - d.lastTs < 80 ? clamp(d.v, -9, 9) : 0;
+  if (d.moved > 6) S.noClickUntil = t + .3;
+};
+canvas.addEventListener("pointerup", endSpin); canvas.addEventListener("pointercancel", endSpin);
 
 // the course carousel: drag, swipe, wheel, arrows, keys, or click a side card
 const cardsEl = $("#cards");
@@ -319,14 +372,26 @@ const endDrag = (e) => {
   if (Math.abs(x - LY.center) < LY.SP / 2 && d.target.closest(".go")) startCourse(s.key);
   else S.tgt = s.idx;
 };
-cardsEl.addEventListener("pointerup", endDrag); cardsEl.addEventListener("pointercancel", endDrag);
-cardsEl.addEventListener("click", (e) => { if (e.target.closest(".go")) e.preventDefault(); });
+cardsEl.addEventListener("pointerup", endDrag);
+// a cancelled pointer (the browser took it over to scroll the page) is neither a tap nor a fling
+cardsEl.addEventListener("pointercancel", (e) => { if (S.drag?.id === e.pointerId) { S.drag = null; cardsEl.classList.remove("drag"); } });
+cardsEl.addEventListener("click", (e) => {
+  const go = e.target.closest(".go"); if (!go) return;
+  e.preventDefault();
+  if (e.detail === 0) {   // from the keyboard or a screen reader, not a pointer
+    const s = slots.find((x) => x.el.contains(go));
+    if (s && s.k === 0) startCourse(s.key); else if (s) S.tgt = s.idx;
+  }
+});
 cardsEl.addEventListener("wheel", (e) => {
   if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || Math.abs(e.deltaX) < 4) return;
   e.preventDefault(); if (t - (S.wheelAt || 0) > .35) { S.wheelAt = t; moveBy(Math.sign(e.deltaX)); }
 }, { passive: false });
 $("#prev").addEventListener("click", () => moveBy(-1)); $("#next").addEventListener("click", () => moveBy(1));
-addEventListener("keydown", (e) => { if (e.key === "ArrowRight") moveBy(1); if (e.key === "ArrowLeft") moveBy(-1); });
+addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "ArrowRight") moveBy(1); if (e.key === "ArrowLeft") moveBy(-1);
+});
 
 /* ------------------------------------------------------------ each frame */
 let headPx = [640, 290];
@@ -406,19 +471,28 @@ function frame(now) {
   if (sw && t < sw.at + .5) {
     ch = getChar(sw.from); ch.group.visible = true;
     const x = REDUCED ? 1 : io(P(t, sw.at, sw.at + .5));
-    if (ch.kind === "portrait") { ch.group.rotation.y = x * 1.1; ch.group.scale.setScalar(Math.max(.001, 1 - .12 * x)); ch.group.position.y = -x * .25; fade = 1 - x; }
+    if (ch.kind === "person3d") { ch.group.rotation.y = x * 1.5; ch.group.scale.setScalar(Math.max(.001, 1 - .08 * x)); ch.group.position.y = -x * .2; fade = 1 - x; }
     else { ch.group.rotation.y = x * Math.PI; ch.group.scale.setScalar(Math.max(.001, 1 - .9 * x)); ch.group.position.y = -x * 1.2; }
   } else {
     ch = getChar(S.cur); ch.group.visible = true;
-    const startAt = sw ? sw.at + .5 : .35, x = REDUCED ? 1 : P(t, startAt, startAt + .9);
-    if (ch.kind === "portrait") {
-      ch.group.rotation.y = (1 - io(x)) * -1.1; ch.group.scale.setScalar(lerp(.9, 1, out(x))); ch.group.position.y = (1 - out(x)) * -.35; fade = io(clamp(x * 1.6));
+    // a person comes in once they're there: if they're still loading, the turn and fade wait for them
+    const startAt = Math.max(sw ? sw.at + .5 : .35, ch.readyAt ?? t), x = REDUCED ? 1 : P(t, startAt, startAt + .9);
+    if (ch.kind === "person3d") {   // a person turns round to face you as they come in
+      ch.group.rotation.y = (1 - io(x)) * -1.5; ch.group.scale.setScalar(lerp(.94, 1, out(x))); ch.group.position.y = (1 - out(x)) * -.3; fade = io(clamp(x * 1.6));
     } else {
       ch.group.rotation.y = (1 - io(x)) * (sw ? -Math.PI : .9);
       ch.group.scale.setScalar(Math.max(.001, sw ? back(x) : lerp(.75, 1, back(x))));
       ch.group.position.y = sw ? (1 - out(x)) * -.8 : (1 - back(x)) * -4;
     }
   }
+  // turned by a drag: carrying on a little when let go, then turning back to face you (the shortest way round)
+  if (!S.spinDrag) {
+    S.spin += S.spinV * dt; S.spinV *= Math.exp(-4 * dt);
+    if (Math.abs(S.spinV) < .6) { S.spin = Math.atan2(Math.sin(S.spin), Math.cos(S.spin)); S.spin = follow(S.spin, 0, 1.6, dt); }
+  }
+  if (sw && t < sw.at + .5) { if (ch.kind === "person3d") ch.group.rotation.y += S.swapSpin || 0; S.spin = 0; }
+  else if (ch.kind === "person3d") ch.group.rotation.y += S.spin;
+  if (fade !== S.canvasFade) { S.canvasFade = fade; canvas.style.opacity = fade; }   // the canvas holds only the companion
   const hv = new THREE.Vector3(); ch.head.getWorldPosition(hv); hv.project(camera);
   const [cx, cy, cw, chh] = LY.canvas;
   headPx = [cx + (hv.x + 1) / 2 * cw, cy + (1 - hv.y) / 2 * chh];
@@ -450,7 +524,7 @@ function frame(now) {
     $("#bText").textContent = b.text.slice(0, Math.ceil(b.text.length * P(t, b.at + .1, b.at + .1 + b.text.length * .028)));
     const bw = $("#bubble").offsetWidth;
     let top = Math.max(mode === "m" ? 352 : 70, headPx[1] + LY.bubbleDY);
-    if (mode === "m" && ch.top) {   // on a phone, a portrait's bubble sits just above the hair, not over it
+    if (mode === "m" && ch.top) {   // on a phone, the bubble sits just above the hair, not over it
       const tv = new THREE.Vector3(); ch.top.getWorldPosition(tv); tv.project(camera);
       top = Math.max(352, LY.canvas[1] + (1 - tv.y) / 2 * LY.canvas[3] - $("#bubble").offsetHeight - 4);
     }
@@ -578,4 +652,4 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
 }
 
 // For checks: drive the page at a given time without the clock.
-window.__preview = { S, setTime: (x) => { t = x; }, frame: (dt = 1 / 60) => { last = performance.now() - dt * 1000; frame(performance.now()); }, swapTo, moveBy, startCourse: (s) => startCourse(s), poke };
+window.__preview = { S, setTime: (x) => { t = x; }, now: () => t, frame: (dt = 1 / 60) => { last = performance.now() - dt * 1000; frame(performance.now()); }, swapTo, moveBy, startCourse: (s) => startCourse(s), poke };
