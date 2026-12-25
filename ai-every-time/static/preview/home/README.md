@@ -39,9 +39,14 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
       stutters. The picture sits on a fine mesh with depth from the landmarks, split along the inside of the lower lip so
       the jaw can drop.
     - Layers drawn over the face: the inside of the mouth (behind the face), the eye whites (the picture with the iris
-      painted out), the irises (moving, clipped to the eye's opening), and the upper lids (sliding down to blink).
+      painted out), the irises (moving, clipped to the eye's opening by the stencil), and the upper lids. A lid sliding
+      down is the picture's own lid at first, then a painted closed lid (the person's lid skin with their lashes along
+      its edge: a photo never shows the lid closed). The lids mark the stencil first, so no eye layer ever draws over
+      them.
     - Movement is morph targets (blink, jaw, smile, look, brow) and two joints, torso and head, blended per point in the
-      vertex shader.
+      vertex shader, which also shifts the light across the face as it turns.
+    - The head turns up to about 14 degrees and the shoulders a little more with it: from a single front photo, the
+      far side of a head turned further would have to be made up.
     - `character.js`, the drawn companion, is only used if a portrait can't be loaded.
     - Only the last few portraits are kept in memory.
   - `window.__preview.S.pose = { blink: 1 }` (or `eyeX`, `eyeY`, `yaw`, `pitch`, `talk`, `mouth: "grin"`) holds a

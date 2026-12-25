@@ -7,7 +7,9 @@
 //   mouth   the inside of the mouth, behind the body, seen only through that opening
 //   whites  each eye's opening, showing the picture with the iris painted out (an atlas of the two eyes)
 //   irises  each iris, cut from the picture, moving where they look (clipped to the opening by the stencil)
-//   lids    each upper lid's own skin, from the crease to the lashes, sliding down over the eye to blink
+//   lids    each upper lid, from the crease to the lashes, sliding down over the eye to blink: drawn twice, from the
+//           picture (for a lid that lowers a little) and painted (the closed lid the picture can't show: the person's
+//           own lid skin, the lashes along its edge)
 // Morph targets (relative, world units) per part, and per vertex how much of the head's movement it takes (wHead).
 
 export const FACE_H = 1.62;   // forehead to chin, in world units
@@ -168,7 +170,7 @@ export function buildPortrait(data, px) {
   }
   const seam = curve(LIP_IN_LO.map(P));
   const mx0 = P(78)[0], mx1 = P(308)[0], mcx = (mx0 + mx1) / 2, mw = mx1 - mx0;
-  const J = 0.26 * mw;                                          // the jaw's drop, fully open
+  const J = 0.3 * mw;                                          // the jaw's drop, fully open
   const lens = (x) => (x <= mx0 || x >= mx1 ? 0 : Math.sqrt(1 - ((x - mcx) / (mw / 2)) ** 2) ** 0.75);
   function jaw(x, y, below) {                                  // below: a point on the split, on its lower side
     const sy = seam.at(clamp(x, mx0, mx1));
@@ -264,22 +266,23 @@ export function buildPortrait(data, px) {
     for (let k = 0; k < cols; k++) { const a = start + k, b = start + cols + 1 + k; mouth.idx.push(a, b, a + 1, a + 1, b, b + 1); }
   };
   const mxa = mx0 - 0.04 * mw, mxb = mx1 + 0.04 * mw;
-  // the dark of the mouth, deepest at the back
-  quad(mxa, mxb, -0.16, 0.08, "#160406", "#1f0608", 0.034, false, 20);
-  quad(mxa, mxb, 0.08, 0.34, "#1f0608", "#2c0a0d", 0.034, false, 20);
-  // the tongue, low down, dropping with the jaw
-  quad(mx0 + 0.12 * mw, mx1 - 0.12 * mw, -0.2, -0.06, "#5a1d22", "#74292f", 0.03, true, 12);
-  // teeth: separate, shaded under the lip, with dark gaps between them; upper ones fixed (only where the picture's lips
-  // are closed: otherwise the picture's own teeth are above the split already), lower ones dropping with the jaw
-  const teeth = (n, top, len, c0, c1, drop) => {
+  // the dark of the mouth: a deep warm dark, a little lighter low down
+  quad(mxa, mxb, -0.16, 0.08, "#160a0a", "#221010", 0.034, false, 20);
+  quad(mxa, mxb, 0.08, 0.42, "#221010", "#2c1515", 0.034, false, 20);
+  // the tongue, on the floor of the mouth behind the lower teeth: it shows, dimly, only when the mouth opens wide
+  quad(mx0 + 0.16 * mw, mx1 - 0.16 * mw, -0.12, 0.12, "#221010", "#4a2224", 0.03, true, 12, (u) => 0.35 + 0.65 * Math.sin(Math.PI * u));
+  // teeth: shaded under the lip, the front ones a little longer; they reach behind the lips, so only their edges show.
+  // Upper ones stay (only where the picture's lips are closed: otherwise the picture's own teeth are above the split
+  // already); the lower front ones drop with the jaw.
+  const teeth = (n, a, b, top, len, c0, c1, drop) => {
     for (let k = 0; k < n; k++) {
-      const xa = mx0 + mw * (0.1 + 0.8 * k / n), xb = mx0 + mw * (0.1 + 0.8 * (k + 1) / n);
-      const mid = 1 - Math.abs((k + 0.5) / n - 0.5) * 1.1;                          // the front ones a little longer
-      quad(xa, xb, top, top + len * (0.7 + 0.3 * mid), c0, c1, 0.026, drop, 4, (u) => 0.86 + 0.14 * Math.sin(Math.PI * u));
+      const xa = mx0 + mw * (a + (b - a) * k / n), xb = mx0 + mw * (a + (b - a) * (k + 1) / n);
+      const mid = 1 - Math.abs((k + 0.5) / n - 0.5) * 1.1, tone = 0.9 + 0.1 * Math.sin(k * 2.7 + n);   // no two quite alike
+      quad(xa, xb, top, top + len * (0.7 + 0.3 * mid), c0, c1, 0.026, drop, 4, (u) => tone * (0.8 + 0.2 * Math.sin(Math.PI * u) ** 0.6));
     }
   };
-  if (!ownTeeth) teeth(10, -0.12, 0.17, "#4d4038", "#d6ccbd", false);
-  teeth(10, -0.1, 0.055, "#a99d8d", "#5e5248", true);
+  if (!ownTeeth) teeth(8, 0.14, 0.86, -0.12, 0.19, "#3a302a", "#b8ac9b", false);
+  teeth(6, 0.24, 0.76, -0.06, 0.16, "#a39787", "#4a4038", true);
   /* ------------------------------------------------------------------ the eyes: an atlas of the two eyes with the iris painted out */
   const boxes = eyes.map((e) => {
     const xs = e.poly.map((p) => p[0]), ys = e.poly.map((p) => p[1]);
@@ -313,13 +316,17 @@ export function buildPortrait(data, px) {
 
   const whites = part(["blinkL", "blinkR", "smile"]);
   const irises = part(["lookX", "lookY", "blinkL", "blinkR", "smile"], { colorSize: 4 });
-  const lids = part(["blinkL", "blinkR", "brow", "smile"]);
+  const lids = part(["blinkL", "blinkR", "lidFwd", "brow", "smile"], { colorSize: 4 });
   const eyeMorph = (x, y) => { const m = morphAt(x, y); return { blinkL: m.blinkL, blinkR: m.blinkR, smile: m.smile, brow: m.brow }; };
   eyes.forEach((e, ei) => {
+    // the eye's nearest point (the eyeball bulges): every eye layer sits just in front of it
+    let zNear = Infinity;
+    for (let y = e.up.at(e.ic[0]) - 0.6 * e.eh; y <= e.lo.at(e.ic[0]) + 0.3 * e.eh; y += 1) for (let x = e.up.x0; x <= e.up.x1; x += 1) zNear = Math.min(zNear, depth(x, y));
+    const zEye = (x, y) => Math.min(depth(x, y), zNear + 0.01 * faceW) - 0.008 * faceW;
     // the white: a fan over the opening, with an inner ring so it follows the face's depth
     const cxp = e.poly.reduce((a, p) => a + p[0], 0) / e.poly.length, cyp = e.poly.reduce((a, p) => a + p[1], 0) / e.poly.length;
     const st = whites.w.length;
-    const addW = (x, y) => whites.add(toW(x, y, depth(x, y) - 0.004 * faceW), atlasUV(ei, x, y), null, 1, eyeMorph(x, y), normalAt(x, y));
+    const addW = (x, y) => whites.add(toW(x, y, zEye(x, y)), atlasUV(ei, x, y), null, 1, eyeMorph(x, y), normalAt(x, y));
     addW(cxp, cyp);
     e.poly.forEach(([x, y]) => addW(cxp + (x - cxp) * 0.5, cyp + (y - cyp) * 0.5));
     e.poly.forEach(([x, y]) => addW(x, y));
@@ -329,14 +336,15 @@ export function buildPortrait(data, px) {
       whites.idx.push(st, a, b, a, c, b, b, c, d);
     }
     // the iris: rings out to a little past its edge, see-through where the picture shows lid rather than eye
-    const SEG = 40, RINGS = [0, 0.55, 0.92, 1.14], ist = irises.w.length, zI = depth(e.ic[0], e.ic[1]) - 0.006 * faceW;
+    const SEG = 40, RINGS = [0, 0.55, 0.92, 1.14], ist = irises.w.length, zI = zNear - 0.012 * faceW;
+    const midY = (x) => (e.up.at(x) + e.lo.at(x)) / 2, tilt = (midY(e.up.x1 - 0.2 * e.ew) - midY(e.up.x0 + 0.2 * e.ew)) / (0.6 * e.ew);   // sliding along the eye, not level
     const inOpen = (x, y) => (x <= e.up.x0 || x >= e.up.x1 ? 0 : smooth(e.up.at(x) - 0.3, e.up.at(x) + 1.2, y) * (1 - smooth(e.lo.at(x) - 1.2, e.lo.at(x) + 0.3, y)));
     RINGS.forEach((rr, ri) => {
       for (let k = 0; k < (ri ? SEG : 1); k++) {
         const ang = (k / SEG) * Math.PI * 2, x = e.ic[0] + Math.cos(ang) * e.R * rr, y = e.ic[1] + Math.sin(ang) * e.R * rr;
         const m = eyeMorph(x, y);
         irises.add(toW(x, y, zI), [x / W, 1 - y / H], [1, 1, 1, (ri === 3 ? 0 : 1) * inOpen(x, y)], 1,
-          { ...m, lookX: [0.2 * e.ew * s, 0, 0], lookY: [0, 0.09 * e.ew * s, 0] }, normalAt(e.ic[0], e.ic[1]));
+          { ...m, lookX: [0.2 * e.ew * s, -0.2 * e.ew * tilt * s, 0], lookY: [0, 0.09 * e.ew * s, 0] }, normalAt(e.ic[0], e.ic[1]));
       }
     });
     for (let k = 0; k < SEG; k++) irises.idx.push(ist, ist + 1 + k, ist + 1 + ((k + 1) % SEG));
@@ -344,18 +352,51 @@ export function buildPortrait(data, px) {
       const a = ist + 1 + (ri - 1) * SEG + k, b = ist + 1 + (ri - 1) * SEG + ((k + 1) % SEG);
       irises.idx.push(a, a + SEG, b, b, a + SEG, b + SEG);
     }
-    // the upper lid: from the crease to just under the lashes; in a blink its lower edge comes down to the lower lid
-    const cols = 28, rowsN = 7, lst = lids.w.length, x0 = e.up.x0 - 0.06 * e.ew, x1 = e.up.x1 + 0.06 * e.ew;
-    for (let r = 0; r <= rowsN; r++) for (let c = 0; c <= cols; c++) {
-      const x = x0 + (x1 - x0) * c / cols, xc = clamp(x, e.up.x0, e.up.x1), u = e.up.at(xc), l = e.lo.at(xc);
-      const top = Math.max(e.brow.at(xc) + 0.45 * (u - e.brow.at(xc)), u - 1.25 * e.eh), bottom = u + 0.05 * (l - u);
-      const f = r / rowsN, y = top + (bottom - top) * f, shut = l - 0.1 * e.eh;
-      const dy = (shut - bottom) * f * hFall(x, e.up.x0, e.up.x1, 0.06 * e.ew);
-      const m = eyeMorph(x, y);
-      lids.add(toW(x, y, depth(x, y) - 0.008 * faceW), [x / W, 1 - y / H], null, 1,
-        { brow: m.brow, smile: m.smile, blinkL: ei ? [0, 0, 0] : [0, -dy * s, 0], blinkR: ei ? [0, -dy * s, 0] : [0, 0, 0] }, normalAt(x, y));
+    // the upper lid: from the crease to just under the lashes. In a blink the skin stretches down and the band of
+    // lashes moves down whole. At rest it lies on the face (so it matches the picture as the head turns); closing, it
+    // comes forward over the eye. Its colours paint the closed lid: the person's lid skin, shading a little towards
+    // the edge, with the lashes' own colour along it, fading out at the top and the corners.
+    // the closed lid's colours: the skin just above it (where its top meets the picture) shading into the skin just
+    // under the eye (where its edge meets the lower lid), each the brighter part of the skin there (so lashes, brow
+    // hairs and creases don't darken it) and smoothed along the eye (no stripes); the lashes the darkest part of the
+    // lid's edge
+    const lumOf = (c) => c[0] + c[1] + c[2], mean = (cs) => [0, 1, 2].map((i) => lin(cs.reduce((a, c) => a + c[i], 0) / cs.length / 255));
+    const toneIn = (xa, xb, ya, yb) => {
+      const cs = []; for (let y = ya; y <= yb; y += 1) for (let x = xa; x <= xb; x += 1) cs.push(rgbAt(x, y));
+      cs.sort((p, q) => lumOf(p) - lumOf(q));
+      return cs.length ? mean(cs.slice(Math.floor(cs.length * 0.75), Math.ceil(cs.length * 0.95))) : null;
+    };
+    const edge = [];
+    for (let x = e.up.x0 + 0.1 * e.ew; x <= e.up.x1 - 0.1 * e.ew; x += 1) for (let y = e.up.at(x) - 0.1 * e.eh; y <= e.up.at(x) + 0.05 * e.eh; y += 1) edge.push(rgbAt(x, y));
+    edge.sort((p, q) => lumOf(p) - lumOf(q));
+    const lash = edge.length ? mean(edge.slice(0, Math.max(1, Math.ceil(edge.length * 0.1)))) : [0.03, 0.02, 0.02];
+    const ROW_A = [0, 0.4, 0.8, 1, 1, 1, 1, 0.5];
+    const cols = 28, SKIN = 5, rowsN = 7, lst = lids.w.length, x0 = e.up.x0 - 0.06 * e.ew, x1 = e.up.x1 + 0.06 * e.ew;
+    const colX = (c) => x0 + (x1 - x0) * c / cols, xa = e.up.x0 + 0.1 * e.ew, xb = e.up.x1 - 0.1 * e.ew, xm = (e.up.x0 + e.up.x1) / 2;
+    const um = e.up.at(xm), lm2 = e.lo.at(xm), bm = e.brow.at(xm);
+    const fall = [0.5, 0.4, 0.35];
+    const skinHi = toneIn(xa, xb, bm + 0.3 * (um - bm), um - 0.35 * e.eh) || toneIn(xa, xb, um - 0.6 * e.eh, um - 0.3 * e.eh) || fall;
+    const skinLo = toneIn(xa, xb, lm2 + 0.1 * e.eh, lm2 + 0.4 * e.eh) || skinHi;
+    const mix = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
+    const ROW_C = [skinHi, skinHi, skinHi, skinHi, mix(skinHi, skinLo, 0.3), mix(skinHi, skinLo, 0.5).map((v) => v * 0.92), mix(mix(skinHi, skinLo, 0.6), lash, 0.45), mix(lash, skinLo, 0.25)];
+    for (let c = 0; c <= cols; c++) {
+      const x = colX(c), xc = clamp(x, e.up.x0, e.up.x1), u = e.up.at(xc), l = e.lo.at(xc);
+      const top = Math.max(e.brow.at(xc) + 0.45 * (u - e.brow.at(xc)), u - 1.25 * e.eh), bottom = u;
+      const lt = u - Math.min(0.16 * e.eh, 0.4 * (u - top)), shut = l + 0.03 * e.eh;
+      const colA = hFall(x, e.up.x0, e.up.x1, 0.06 * e.ew), soft = smooth(x0, e.up.x0 + 0.2 * e.ew, x) * (1 - smooth(e.up.x1 - 0.2 * e.ew, x1, x));
+      for (let r = 0; r <= rowsN; r++) {
+        const y = r <= SKIN ? top + (lt - top) * r / SKIN : lt + (bottom - lt) * (r - SKIN) / (rowsN - SKIN);
+        const g = r <= SKIN ? r / SKIN : 1;
+        const dy = (shut - bottom) * g * colA;
+        // at rest on the face; as soon as a blink starts (lidFwd) in front of everything it will slide over
+        const m = eyeMorph(x, y), z0 = depth(x, y) - 0.006 * faceW;
+        let zPath = zNear; for (let k = 0; k <= 1; k += 0.1) zPath = Math.min(zPath, depth(x, y + dy * k));
+        const shutM = [0, -dy * s, 0], fwd = [0, 0, Math.max(0, z0 - (zPath - 0.016 * faceW)) * s];
+        const col = ROW_C[r];
+        lids.add(toW(x, y, z0), [x / W, 1 - y / H], [...col, ROW_A[r] * soft], 1, { brow: m.brow, smile: m.smile, lidFwd: fwd, blinkL: ei ? [0, 0, 0] : shutM, blinkR: ei ? shutM : [0, 0, 0] }, normalAt(x, y));
+      }
     }
-    for (let r = 0; r < rowsN; r++) for (let c = 0; c < cols; c++) { const a = lst + r * (cols + 1) + c, b = a + cols + 1; lids.idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rowsN; r++) { const a = lst + c * (rowsN + 1) + r, b = a + rowsN + 1; lids.idx.push(a, b, a + 1, a + 1, b, b + 1); }
   });
 
   /* ------------------------------------------------------------------ where things are */

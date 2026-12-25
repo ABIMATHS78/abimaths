@@ -127,10 +127,16 @@ export function makePortrait({ built, img }) {
   const body = meshOf(built.body, { map: tex, alphaTest: 0.02 }, 1);
   const mouth = meshOf(built.mouth, { vertexColors: true, transparent: false }, 2);   // behind the face: only the opening shows it
   const front = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };   // just in front of the face, still hidden behind the nose
-  const whites = meshOf(built.whites, { map: atlas, ...front, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, 3);
-  const irises = meshOf(built.irises, { map: tex, vertexColors: true, ...front, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp }, 4);
-  const lids = meshOf(built.lids, { map: tex, ...front }, 5);
-  const overlays = [whites, irises, lids];
+  // The eye layers and the stencil: the upper lids go first and mark where they are (2); the whites draw only where no
+  // lid is and mark the eye opening (1); the irises only inside the opening and never over a lid. So a lowering lid
+  // always covers the eye, whatever the depths.
+  const lids = meshOf(built.lids, { map: tex, ...front, stencilWrite: true, stencilRef: 2, stencilWriteMask: 2, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, 2.5);
+  const whites = meshOf(built.whites, { map: atlas, ...front, stencilWrite: true, stencilRef: 1, stencilWriteMask: 1, stencilFuncMask: 2, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp }, 3);
+  const irises = meshOf(built.irises, { map: tex, vertexColors: true, ...front, stencilWrite: true, stencilRef: 1, stencilWriteMask: 0, stencilFuncMask: 3, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp }, 4);
+  // the closed lid the picture can't show, painted from the person's own lid skin: it comes in as the lid comes down
+  const lidSkin = new THREE.Mesh(lids.geometry, joints(new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, vertexColors: true, ...front })));
+  lidSkin.frustumCulled = false; lidSkin.renderOrder = 6; lidSkin.names = lids.names;
+  const overlays = [whites, irises, lids, lidSkin];
   const meshes = [body, mouth, ...overlays];
 
   const group = new THREE.Group(), inner = new THREE.Group();
@@ -169,7 +175,7 @@ export function makePortrait({ built, img }) {
     for (const [k, v] of [["tilt", tilt], ["nod", nod], ["bounce", bounce], ["lean", lean], ["down", down]]) st0[k] = follow(st0[k], v, 14, dt);
     // the mouth: while they speak it opens and closes in syllables, never quite the same twice
     const talking = (st.talk || 0) > 0;
-    const syll = talking ? clamp(0.15 + 0.72 * Math.abs(Math.sin(t * 8.7 + Math.sin(t * 2.9) * 1.6)) * (0.55 + 0.45 * Math.sin(t * 1.9 + 1)), 0, 0.95) : 0;
+    const syll = talking ? clamp(0.18 + 0.8 * Math.abs(Math.sin(t * 8.7 + Math.sin(t * 2.9) * 1.6)) * (0.6 + 0.4 * Math.sin(t * 1.9 + 1)), 0, 1) : 0;
     st0.jaw = follow(st0.jaw, syll, talking ? 22 : 12, dt);
     st0.smile = follow(st0.smile, clamp((st.mouth === "grin" ? 0.6 : 0.12) + 0.4 * smileG, 0, 1), 6, dt);
     st0.brow = follow(st0.brow, clamp(0.5 * (st.brow || 0) + 0.6 * browG + (talking ? 0.15 * Math.max(0, Math.sin(t * 2.3)) : 0), 0, 1), 7, dt);
@@ -178,15 +184,16 @@ export function makePortrait({ built, img }) {
     st0.lx = follow(st0.lx, clamp((st.eyeX || 0) + st0.sacX, -1, 1), 30, dt);
     st0.ly = follow(st0.ly, clamp((st.eyeY || 0) + st0.sacY - st0.down * 0.8, -1, 1), 30, dt);
     const blinkV = clamp((st.blink || 0) + Math.max(0, -st0.ly) * 0.25);
-    Object.assign(vals, { blinkL: blinkV, blinkR: blinkV, jaw: st0.jaw, smile: st0.smile, lookX: st0.lx, lookY: st0.ly, brow: st0.brow });
+    lidSkin.material.opacity = smooth(0.3, 0.65, blinkV); lidSkin.visible = lidSkin.visible && blinkV > 0.3;
+    Object.assign(vals, { blinkL: blinkV, blinkR: blinkV, lidFwd: smooth(0, 0.15, blinkV), jaw: st0.jaw, smile: st0.smile, lookX: st0.lx, lookY: st0.ly, brow: st0.brow });
     for (const m of meshes) m.names.forEach((k, i) => { m.morphTargetInfluences[i] = vals[k] || 0; });
 
     // the torso breathes and sways a little; the head turns on the neck towards what they look at
     const br = Math.sin(st.breathe ?? t * 2.2);
-    e.set(0.03 * st0.lean, (st.yaw || 0) * 0.22, (st.lean || 0) + 0.01 * Math.sin(t * 0.7) - st0.lean * 0.3, "YXZ"); q.setFromEuler(e);
+    e.set(0.03 * st0.lean, clamp((st.yaw || 0) * 0.12, -0.08, 0.08), (st.lean || 0) + 0.01 * Math.sin(t * 0.7) - st0.lean * 0.3, "YXZ"); q.setFromEuler(e);
     uTorso.compose(v3.set(0, st0.bounce + 0.006 * br, 0), q, sc.set(1 + 0.003 * br, 1 + 0.008 * br, 1));
     uTorso.multiply(m4.makeTranslation(-pivotTorso.x, -pivotTorso.y, -pivotTorso.z)).premultiply(m4.makeTranslation(pivotTorso.x, pivotTorso.y, pivotTorso.z));
-    const yaw = clamp((st.yaw || 0) * 0.55, -0.38, 0.38);   // with the torso's share, up to about half a radian
+    const yaw = clamp((st.yaw || 0) * 0.4, -0.24, 0.24);   // with the torso's share, about 18 degrees: a single photo stays convincing
     const pitch = clamp((st.pitch || 0) * 0.55 + st0.nod + (talking ? 0.025 * Math.sin(t * 4.1) : 0), -0.24, 0.28);
     e.set(pitch, yaw, (st.roll || 0) * 1.2 + st0.tilt, "YXZ"); q.setFromEuler(e);
     uHead.compose(v3.set(0, 0, 0), q, one);
