@@ -58,5 +58,9 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - `live/faces/`: each companion's face, cut from the owner's full-body picture by `scripts/preview_home/crop_faces.py`;
     Mojeed's comes from his site photo.
   - `live/vendor/`: three.js r170, MIT, with its licence.
-- **To check it in a browser:** `window.__preview` drives it (`swapTo('chloe')`, `moveBy(1)`, `poke()`).
+- **To check it in a browser:** `window.__preview` drives it (`swapTo('chloe-tremblay')`, `moveBy(1)`, `poke()`).
+- **To check every companion:** `node scripts/preview_home/check_companions.js <page url> <folder> [slugs]` renders
+  them in six poses; `scripts/preview_home/record_demo.js` records a smooth demo video. Both step the page's clock by
+  hand, so they work with software rendering.
+- **Handing over:** `HANDOFF.md` beside this file is the guide for a teammate taking over the page.
 - **Companions are AI personas,** not real people. Their names, roles, cities and courses match the site.
