@@ -125,6 +125,13 @@ for slug, s in STARTERS.items():
         # above 1 for the companions written as women).
         "voice": {"lang": p.voice.lang, "rate": p.voice.rate, "pitch": p.voice.pitch, "gender": gender_of(p)},
     }
+# Their own face for the 3D companion, where there's a cut-out of it (cut_heads.py), with the colour of the jacket
+# they wear in the picture for the body under it.
+HEADS = Path(sys.argv[1]).parent / "heads" / "heads.json"
+if HEADS.exists():
+    for k, h in json.loads(HEADS.read_text()).items():
+        if k in people:
+            people[k]["head"] = {"skin": people[k]["spec"]["skin"], "jacket": h["jacket"], "shirt": "#f4f2ee"}
 missing = [k for k, v in people.items() if not v["city"]]
 data = {"people": people, "courses": {c: COURSES[c] for c in sorted(used)}}
 Path(sys.argv[1]).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))

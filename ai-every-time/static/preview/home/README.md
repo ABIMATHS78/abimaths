@@ -25,6 +25,11 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
     woman's or a man's voice to match the companion (`companions.json`: `voice.gender`, from the bio's pronouns, else
     the profile's pitch), at their accent, rate and pitch. It starts at the visitor's first tap, click or key (browsers
     allow sound only then); the speaker button in the top bar mutes it, and the choice is remembered.
+  - `live/heads/`: each companion's own head (hair, face and neck, background removed) for the 3D companion, cut from
+    the owner's full-body picture by `scripts/preview_home/cut_heads.py` (Mojeed's from his site photo), and
+    `heads.json` with the colour of the jacket they wear, for the body. `build_people.py` adds both to `companions.json`.
+    `character.js` puts the head on a gently curved surface on the drawn body: it turns, nods while speaking and
+    the body waves and points as before.
   - `live/lane.js`: Game Mode along the foot of the hero. The learner from Learning City runs across, jumping book
     stacks and catching sparks, with the chosen companion flying after them, and a bubbling balloon links to /game.
     The figures are drawn the way `static/game/play.html` draws them.

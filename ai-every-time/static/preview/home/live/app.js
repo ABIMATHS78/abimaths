@@ -56,7 +56,11 @@ scene.add(key);
 const rim = new THREE.DirectionalLight(0xdcd6ff, 1.3); rim.position.set(5, 3, -6); scene.add(rim);
 const camera = new THREE.PerspectiveCamera(24, 16 / 9, 0.1, 100);
 const chars = {};
-const getChar = (k) => { if (!chars[k]) { chars[k] = makeCompanion(PEOPLE[k].spec); chars[k].group.visible = false; scene.add(chars[k].group); } return chars[k]; };
+// With their own face where there's a picture of it (heads/), on a body in the colours they wear.
+const specOf = (k) => { const p = PEOPLE[k], h = p.head; return h ? { ...p.spec, photo: `heads/${k}.webp`, skin: h.skin, colours: [h.jacket, h.shirt] } : p.spec; };
+// "Data scientist" becomes "data scientist" mid-sentence, but "NLP engineer" keeps its capitals.
+const lowerRole = (r) => (/^[A-Z]{2,}/.test(r) ? r : r.charAt(0).toLowerCase() + r.slice(1));
+const getChar = (k) => { if (!chars[k]) { chars[k] = makeCompanion(specOf(k)); chars[k].group.visible = false; scene.add(chars[k].group); } return chars[k]; };
 
 function layout() {
   const vw = document.documentElement.clientWidth, vh = innerHeight;
@@ -225,7 +229,7 @@ function startCourse(slug) {
 function poke() {
   act();
   if (S.leaving) return;
-  const k = S.cur, lines = [`I'm ${first(k)}, ${PEOPLE[k].role.toLowerCase()} in ${town(PEOPLE[k])}. Ask me anything!`, PEOPLE[k].hello, "Swipe the courses and I'll tell you what I think."];
+  const k = S.cur, lines = [`I'm ${first(k)}, ${lowerRole(PEOPLE[k].role)} in ${town(PEOPLE[k])}. Ask me anything!`, PEOPLE[k].hello, "Swipe the courses and I'll tell you what I think."];
   const n = (S.pokes = (S.pokes || 0) + 1);
   if (n % 2) setArm(0, "wave", 1.6); else setArm(1, "thumb", 1.5);
   say(lines[n % lines.length], 2.2); S.lookYouUntil = t + 2.4;
