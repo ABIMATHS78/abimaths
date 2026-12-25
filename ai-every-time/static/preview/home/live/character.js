@@ -1,7 +1,5 @@
 // A 3D AI learning companion built from simple shapes, posed frame by frame.
 // makeCompanion(spec) -> { group, update(state) }
-// With spec.photo, the head is the companion's own: their photo (hair, face and neck, cut out of the picture of them)
-// on a gently curved surface, so it turns and nods like a head while the drawn body waves and points.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/RoundedBoxGeometry.js";
 
@@ -258,29 +256,6 @@ function makeFace(spec, head, skinM) {
   return face;
 }
 
-/* ---------------------------------------------------------- the photo head */
-// The picture is square: the head's width is about half of it, the top of the hair near its top, the face's centre
-// about 40% of the way down, the neck fading out below the chin.
-const PHOTO = { size: 2.45, up: 0.12 };
-const textures = {};
-function makePhotoHead(url, head) {
-  const seg = 28, geo = new THREE.PlaneGeometry(PHOTO.size, PHOTO.size, seg, seg);
-  const p = geo.attributes.position, half = PHOTO.size / 2;
-  for (let i = 0; i < p.count; i++) {   // bulge the middle forward, like the front of a head
-    const x = p.getX(i) / half, y = (p.getY(i) - PHOTO.up * 0.4) / half;
-    p.setZ(i, 0.42 * Math.max(0, Math.cos(Math.min(1, Math.abs(x)) * Math.PI / 2)) * Math.max(0, Math.cos(Math.min(1, Math.abs(y)) * Math.PI / 2)));
-  }
-  geo.computeVertexNormals();
-  const m = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.02, depthWrite: true, toneMapped: false });
-  const tex = textures[url] || (textures[url] = new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; }));
-  tex.colorSpace = THREE.SRGBColorSpace; m.map = tex;
-  const face = new THREE.Mesh(geo, m);
-  face.position.set(0, -PHOTO.up, 0.25);
-  face.renderOrder = 2;
-  head.add(face);
-  return face;
-}
-
 /* ---------------------------------------------------------- whole body */
 export function makeCompanion(spec) {
   const group = new THREE.Group();
@@ -295,15 +270,9 @@ export function makeCompanion(spec) {
 
   const neck = new THREE.Group(); neck.position.set(0, 1.3, 0); body.add(neck);
   const head = new THREE.Group(); head.position.set(0, 0.86, 0.04); head.scale.setScalar(1.14); neck.add(head);
-  let face, photo = null;
-  if (spec.photo) {
-    photo = makePhotoHead(spec.photo, head);
-    face = { eyes: [], brows: [], smile: new THREE.Group(), grin: new THREE.Group() };
-  } else {
-    mesh(new THREE.SphereGeometry(1, 64, 48), skinM, head, { scale: [HEAD.x, HEAD.y, HEAD.z] });
-    makeHair(spec, head);
-    face = makeFace(spec, head, skinM);
-  }
+  mesh(new THREE.SphereGeometry(1, 64, 48), skinM, head, { scale: [HEAD.x, HEAD.y, HEAD.z] });
+  makeHair(spec, head);
+  const face = makeFace(spec, head, skinM);
 
   // arms: shoulder -> elbow -> wrist -> hand
   const hands = {};
@@ -330,12 +299,7 @@ export function makeCompanion(spec) {
     body.rotation.z = (st.lean || 0);
     body.scale.y = 1 + 0.006 * Math.sin(st.breathe || 0);
     neck.rotation.set(st.pitch * 0.35, st.yaw * 0.3, 0, "YXZ");
-    if (photo) {
-      // a photo can only turn so far before it looks flat: less turn, and a little nod while they speak
-      const talk = st.talk || 0;
-      head.rotation.set(st.pitch * 0.4 + talk * 0.05, st.yaw * 0.3, (st.roll || 0) * 0.8, "YXZ");
-      photo.scale.set(1, 1 + talk * 0.012, 1);
-    } else head.rotation.set(st.pitch * 0.65, st.yaw * 0.55, st.roll || 0, "YXZ");
+    head.rotation.set(st.pitch * 0.65, st.yaw * 0.55, st.roll || 0, "YXZ");
     face.eyes.forEach((e) => {
       e.pupil.position.x = THREE.MathUtils.clamp(st.eyeX, -1, 1) * 0.058;
       e.pupil.position.y = THREE.MathUtils.clamp(st.eyeY, -1, 1) * 0.05;

@@ -7,8 +7,8 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
   - **Cursor.** Its eyes and head follow your cursor.
   - **Courses.** Swipe or drag them, use the arrows, the arrow keys or a sideways scroll, or click a side card. The companion
     looks at each course as it arrives, gives a thumbs-up and says what it thinks.
-  - **Companions.** All 101 are in the "Choose your companion" strip (scroll it, or use its arrows): the old one spins away,
-    the new one spins in and says hello, and the courses flip to theirs.
+  - **Companions.** All 101 are in the "Choose your companion" strip (scroll it, or use its arrows): the old one fades out,
+    the new one fades in and says hello, and the courses flip to theirs.
   - **Start.** Start on the middle course: the companion cheers, confetti, then the real course page opens.
   - **Clicks and idle.** Click the companion for a wave or a thumbs-up. Leave the page idle and it suggests swiping.
 - **Wide screens and phones:** a 1280 × 720 layout on wide screens and a 390 × 950 layout on phones, each scaled to fit.
@@ -25,11 +25,27 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
     woman's or a man's voice to match the companion (`companions.json`: `voice.gender`, from the bio's pronouns, else
     the profile's pitch), at their accent, rate and pitch. It starts at the visitor's first tap, click or key (browsers
     allow sound only then); the speaker button in the top bar mutes it, and the choice is remembered.
-  - `live/heads/`: each companion's own head (hair, face and neck, background removed) for the 3D companion, cut from
-    the owner's full-body picture by `scripts/preview_home/cut_heads.py` (Mojeed's from his site photo), and
-    `heads.json` with the colour of the jacket they wear, for the body. `build_people.py` adds both to `companions.json`.
-    `character.js` puts the head on a gently curved surface on the drawn body: it turns, nods while speaking and
-    the body waves and points as before.
+  - **The companion is a living portrait** of the companion's own picture (`live/portrait.js`), moving like the person:
+    - it blinks; its eyes follow the cursor with the small jumps real eyes make;
+    - its mouth opens in syllables while it speaks, showing teeth and the inside of the mouth;
+    - its head turns and nods in depth on the neck, its brows lift, it smiles, and its chest breathes;
+    - the page's gestures become a person's: a hello is a head tilt and a nod, a thumbs-up a nod, a cheer a little
+      bounce, and pointing at the courses a lean and a look down at them.
+  - How the portrait works:
+    - `live/busts/<slug>.webp` is the picture (head, shoulders and chest, background removed, colour fringes cleaned off).
+      `live/busts/<slug>.json` holds its face's 478 landmarks (MediaPipe's face mesh with irises). Both are made by
+      `scripts/preview_home/cut_busts.py` from the owner's full-body pictures (Mojeed's from his site photo).
+    - `live/portrait-build.js` builds the meshes from them, in a worker (`live/portrait-worker.js`) so the page never
+      stutters. The picture sits on a fine mesh with depth from the landmarks, split along the inside of the lower lip so
+      the jaw can drop.
+    - Layers drawn over the face: the inside of the mouth (behind the face), the eye whites (the picture with the iris
+      painted out), the irises (moving, clipped to the eye's opening), and the upper lids (sliding down to blink).
+    - Movement is morph targets (blink, jaw, smile, look, brow) and two joints, torso and head, blended per point in the
+      vertex shader.
+    - `character.js`, the drawn companion, is only used if a portrait can't be loaded.
+    - Only the last few portraits are kept in memory.
+  - `window.__preview.S.pose = { blink: 1 }` (or `eyeX`, `eyeY`, `yaw`, `pitch`, `talk`, `mouth: "grin"`) holds a
+    pose, for checking how a portrait looks; `= null` lets it move again.
   - `live/lane.js`: Game Mode along the foot of the hero. The learner from Learning City runs across, jumping book
     stacks and catching sparks, with the chosen companion flying after them, and a bubbling balloon links to /game.
     The figures are drawn the way `static/game/play.html` draws them.

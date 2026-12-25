@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/RoomEnvironment.js";
 import { makeCompanion } from "./character.js";
+import { loadPortrait, makePortrait, forgetPortrait } from "./portrait.js";
 
 /* ------------------------------------------------------------ helpers */
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -36,14 +37,14 @@ const town = (p) => p.city || p.country;
 
 /* ------------------------------------------------------------ layout */
 const L = {
-  d: { W: 1280, H: 720, canvas: [0, 0, 1280, 720], cam: { fov: 24, pos: [0, 0.57, 19], at: [0, 0.52, 0] }, center: 640, you: [640, 290], focal: 620, SP: 262, cardY: 18, cardsTop: 488, face: 46, gap: 12, pickTop: 418, bigTop: 92, bubbleDX: 96, bubbleDY: -128, bubbleMaxRight: 936 },
-  m: { W: 390, H: 1120, canvas: [0, 350, 390, 360], cam: { fov: 19.5, pos: [0, 1.35, 19], at: [0, 1.3, 0] }, center: 195, you: [195, 480], focal: 300, SP: 252, cardY: 4, cardsTop: 832, face: 38, gap: 6, pickTop: 778, bigTop: 390, bubbleDX: 40, bubbleDY: -118, bubbleMaxRight: 382 },
+  d: { W: 1280, H: 720, canvas: [0, 0, 1280, 720], cam: { fov: 24, pos: [0, 0.8, 19], at: [0, 0.75, 0] }, center: 640, you: [640, 290], focal: 620, SP: 262, cardY: 18, cardsTop: 488, face: 46, gap: 12, pickTop: 418, bigTop: 92, bubbleDX: 96, bubbleDY: -128, bubbleMaxRight: 936 },
+  m: { W: 390, H: 1120, canvas: [0, 350, 390, 360], cam: { fov: 19.5, pos: [0, 1.97, 19], at: [0, 1.92, 0] }, center: 195, you: [195, 480], focal: 300, SP: 252, cardY: 4, cardsTop: 832, face: 38, gap: 6, pickTop: 778, bigTop: 390, bubbleDX: 40, bubbleDY: -118, bubbleMaxRight: 382 },
 };
 let mode = "d", LY = L.d, scale = 1;
 const stage = $("#stage"), wrap = $("#wrap"), canvas = $("#gl");
 
 /* ------------------------------------------------------------ three.js */
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true });   // the stencil: a portrait's eyes
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -56,11 +57,48 @@ scene.add(key);
 const rim = new THREE.DirectionalLight(0xdcd6ff, 1.3); rim.position.set(5, 3, -6); scene.add(rim);
 const camera = new THREE.PerspectiveCamera(24, 16 / 9, 0.1, 100);
 const chars = {};
-// With their own face where there's a picture of it (heads/), on a body in the colours they wear.
-const specOf = (k) => { const p = PEOPLE[k], h = p.head; return h ? { ...p.spec, photo: `heads/${k}.webp`, skin: h.skin, colours: [h.jacket, h.shirt] } : p.spec; };
 // "Data scientist" becomes "data scientist" mid-sentence, but "NLP engineer" keeps its capitals.
 const lowerRole = (r) => (/^[A-Z]{2,}/.test(r) ? r : r.charAt(0).toLowerCase() + r.slice(1));
-const getChar = (k) => { if (!chars[k]) { chars[k] = makeCompanion(specOf(k)); chars[k].group.visible = false; scene.add(chars[k].group); } return chars[k]; };
+// Each companion is their living portrait (portrait.js: their own picture, moving like them) where there's one, and
+// the drawn companion where there isn't. A portrait loads when it's first wanted; until then its place is empty.
+const BUSTS = "busts";
+const preload = (k) => { if (PEOPLE[k]?.bust && !chars[k]) loadPortrait(BUSTS, k); };
+const getChar = (k) => {
+  if (chars[k]) return chars[k];
+  if (!PEOPLE[k].bust) { chars[k] = makeCompanion(PEOPLE[k].spec); chars[k].group.visible = false; scene.add(chars[k].group); return chars[k]; }
+  const holder = { group: new THREE.Group(), head: new THREE.Object3D(), update() {}, kind: "portrait" };
+  holder.head.position.set(0, 2.12, 0); holder.group.add(holder.head); holder.group.visible = false; scene.add(holder.group);
+  loadPortrait(BUSTS, k, true).then((d) => {
+    if (holder.gone) return;   // let go of while it loaded
+    let real = null;
+    try { real = d && makePortrait(d); } catch (err) { console.error(err); }
+    if (!real) { real = makeCompanion(PEOPLE[k].spec); holder.kind = "drawn"; holder.failed = true; }   // for now; tried again when chosen again
+    holder.group.add(real.group);
+    holder.head = real.head; holder.top = real.top; holder.update = real.update;
+    for (const tx of real.textures || []) renderer.initTexture(tx);   // sent to the graphics card now, not mid-fade
+  });
+  return (chars[k] = holder);
+};
+// Only the companions seen most recently stay in memory (a portrait is a large picture and a fine mesh); the rest
+// are let go of, and load again if they're chosen again.
+const KEEP = 4, seen = [];
+function release(c) {
+  c.gone = true; scene.remove(c.group);
+  c.group.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); }
+  });
+}
+function keepRecent(k) {
+  const i = seen.indexOf(k); if (i >= 0) seen.splice(i, 1); seen.push(k);
+  while (seen.length > KEEP) {
+    const old = seen.shift();
+    if (old === S.cur || (S.swap && S.swap.from === old)) { seen.push(old); if (seen.length <= KEEP + 1) break; continue; }
+    if (chars[old]) { release(chars[old]); delete chars[old]; }
+    forgetPortrait(old);
+  }
+}
+preload(PICK[0]); seen.push(PICK[0]);
 
 function layout() {
   const vw = document.documentElement.clientWidth, vh = innerHeight;
@@ -79,7 +117,13 @@ function layout() {
 /* ------------------------------------------------------------ page pieces */
 const faces = PICK.map((k, i) => {
   const b = document.createElement("button"); b.className = "face"; b.type = "button"; b.dataset.k = k; b.title = PEOPLE[k].name; b.setAttribute("aria-label", `${PEOPLE[k].name}, ${PEOPLE[k].role}`);
-  b.innerHTML = `<img src="faces/${k}.webp" alt="" width="46" height="46" decoding="async" ${i > 14 ? 'loading="lazy"' : ""}>`; b.addEventListener("click", () => swapTo(k)); $("#strip").appendChild(b); return b;
+  b.innerHTML = `<img src="faces/${k}.webp" alt="" width="46" height="46" decoding="async" ${i > 14 ? 'loading="lazy"' : ""}>`; b.addEventListener("click", () => swapTo(k));
+  // their portrait starts loading before the tap: at once on a touch or focus, after a moment's hover with a mouse
+  let dwell = 0;
+  b.addEventListener("pointerenter", () => { clearTimeout(dwell); dwell = setTimeout(() => preload(k), 160); });
+  b.addEventListener("pointerleave", () => clearTimeout(dwell));
+  for (const ev of ["focus", "touchstart"]) b.addEventListener(ev, () => preload(k), { passive: true });
+  $("#strip").appendChild(b); return b;
 });
 // the strip of faces scrolls; the chosen one is ringed and brought to the middle
 function showChosen(smooth = true) {
@@ -195,7 +239,7 @@ const voice = (() => {
   };
   for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, unlock, { capture: true, passive: true });
   if (ok) speechSynthesis.getVoices(); // starts the list loading in browsers that fill it later
-  return { say: speak };
+  return { say: speak, stop() { if (ok) speechSynthesis.cancel(); S.speaking = false; } };
 })();
 function act() { S.lastAct = t; }
 function hint(step, text) { if (S.hintStep < step) { S.hintStep = step; $("#hintText").textContent = text; } }
@@ -206,8 +250,11 @@ function swapTo(k) {
   if (k === S.cur || (S.swap && t < S.swap.at + 1.4)) return;
   S.swap = { from: S.cur, to: k, at: t };
   S.flip = { at: t, from: S.cur, fromPos: Math.round(S.pos) };
+  voice.stop();
+  if (chars[k]?.failed && k !== S.cur) { release(chars[k]); delete chars[k]; }   // its portrait didn't load before: try again
   S.cur = k; S.pos = S.tgt = 0; S.vel = 0; S.reacted = 0;
-  showChosen();
+  showChosen(); keepRecent(k);
+  { const i = PICK.indexOf(k); [PICK[i - 1], PICK[i + 1]].forEach((n) => n && preload(n)); }
   S.bigOutAt = t; S.bigAt = t + .45; S.bigName = first(k);
   S.infoOutAt = t; S.infoAt = t + .5;
   S.bubble = null;
@@ -354,18 +401,23 @@ function frame(now) {
 
   /* the companion: swap spin, look, blink, arms, mouth */
   for (const k in chars) chars[k].group.visible = false;
-  let ch;
+  let ch, fade = 1;
   const sw = S.swap;
   if (sw && t < sw.at + .5) {
     ch = getChar(sw.from); ch.group.visible = true;
-    const x = io(P(t, sw.at, sw.at + .5));
-    ch.group.rotation.y = x * Math.PI; ch.group.scale.setScalar(Math.max(.001, 1 - .9 * x)); ch.group.position.y = -x * 1.2;
+    const x = REDUCED ? 1 : io(P(t, sw.at, sw.at + .5));
+    if (ch.kind === "portrait") { ch.group.rotation.y = x * 1.1; ch.group.scale.setScalar(Math.max(.001, 1 - .12 * x)); ch.group.position.y = -x * .25; fade = 1 - x; }
+    else { ch.group.rotation.y = x * Math.PI; ch.group.scale.setScalar(Math.max(.001, 1 - .9 * x)); ch.group.position.y = -x * 1.2; }
   } else {
     ch = getChar(S.cur); ch.group.visible = true;
     const startAt = sw ? sw.at + .5 : .35, x = REDUCED ? 1 : P(t, startAt, startAt + .9);
-    ch.group.rotation.y = (1 - io(x)) * (sw ? -Math.PI : .9);
-    ch.group.scale.setScalar(Math.max(.001, sw ? back(x) : lerp(.75, 1, back(x))));
-    ch.group.position.y = sw ? (1 - out(x)) * -.8 : (1 - back(x)) * -4;
+    if (ch.kind === "portrait") {
+      ch.group.rotation.y = (1 - io(x)) * -1.1; ch.group.scale.setScalar(lerp(.9, 1, out(x))); ch.group.position.y = (1 - out(x)) * -.35; fade = io(clamp(x * 1.6));
+    } else {
+      ch.group.rotation.y = (1 - io(x)) * (sw ? -Math.PI : .9);
+      ch.group.scale.setScalar(Math.max(.001, sw ? back(x) : lerp(.75, 1, back(x))));
+      ch.group.position.y = sw ? (1 - out(x)) * -.8 : (1 - back(x)) * -4;
+    }
   }
   const hv = new THREE.Vector3(); ch.head.getWorldPosition(hv); hv.project(camera);
   const [cx, cy, cw, chh] = LY.canvas;
@@ -386,7 +438,9 @@ function frame(now) {
     yaw: yawH, pitch: pitH, roll: Math.sin(t * 1.3) * .03 + (grin ? .04 * Math.sin(t * 5) : 0),
     eyeX: clamp(yawE / .5 * .55 + (yawE - yawH) * 2.2, -1, 1), eyeY: clamp(-pitE / .5 * .5 - (pitE - pitH) * 2, -1, 1),
     blink, mouth: grin ? "grin" : "smile", talk, brow: grin ? 1 : 0,
-    arms: [armPose(0), armPose(1)], breathe: t * 2.2, lean: S.leaving ? -.05 * Math.sin(Math.PI * P(t, S.leaving.at, S.leaving.at + 1)) : 0,
+    arms: [armPose(0), armPose(1)], gestures: arms.map((a) => ({ name: a.name, at: a.at, until: a.until })), t, fade, breathe: t * 2.2,
+    lean: S.leaving ? -.05 * Math.sin(Math.PI * P(t, S.leaving.at, S.leaving.at + 1)) : 0,
+    ...S.pose,   // S.pose: a fixed pose, for checking how the companion looks
   });
   renderer.render(scene, camera);
 
@@ -395,7 +449,12 @@ function frame(now) {
     const k = back(P(t, b.at, b.at + .35)) * (1 - io(P(t, b.until - .25, b.until)));
     $("#bText").textContent = b.text.slice(0, Math.ceil(b.text.length * P(t, b.at + .1, b.at + .1 + b.text.length * .028)));
     const bw = $("#bubble").offsetWidth;
-    const left = clamp(headPx[0] + LY.bubbleDX, 8, LY.bubbleMaxRight - bw), top = Math.max(mode === "m" ? 352 : 70, headPx[1] + LY.bubbleDY);
+    let top = Math.max(mode === "m" ? 352 : 70, headPx[1] + LY.bubbleDY);
+    if (mode === "m" && ch.top) {   // on a phone, a portrait's bubble sits just above the hair, not over it
+      const tv = new THREE.Vector3(); ch.top.getWorldPosition(tv); tv.project(camera);
+      top = Math.max(352, LY.canvas[1] + (1 - tv.y) / 2 * LY.canvas[3] - $("#bubble").offsetHeight - 4);
+    }
+    const left = clamp(headPx[0] + LY.bubbleDX, 8, LY.bubbleMaxRight - bw);
     css($("#bubble"), { left: `${left}px`, top: `${top}px`, opacity: clamp(k * 1.2), transform: `scale(${Math.max(.01, k)})`, visibility: k > .01 ? "visible" : "hidden" });
   } else css($("#bubble"), { visibility: "hidden" });
 
