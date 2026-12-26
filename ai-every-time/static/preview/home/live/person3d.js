@@ -244,8 +244,8 @@ export function makePerson3D({ person, clips, look }, opts = {}) {
   function thumbsUp(side, w) {
     const s = side === "L" ? 1 : -1;
     const up = B(`${side}_UpperArm`), fore = B(`${side}_Forearm`), hand = B(`${side}_Hand`);
-    aim(up, fore, worldDir(0.16 * s, -0.78, 0.6), w);
-    aim(fore, hand, worldDir(-0.18 * s, 0.38, 0.91), w);   // the forearm towards you, the fist in front of the chest
+    aim(up, fore, worldDir(0.34 * s, -0.5, 0.8), w);
+    aim(fore, hand, worldDir(-0.05 * s, 0.86, 0.5), w);   // the forearm up, the fist beside the shoulder, where it shows
     handPose(side, [1, 2, 3, 4], [0], w);
     // the thumb to the sky
     const t0 = bones[`Bip01_${side}_Finger0`], t2 = bones[`Bip01_${side}_Finger02`];
@@ -255,8 +255,8 @@ export function makePerson3D({ person, clips, look }, opts = {}) {
   function pointAt(side, w) {
     const s = side === "L" ? 1 : -1;
     const up = B(`${side}_UpperArm`), fore = B(`${side}_Forearm`), hand = B(`${side}_Hand`);
-    aim(up, fore, worldDir(0.2 * s, -0.42, 0.88), w);
-    aim(fore, hand, worldDir(0.08 * s, -0.12, 0.99), w);   // at chest height, ahead and a little down
+    aim(up, fore, worldDir(0.32 * s, -0.4, 0.86), w);
+    aim(fore, hand, worldDir(0.3 * s, 0.3, 0.9), w);   // at chest height, ahead and out to the side, where it shows
     handPose(side, [0, 2, 3, 4], [1], w);
     const i0 = bones[`Bip01_${side}_Finger1`], i2 = bones[`Bip01_${side}_Finger12`];
     if (i0 && i2) aim(i0, i2, worldDir(0.06 * s, -0.25, 0.97), w);
