@@ -57,6 +57,15 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
       scalp band in the hair colour (it showed as a grey band), the beard with soft edges, and evens the skin tone over
       the whole head so turned faces have no seam. All 101 companions have one. `?photoface=0` on the page's address
       shows the stock faces, to compare.
+      - Mojeed has a look made in Blender, worn only with `?mojeed=blender` on the page's address (`look.blender` in
+        companions.json, applied by `app.js`; `scripts/preview_home/blender/README.md` says how to make it the
+        default). In it the high-top is a model (`faces3d/mojeed-abisiga-hightop.glb`, `look.hightopModel`).
+        `person3d.js` fits it to the head bone, grows its fuzzy shells, writes alpha 1 for it (the canvas is
+        see-through), and puts the top anchor (the phone's speech bubble) on its top. If it can't be loaded, the
+        simple high-top is used, with a warning.
+      - Their face, fade, beard and texture are refined in Blender too: `scripts/preview_home/blender/README.md`.
+        `fit.py` on Mojeed (or `--all`) re-makes only the plain photo face; that folder's `rebuild.sh` makes the
+        Blender look's own files (`faces3d/mojeed-abisiga-blender.*`).
       - Rebuild one companion: `fit.py <slug>` (from `ai-every-time/`, with the Python described in
         `scripts/preview_home/photo_faces/README.md`), all: `fit.py --all`; then
         `python scripts/preview_home/build_people.py static/preview/home/live/companions.json`.
