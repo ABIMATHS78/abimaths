@@ -47,6 +47,19 @@ Open `/static/preview/home/` (it redirects to `live/index.html`). Not linked any
     - `scripts/preview_home/companion_looks.json`: what was matched to each companion's picture (face, colours measured
       from the photo, clothes, notes); `build_people.py` turns it into each companion's `look` in `companions.json`
       (the suits a little darker and the eyelids in their skin, as the page lights them).
+    - **Photo faces** (`live/faces3d/`, made by `scripts/preview_home/photo_faces/`, see its README): a companion
+      who has one wears their own picture's face: the stock head's shape fitted to the photo (eyes, brows, nose,
+      mouth, outline) and the photo baked into its texture, so they look like their photo while still blinking,
+      smiling, talking and turning. `person-build.js` loads the two small files (50-180 KB together, 13 MB for all)
+      only for the companion being built, from their `look.photo` in `companions.json`; without them, or if they can't
+      be loaded, the stock face as before. Their skin colour (`look.colors.skin`, shared by the neck and hands) is then
+      the one measured on the photo, and their irises the photo's eye colour. The bake also paints the stock heads'
+      scalp band in the hair colour (it showed as a grey band), the beard with soft edges, and evens the skin tone over
+      the whole head so turned faces have no seam. All 101 companions have one. `?photoface=0` on the page's address
+      shows the stock faces, to compare.
+      - Rebuild one companion: `fit.py <slug>` (from `ai-every-time/`, with the Python described in
+        `scripts/preview_home/photo_faces/README.md`), all: `fit.py --all`; then
+        `python scripts/preview_home/build_people.py static/preview/home/live/companions.json`.
     - `character.js`, the drawn companion, is only used if a 3D person can't be loaded.
     - Only the last few companions are kept in memory.
   - `window.__preview.S.pose = { blink: 1 }` (or `eyeX`, `eyeY`, `yaw`, `pitch`, `talk`, `mouth: "grin"`) holds a

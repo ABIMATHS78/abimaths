@@ -652,4 +652,4 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
 }
 
 // For checks: drive the page at a given time without the clock.
-window.__preview = { S, setTime: (x) => { t = x; }, now: () => t, frame: (dt = 1 / 60) => { last = performance.now() - dt * 1000; frame(performance.now()); }, swapTo, moveBy, startCourse: (s) => startCourse(s), poke };
+window.__preview = { S, setTime: (x) => { t = x; }, now: () => t, headPx: () => headPx, frame: (dt = 1 / 60) => { last = performance.now() - dt * 1000; frame(performance.now()); }, swapTo, moveBy, startCourse: (s) => startCourse(s), poke };

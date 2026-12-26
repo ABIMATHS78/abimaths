@@ -26,6 +26,7 @@ const loader = new GLTFLoader();
 // forgotten, so the next person who needs it tries again.
 const files = new Map();
 const masks = new Map();
+const shapes = new Map();   // photo faces' vertex offsets (ArrayBuffers) by URL
 
 function loadFile(url) {
   let p = files.get(url);
@@ -66,6 +67,42 @@ function loadMask(url) {
   return p;
 }
 
+/** A companion's photo face texture (live/faces3d/<slug>.webp): colour, in the same UV space as the head's own. */
+function loadPhotoTexture(url) {
+  let p = masks.get(url);
+  if (!p) {
+    p = new THREE.TextureLoader().loadAsync(url).then(
+      t => {
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+        return t;
+      },
+      () => {
+        throw new Error(`${url}: could not load`);
+      },
+    );
+    p.catch(() => masks.delete(url));
+    masks.set(url, p);
+  }
+  return p;
+}
+
+/** A companion's photo face shape (live/faces3d/<slug>.bin): how far each vertex of the head's meshes moves. */
+function loadShape(url) {
+  let p = shapes.get(url);
+  if (!p) {
+    p = fetch(url).then(r => {
+      if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+      return r.arrayBuffer();
+    });
+    p.catch(() => shapes.delete(url));
+    shapes.set(url, p);
+  }
+  return p;
+}
+
 /*
  * Letting go of downloads. Each person holds the files and masks it was built from; one that no one holds waits in a
  * short list (so going back to a recent companion is instant) and, pushed off its end, is freed: its copies on the
@@ -92,6 +129,7 @@ function free(url) {
   const f = files.get(url), m = masks.get(url);
   files.delete(url);
   masks.delete(url);
+  shapes.delete(url);
   f?.then(g => g.scene.traverse(o => {
     if (o.geometry) {
       for (const r of o.geometry.userData.ranged?.values() ?? []) r.dispose();
@@ -305,6 +343,18 @@ const RECOLOR_CODE = `
   rcW[3] = rcM1.r; rcW[4] = rcM1.g; rcW[5] = rcM1.b;
   rcW[6] = rcM2.r; rcW[7] = rcM2.g; rcW[8] = rcM2.b;
 #endif
+#ifdef RECOLOR_PHOTO
+  // A photo face: its texture's alpha is how much of a texel is the photo. There it's all skin (in the stock face's
+  // colours, so the skin gain gives the photo's), and the stock scalp hair, eyebrows, lips, eyelids, cheeks and beard
+  // aren't painted: the photo has its own.
+  float rcPh = clamp(diffuseColor.a, 0.0, 1.0);
+  diffuseColor.a = 1.0;
+  rcW[0] = mix(rcW[0], 1.0, rcPh);
+  rcW[1] *= 1.0 - rcPh; rcW[2] *= 1.0 - rcPh; rcW[3] *= 1.0 - rcPh; rcW[4] *= 1.0 - rcPh; rcW[5] *= 1.0 - rcPh;
+  rcW[6] *= 1.0 - rcPh; rcW[7] *= 1.0 - rcPh;
+  // its irises are baked in the photo's eye colour
+  rcW[8] = 0.0;
+#endif
   // Fabric and skin channels: their weighted average, fully where their weights add up to one.
   vec3 rcAcc = vec3(0.0);
   float rcSum = 0.0;
@@ -318,7 +368,13 @@ const RECOLOR_CODE = `
     vec3 c;
     if (s.a < 0.5) {
       float sl = max(dot(s.rgb, rcLum), 0.002);
-      c = t.rgb * clamp(pow(rcL / sl, 0.85), 0.12, 2.8);
+      float rcK = clamp(pow(rcL / sl, 0.85), 0.12, 2.8);
+#ifdef RECOLOR_PHOTO
+      // a photo face's scalp paint (the band of short hair between the forehead and the hair, painted on skin-light
+      // texels): the hair's own colour, nearly flat, so it reads as hair, not as a grey band
+      if (i == 1) rcK = clamp(rcK, 0.7, 1.1);
+#endif
+      c = t.rgb * rcK;
     } else {
       c = rcBase * (t.rgb / max(s.rgb, vec3(0.002)));
     }
@@ -348,7 +404,7 @@ const RECOLOR_CODE = `
  * channel 0 everywhere, for hair cards); `channels` are up to nine
  * { target (linear RGB), amount, source (linear mean under the mask), mode, lo?, hi? } or null.
  */
-function recolor(mat, maskTex, whole, channels) {
+function recolor(mat, maskTex, whole, channels, photo = false) {
   const target = new Float32Array(N * 4), source = new Float32Array(N * 4), params = new Float32Array(N * 4);
   let any = false;
   for (let i = 0; i < N; i++) {
@@ -363,7 +419,7 @@ function recolor(mat, maskTex, whole, channels) {
   }
   if (!any || !mat.map || (!whole && !maskTex[0])) return;
   const m1 = !whole && !!maskTex[1], m2 = !whole && !!maskTex[2];
-  const key = `recolor:${whole ? 1 : 0}${m1 ? 1 : 0}${m2 ? 1 : 0}`;
+  const key = `recolor:${whole ? 1 : 0}${m1 ? 1 : 0}${m2 ? 1 : 0}${photo ? 1 : 0}`;
   const uniforms = {
     rcTarget: { value: target },
     rcSource: { value: source },
@@ -375,7 +431,7 @@ function recolor(mat, maskTex, whole, channels) {
   mat.userData.recolor = uniforms;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    const defines = (whole ? "#define RECOLOR_WHOLE\n" : "") + (m1 ? "#define RECOLOR_M1\n" : "") + (m2 ? "#define RECOLOR_M2\n" : "");
+    const defines = (whole ? "#define RECOLOR_WHOLE\n" : "") + (m1 ? "#define RECOLOR_M1\n" : "") + (m2 ? "#define RECOLOR_M2\n" : "") + (photo ? "#define RECOLOR_PHOTO\n" : "");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${defines}${RECOLOR_DECL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${RECOLOR_CODE}`);
@@ -584,6 +640,9 @@ function buildGlasses(style, F, colorHex) {
 
 /* ------------------------------------------------------------ person */
 
+/** Photo faces are on unless the page's address says ?photoface=0 (to compare with the stock faces). */
+const PHOTO_FACES = typeof location === "undefined" ? true : (new URLSearchParams(location.search).get("photoface") ?? "1");
+
 /**
  * Build a person from a look. Resolves once every file it needs is downloaded; rejects if one
  * can't be (try again later: failed downloads are not kept). Returns
@@ -595,7 +654,7 @@ function buildGlasses(style, F, colorHex) {
  *   textures   the textures it draws with, shared with other people: don't dispose them
  *   dispose()  frees what is this person's own (materials, glasses, skeleton)
  */
-export async function loadPerson(input, { base = "people", renderer = null } = {}) {
+export async function loadPerson(input, { base = "people", renderer = null, photoFaces = PHOTO_FACES } = {}) {
   const look = fullLook(input);
   const frame = look.frame;
   const face = sourceById(look.face);
@@ -650,16 +709,57 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
   }
 
   const used = [`${base}/rig-${frame[0]}.glb`, ...plan.flatMap(p => [p.url, ...p.masks.flatMap(m => (m.endsWith("#scarf") ? [m, m.slice(0, -6)] : [m]))])];
+  // Their own face from their photo (live/faces3d/, scripts/preview_home/photo_faces/), where they have one: a texture
+  // and the face's shape. Without it, or if it can't be loaded, the stock face as before.
+  const pf = photoFaces && photoFaces !== "0" && look.photo && look.photo.face === face.id ? look.photo : null;
+  if (pf) used.push(pf.tex, pf.shape);
   used.forEach(hold);
-  let rigFile, loaded;
+  let rigFile, loaded, photo = null;
   try {
-    [rigFile, ...loaded] = await Promise.all([
+    [rigFile, photo, ...loaded] = await Promise.all([
       loadFile(`${base}/rig-${frame[0]}.glb`),
+      pf ? Promise.all([loadPhotoTexture(pf.tex), loadShape(pf.shape)]).then(([tex, buf]) => ({ tex, buf, spec: pf }), err => {
+        console.warn("[person] The photo face could not be loaded; the stock face is used.", err);
+        return null;
+      }) : null,
       ...plan.map(p => Promise.all([loadFile(p.url), Promise.all(p.masks.map(loadAny))])),
     ]);
   } catch (err) {
     used.forEach(letGo);   // nothing was built: let go of what was asked for
     throw err;
+  }
+  // The photo face's offsets, per mesh of the head file (centimetres, bind pose), checked against the meshes.
+  const offsets = {};
+  if (photo) {
+    let at = 0;
+    for (const [name, n] of Object.entries(photo.spec.meshes ?? {})) {
+      offsets[name] = { from: at, n };
+      at += n * 3;
+    }
+    if (photo.buf.byteLength !== at * 2 || !(photo.spec.step > 0)) {
+      console.warn("[person] The photo face's shape doesn't fit its file; the stock face is used.");
+      photo = null;
+    } else photo.q = new Int16Array(photo.buf);
+  }
+  /** A per-person copy of a part's geometry with the photo face's offsets added (or the downloaded one). */
+  function shaped(geometry, name) {
+    const o = photo && photoFaces !== "tex" && offsets[name];
+    const pos = geometry.attributes.position;
+    if (!o || o.n !== pos.count || pos.isInterleavedBufferAttribute) return geometry;
+    const g = new THREE.BufferGeometry();
+    g.setIndex(geometry.index);
+    for (const k in geometry.attributes) if (k !== "position") g.setAttribute(k, geometry.attributes[k]);
+    const arr = new Float32Array(pos.count * 3), step = photo.spec.step;
+    for (let i = 0; i < pos.count; i++) {
+      arr[i * 3] = pos.getX(i) + photo.q[o.from + i * 3] * step;
+      arr[i * 3 + 1] = pos.getY(i) + photo.q[o.from + i * 3 + 1] * step;
+      arr[i * 3 + 2] = pos.getZ(i) + photo.q[o.from + i * 3 + 2] * step;
+    }
+    g.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    geometries.push(g);
+    return g;
   }
 
   /* The rig: this person's own copy of the skeleton (the downloaded one stays untouched). */
@@ -742,20 +842,35 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
     const faceMesh = findMesh(file, "face");
     if (faceMesh) {
       const r = src.head.ranges;
-      job(skinned(faceMesh, faceMesh.geometry, only ? [r.face, r.inner] : undefined), mk, false, "face", src);
+      const m = skinned(faceMesh, shaped(faceMesh.geometry, "face"), only ? [r.face, r.inner] : undefined);
+      if (photo && photoFaces !== "shape") {
+        // the photo face's texture instead of the stock one (same UVs, same sampling)
+        for (const mat of [].concat(m.material)) {
+          const old = mat.map;
+          photo.tex.wrapS = old?.wrapS ?? photo.tex.wrapS;
+          photo.tex.wrapT = old?.wrapT ?? photo.tex.wrapT;
+          mat.map = photo.tex;
+          textures.delete(old);
+          textures.add(photo.tex);
+        }
+      }
+      recolorJobs.push({ mesh: m, masks: mk, whole: false, role: "face", src, photo: !!photo && photoFaces !== "shape" });
+      for (const t of mk) if (t) textures.add(t);
     }
     const lashes = findMesh(file, "lashes");
-    if (lashes) skinned(lashes);
+    // (marked: person3d.js hides them while the eyes are shut, when their cards would streak down over the closed lid)
+    if (lashes) skinned(lashes, shaped(lashes.geometry, "lashes")).userData.lashes = true;
     // A covered head's cards are its scarf's fringe: they belong to the face, in the scarf's colour.
     if (src.head.covered) {
       const fringe = findMesh(file, "hair");
-      if (fringe) job(skinned(fringe), [], true, "fringe", src);
+      if (fringe) job(skinned(fringe, shaped(fringe.geometry, "hair")), [], true, "fringe", src);
     }
   }
 
   function buildWhole(file, meshName, role, src) {
     const mesh = findMesh(file, meshName);
-    if (mesh) job(skinned(mesh), [], true, role, src);
+    // the face's own hair takes the photo face's shape with it
+    if (mesh) job(skinned(mesh, src.id === face.id ? shaped(mesh.geometry, meshName) : mesh.geometry), [], true, role, src);
   }
 
   function buildMasked(file, mk, meshName, role, src, extra) {
@@ -839,8 +954,11 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
       const beard = look.beard;
       if (beard && beard !== "none") {
         const stubble = beard === "stubble";
-        ch[6] = { target: beardTarget, amount: stubble ? 0.4 : 0.72, source: h.skin, mode: PAINT };   // a full beard a little softer than GDAI's, so its edge doesn't look cut out
-        if (beard !== "moustache") ch[7] = { target: beardTarget, amount: stubble ? 0.4 : 0.72, source: h.skin, mode: PAINT, lo: beard === "goatee" ? 0.68 : 0.1, hi: beard === "goatee" ? 0.8 : 0.35 };
+        // a full beard a little softer than GDAI's, so its edge doesn't look cut out; with a photo face the photo's own
+        // beard is on the front, and the painted one, fuller, carries it on under the jaw where the photo can't see
+        const amt = stubble ? 0.4 : j.photo ? 0.88 : 0.72;
+        ch[6] = { target: beardTarget, amount: amt, source: h.skin, mode: PAINT };
+        if (beard !== "moustache") ch[7] = { target: beardTarget, amount: amt, source: h.skin, mode: PAINT, lo: beard === "goatee" ? 0.68 : 0.1, hi: beard === "goatee" ? 0.8 : 0.35 };
       }
       if (look.colors.eyes) ch[8] = fab(col("eyes"), h.iris);
     } else if (j.role === "hair") {
@@ -876,11 +994,16 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
         ch[2] = fab(col("hat2"), acc.c2);
       }
     }
-    for (const mat of mats) recolor(mat, j.masks, j.whole, ch);
+    for (const mat of mats) recolor(mat, j.masks, j.whole, ch, !!j.photo);
   }
 
   /* -------- glasses, made to fit this face and carried by the head joint */
 
+  // where the eyes are: the catalog's, moved as the photo face moved them (eyeShift, per side of the face)
+  const eyesNow = face.head.landmarks.eyes.map(e => {
+    const d = photo?.spec.eyeShift?.[e[0] > 0 ? 0 : 1];
+    return d ? [e[0] + d[0], e[1] + d[1], e[2] + d[2]] : e.slice();
+  });
   const head = bones.Bip01_Head;
   const headRest = new THREE.Matrix4();
   if (head) {
@@ -895,7 +1018,7 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
     if (look.glasses && look.glasses !== "none") {
       const L = face.head.landmarks;
       const toRig = p => new THREE.Vector3(p[0] * sx, p[1], p[2] * sz);
-      const F = { eyes: [toRig(L.eyes[0]), toRig(L.eyes[1])], center: toRig(L.center), halfWidth: L.halfWidth, toHead: headRest.clone().invert() };
+      const F = { eyes: [toRig(eyesNow[0]), toRig(eyesNow[1])], center: toRig(L.center), halfWidth: L.halfWidth, toHead: headRest.clone().invert() };
       for (const m of buildGlasses(look.glasses, F, look.colors.glasses)) {
         head.add(m);
         meshes.push(m);
@@ -912,7 +1035,8 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
     root,
     bones,
     meshes,
-    landmarks: structuredClone(face.head.landmarks),
+    landmarks: { ...structuredClone(face.head.landmarks), eyes: eyesNow },
+    photoFace: !!photo,
     textures: Array.from(textures),
     look,
     /** Free what belongs to this person (shared downloads stay for the next one). */
@@ -921,7 +1045,10 @@ export async function loadPerson(input, { base = "people", renderer = null } = {
       disposed = true;
       root.removeFromParent();
       for (const m of materials) m.dispose();
-      for (const g of geometries) g.dispose();
+      for (const g of geometries) {
+        for (const r of g.userData.ranged?.values() ?? []) r.dispose();   // a photo face's copy drawn in ranges (under a hijab)
+        g.dispose();
+      }
       for (const s of skeletons) s.dispose();
       used.forEach(letGo);
     },

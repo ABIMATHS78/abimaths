@@ -218,9 +218,22 @@ for slug, s in STARTERS.items():
 # Their 3D person (live/person3d.js): built from the GDAI City people (Microsoft Rocketbox, live/people/), with the
 # face, hair, colours and clothes matched to their picture (companion_looks.json, see the README).
 people_looks = json.loads((Path(__file__).parent / "companion_looks.json").read_text())
+# Their own face from their photo, where scripts/preview_home/photo_faces/ has made one (live/faces3d/): the page uses it
+# instead of the stock face's own, if it was made for the face the look uses.
+LIVE = Path(sys.argv[1]).resolve().parent
+photo_faces_index = LIVE / "faces3d" / "index.json"
+photo_faces = json.loads(photo_faces_index.read_text()) if photo_faces_index.exists() else {}
 for k in people:
     if k in people_looks:
         people[k]["look"] = look_for(people_looks[k])
+        pf = photo_faces.get(k)
+        if pf and pf["face"] == people[k]["look"]["face"] and (LIVE / pf["tex"]).exists() and (LIVE / pf["shape"]).exists():
+            people[k]["look"]["photo"] = pf
+            # the skin colour measured on the photo's face as the fit saw it (so the face, neck and hands match it)
+            if pf.get("skin"):
+                cols = people[k]["look"]["colors"]
+                cols["skin"] = pf["skin"]
+                cols["eyeshadow"] = _shade(pf["skin"], 0.8)
 missing = [k for k, v in people.items() if not v["city"]]
 data = {"people": people, "courses": {c: COURSES[c] for c in sorted(used)}}
 Path(sys.argv[1]).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))

@@ -476,6 +476,10 @@ linked from the site. Nothing in `app/` uses it, and it does not change the real
 (`body/rb/LICENSE-Rocketbox.md`). Replace the whole folder with a new build rather than editing files here
 (`static/preview/home/README.md`).
 
+On its interactive page (`live/`), each companion's 3D face is made from their own picture (shape fitted, photo baked
+into the head's texture) by `scripts/preview_home/photo_faces/` (`fit.py <slug>` for one, `--all` for every companion,
+then `scripts/preview_home/build_people.py`); see that folder's README.
+
 ## Next steps
 
 - **Sign in with Google, Apple and Microsoft**, for the old site's members who used them (they can set a password meanwhile).
