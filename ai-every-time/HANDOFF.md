@@ -130,6 +130,24 @@ The page is a built copy, so do not edit it here. The source and the build tools
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
 the owner's feedback so far and the decisions still open.
 
+### Photo faces on the home page preview (26 Dec 2026)
+
+On the interactive home page preview (`static/preview/home/live/`), each companion's big 3D face is
+their own picture's face: the stock Rocketbox head's shape fitted to the photo (eyes, brows, nose, mouth, outline) and
+the photo baked into its texture, so they read as the person in their photo while still blinking, smiling, talking and
+turning. The pipeline is `scripts/preview_home/photo_faces/` (its README says how it works and how to set it up):
+- one companion: `python scripts/preview_home/photo_faces/fit.py <slug>`; all: `fit.py --all` (then
+  `python scripts/preview_home/build_people.py static/preview/home/live/companions.json`), with a Python that has
+  mediapipe, opencv, numpy, scipy and pillow, and the free models in its README. Re-run the companions listed with
+  `retry` in its README with the same options (26 Dec 2026: Donte, Mojeed, Thida, Fatima and five companions with
+  `--hair-margin 3`).
+- it writes `live/faces3d/<slug>.webp` (texture) and `<slug>.bin` (shape), 50-180 KB per companion, 13 MB for all,
+  loaded only for the companion on screen; `build_people.py` points `look.photo` in `companions.json` at them. Without
+  them the stock face is used. `?photoface=0` on the page's address shows the stock faces, to compare.
+- check a change on the page, frontally and turned, before pushing (see `static/preview/home/README.md`).
+- unlike the rest of that built copy, `live/faces3d/` and the `look.photo` and `look.colors.skin` entries in
+  `live/companions.json` are made here, by this pipeline, and may be re-made here.
+
 ## 7. Useful places in the code
 
 | Path | What's there |

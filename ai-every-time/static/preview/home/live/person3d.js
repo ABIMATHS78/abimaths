@@ -183,6 +183,10 @@ export function makePerson3D({ person, clips, look }, opts = {}) {
   if (look?.hightop && landmarks) extras.push(makeHighTop(look.hightop, landmarks));
   for (const x of extras) { root.add(x); root.updateMatrixWorld(true); headBone.attach(x); }
 
+  // a photo face's eyes can be more open than the stock face's: its lids travel further to close (look.photo.blink)
+  const lidK = person.photoFace ? (look?.photo?.blink ?? 1) : 1;
+  // the eyelashes' cards: hidden while the eyes are (nearly) shut, where they would streak down over the closed lid
+  const lashes = (person.meshes ?? []).filter(m => m.userData?.lashes);
   // the face bones' rest positions (the clips only turn bones; these slide)
   const rest = {};
   for (const n of ["LEyeBlinkTop", "REyeBlinkTop", "LEyeBlinkBottom", "REyeBlinkBottom", "LMouthCorner", "RMouthCorner", "LCheek", "RCheek",
@@ -317,8 +321,9 @@ export function makePerson3D({ person, clips, look }, opts = {}) {
     st0.brow = follow(st0.brow, clamp(st.brow || 0), 7, dt);
     st0.jaw = follow(st0.jaw, clamp(st.talk || 0), 22, dt);
     const slide = (n, dx) => { const b = B(n); if (b && rest[n]) { b.position.copy(rest[n]); b.position.x += dx; } };
+    for (const m of lashes) m.visible = blink < 0.6;
     for (const s of ["L", "R"]) {
-      slide(`${s}EyeBlinkTop`, -1.25 * blink);
+      slide(`${s}EyeBlinkTop`, -1.25 * blink * lidK);
       slide(`${s}EyeBlinkBottom`, 0.15 * blink + 0.12 * st0.smile);
       slide(`${s}MouthCorner`, 0.62 * st0.smile);
       slide(`${s}Cheek`, 0.25 * st0.smile);
