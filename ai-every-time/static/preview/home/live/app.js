@@ -64,7 +64,7 @@ const lowerRole = (r) => (/^[A-Z]{2,}/.test(r) ? r : r.charAt(0).toLowerCase() +
 // first wanted (about 1 MB, shared files load once); until then their place is empty.
 const BASE = "people";
 // where the person stands in the scene, by layout: their size, and the height of their eyes
-const FRAME = { d: { scale: 6.5, eyeY: 2.7 }, m: { scale: 6.8, eyeY: 3.35 } };
+const FRAME = { d: { scale: 6.5, eyeY: 2.88 }, m: { scale: 6.8, eyeY: 3.45 } };
 // Getting ready ahead (hovering a face, the neighbours of the one chosen): the files are fetched and parsed, two
 // companions at a time, so a flurry of hovers can't crowd out the one that's chosen.
 const warm = new Set(), warmQueue = [];
