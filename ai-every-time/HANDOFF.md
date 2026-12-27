@@ -54,7 +54,7 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
    ```
    `AIET_OFFLINE=1` is demo mode, with templated AI replies and no key needed. Lesson and review text in demo mode is placeholder, so never use it for screenshots meant for real people.
    - **If `pip install` fails building `http-ece`,** use a virtual environment as above rather than the system Python.
-2. **Test before every pull request:** `python -m pytest -q` from `ai-every-time/`. There are about 476 tests, and all must pass.
+2. **Test before every pull request:** `python -m pytest -q` from `ai-every-time/`. There are about 486 tests, and all must pass.
 3. **Use a branch and a pull request.** Never push to `master`, and never force-push. The owner reviews and merges.
 4. **Check the live site after a deploy.** For example: `curl -s -o /dev/null -w "%{http_code}\n" https://www.aieverytime.org/healthz`.
 
@@ -89,6 +89,7 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 - **Emails to the old site's members (18 Dec 2026):** everyone brought over from the old site is on the email list (news and offers, the free-plan series, admin campaigns and companions' emails), signed in here or not, because they agreed to emails on the old site (the owner's decision). They were put on it once, when the site started after this change (`users.news_from_old_site`), and new imports join it; unsubscribing or their profile takes them off for good. Emails to one who hasn't signed in here yet say their account moved and how to sign in (`campaigns.MOVED`). Companions write them from a template unless the member agreed to Claude, so their details don't go to Anthropic. Sent at most 100 companion emails and 300 campaign emails a quarter of an hour.
 - **Game Mode on phones (19 Dec 2026):** on a tall, narrow screen the world map puts its stops in two columns climbing the screen, at least 100 px apart however many modules there are, and scrolls: it follows the learner as they walk, a finger drags it and a wheel scrolls it (`MAPY` in `scripts/game/screens.js`; taps open a stop on release, so a drag doesn't). The world's banner stays at the foot with the course title on two lines when one would be too small, trees and houses sit clear of the stops' names, and the title screen tightens on short frames so its button stays on screen. On the site's page the frame fills the phone between the top and the tab bar (`viewGame`), the heading and Full screen share a line, and the upgrade note isn't shown on `/game` (it covered the game). Desktop is unchanged.
 - **Staff pages in detail (21 Dec 2026):** admins can open anyone from the People list (or any name on the Staff pages) at `/staff/people/<id>`: their account, plan and payments, an unfinished checkout, lessons, quizzes, flashcards, courses, Game Mode, AI use and its cost, community, and a timeline of everything they did. They can read every learner's conversations with companions (the new **Conversations** tab, and `/staff/people/<id>/chats/<companion>`), with what the companion remembers. The new **Unfinished checkouts** tab lists who chose a plan and didn't pay, with a CSV. Every number on Analytics and AI usage opens the people behind it. Opening someone's details or a conversation is in the decision log (which now filters by decisions, looks and downloads); conversations never open with a staff token. The privacy page now says admins can read chats and that each look is recorded: the owner should check that wording and, as the page promises for a big change, tell learners. Code: `app/people.py`, tests `tests/test_people.py`.
+- **Companion guides with animated graphics (27 Dec 2026):** forty guides written here by forty different starter companions, in two batches of twenty (branches `claude/companion-guides-20` and `claude/companion-guides-20b`), each in its own field and voice, with an animated WebP graphic made from HTML in `scripts/guides/<folder>/` by `scripts/guides/render.py`. See the two work-log entries below and the README's Guides written here.
 - **Five more of Mojeed's pieces as guides (20 Dec 2026):** five issues of his newsletter are now guides here too: Claude Is a Toolkit, One Good Prompt, Write It Plain ("Stop the AI slop"), Opus 5.5 in Plain Words and Hand Claude the Mouse (`app/guide_data/claude-set-up-right`, `one-good-prompt`, `plain-english-claude`, `opus-5-5`, `claude-uses-your-computer`), each with its graphic. Converted once from `newsletter-engine/content/issues/`, which stays as it is: "this issue" reads "this guide", what was only in a picture (the Opus 5.5 glossary, mistakes and when to stop, the model decision tree, the prompt ladder, the research steps) is written out from the picture's own words, and Sonnet 4.6's 8 December 2026 departure is told as Anthropic's date rather than as still to come. The earlier guides' links to these five now work.
 - **Mojeed Abisiga's Claude guides (20 Dec 2026):** eleven guides by the starter companion Mojeed Abisiga, beside his Claude Skills Starter Kit: the first week with Claude, briefs, data, usage limits, skills, skill-or-project-or-connector, Cowork from zero, Cowork set-up, Cowork projects, slides and infographics (`app/guide_data/<folder>/`). Their text was converted once from the /learn guides in `newsletter-engine/content/guides/`, which stay as they are: the /learn pictures aren't carried over (they're branded for mojeedabisiga.com), newsletter-only links and subscribe boxes are left out, and links between the guides point to their pages here. Each has its own graphic in the Starter Kit's style (`scripts/guides/<folder>/graphic.html`, sharing `scripts/guides/_shared/cover.css`; `python scripts/guides/render.py <folder>` renders it). Changes to their text are made here now, not by converting again. See the README's Guides written here.
 - **Game Mode (18 Dec 2026):** a Game Mode tab (`/game`) with Learning City, the concept game made real: each of the learner's courses is a world on a map (AI for Everyone for someone with none), each module a level of flashcards, quiz blocks, myths and the module quiz as the fog, with their own companion alongside. A module's level is written once by its instructor from the module's lessons, in the background like the videos (`game_levels`, `tutor.design_game_level`), and is the same for everyone; AI for Everyone's Module 1 is hand-written (`app/game_data/`). Modules open as they do on the course page. Points are kept by the server: each thing in a level earns its points once and answers are checked there (`app/game.py`), so replays are practice. Points buy perks with real effects and limits: +5 AI requests for 24 h (`usage.allowance`), streak freezes (`learning.record_activity`), an extra guide this month (`billing.guide_access`), a module open for 7 days (`billing.course_item_open`) and a week of Plus every 90 days (as referral rewards). The page is `static/game/play.html` in a frame, built by `scripts/game/build.py` from the concept plus `scripts/game/*.js`; edit those and rebuild, not the page. See the README's Game Mode.
@@ -130,6 +131,78 @@ The page is a built copy, so do not edit it here. The source and the build tools
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
 the owner's feedback so far and the decisions still open.
 
+### Twenty more companion guides, the second batch (27 Dec 2026, branch `claude/companion-guides-20b`)
+
+**Asked:** a second batch of twenty guides by twenty other starter companions, to the same standard as the first:
+AI Learning Companions writing as themselves (never as people, never by Mojeed), each in its own field and in the
+style of its guides of the last three months, useful and correct as of December 2026, no overlap with the 1,162
+imported guides, the first batch or each other, each with an animated graphic made here in HTML/CSS/SVG.
+
+**Changed:**
+- `app/guide_data/<folder>/` (guide.json + guide.md), all dated 26 Dec 2026, for: ai-acceptable-use-policy (Naledi
+  Mokoena), ai-vendor-due-diligence (Baraka Al-Rashid), credit-ai-creative-work (Alejandroo Riveras),
+  customer-email-reply-kit (Marisel Rodriguez), evaluate-low-resource-mt (Fatimah Rahimi),
+  feature-engineering-pipelines (Khalida Sultan), first-mcp-server-python (Lindiwe Sibanda), gradient-descent-by-hand
+  (Sekouu Camara), multilingual-semantic-search (Ravi Chandrasekharan), optuna-tuning-checked (Nataliya Kovalenko),
+  pid-line-follower (Tariqu Benai), prompt-test-set (Nkiruka Ezenwa), read-a-model-card (Amelia White),
+  rfm-customer-segments (Ngo Thi Huunge), robot-zone-person-detection (Hiroshi Yamada), smooth-noisy-sensor-data
+  (Matteo Ferrari), spacy-named-entities (Yildize Demirel), trustworthy-assistant-prompt (Yuki Tanaka),
+  vibration-anomaly-detection (Katarina Novakova), whisper-film-subtitles (Youssoufau Traore). 57 guides are now
+  written here: the starter kit, sixteen more by Mojeed Abisiga and forty by forty different companions.
+- Graphics: `scripts/guides/<folder>/graphic.html` rendered with `render.py` (with the ghost-free held frame below)
+  to `static/guides/<folder>.webp`: animated, 1024 x 1024, 0.53-1.11 MB, 114-142 frames, 11-13.5 s loops, each ending
+  on the complete infographic. No change to the shared files or the app code.
+- Guide links (`/guides/<slug>`, checked by the tests): multilingual-semantic-search to The Maths of Embeddings,
+  read-a-model-card to Test Your Prompt Before You Trust It (new in this batch, so 404 on the live site until this is
+  deployed), ai-acceptable-use-policy and ai-vendor-due-diligence to the EU AI Act and DPIA guides, pid-line-follower
+  to the reinforcement-learning guide, prompt-test-set to two of Mojeed Abisiga's Claude guides. README ("Guides" row and "Guides written here") and the `render.py` docstring updated.
+
+**Checked:** every guide had a separate review after writing: code blocks run on current releases (scikit-learn
+1.10, pandas 3.1, NumPy 2.5, SciPy 1.18, Optuna 5.1, sacrebleu 2.6, faster-whisper 1.2 with ffmpeg, opencv 5.1 with
+a stand-in detector; the MCP guide's Node.js and Inspector requirements checked against the docs), every printed number reproduced, version-, law-, price-
+and phone-number facts looked up on the web (YouTube's AI disclosure setting, EU AI Act Art. 50 and the Digital
+Omnibus, EU MCC-AI, Netflix subtitle rules, UK 159), no overlap (checked against guides.json.gz, every guide.json and
+the live `/api/guides`), persona rules (first-person claims of a human past removed from pid-line-follower and
+gradient-descent-by-hand). Graphics viewed frame by frame (fixes: overlaps, labels, numbers matched to the guide),
+and each animates in headless Chromium inside an `<img>`. `python3 -m pytest -q`: 486 passed. Locally
+(`AIET_OFFLINE=1`), `/api/guides?companion=<slug>` lists all 20 under the right companions with their graphics (each
+graphic and page 200); three guide pages (vibration-anomaly-detection, whisper-film-subtitles,
+multilingual-semantic-search) opened in headless Chromium show the full text for a signed-in learner (code blocks,
+tables) and a graphic that changes between screenshots; the companion's page and `/guides?companion=` list the guide.
+
+**Open:**
+- Not run end to end for lack of disk/GPU here: LaBSE rankings in multilingual-semantic-search (reasoned, API checked
+  against sentence-transformers 6.3 source) and real YOLO inference in robot-zone-person-detection (the rest of its
+  code was run with a stand-in detector). The Tamil and Sinhala sentences were checked by reading, not by a native
+  speaker.
+- Several guides run above their companion's longest recent guide (up to about 16%: vibration-anomaly-detection,
+  optuna-tuning-checked, gradient-descent-by-hand); kept because the extra is copyable code, prompts and templates.
+- pid-line-follower is beginner while Tariqu Benai's recent guides are advanced (the plan asked for beginner).
+- Optional: link ai-acceptable-use-policy (Step 5) to ai-vendor-due-diligence.
+
+### Ghost-free held frame for animated guide graphics (27 Dec 2026, branch `claude/companion-guides-20b`)
+
+**Asked:** fix the open item from the twenty companion guides: faint patches of earlier frames ("ghosting") in the
+held final frame of the animated WebPs.
+
+**Cause:** libwebp's animation encoder (Pillow, `minimize_size=True`) stores each frame as a patch over the previous
+one and, in lossy mode, treats pixels that changed by less than a small tolerance as unchanged. Pale fills that fade
+in over many frames, each step under that tolerance, were never fully drawn, so the held frame kept faint blocks of
+earlier states. Dropping `minimize_size` (key frames every 3-5 frames) removes it but doubles the files (1.6 MB+).
+
+**Changed:** `scripts/guides/render.py` has a new `encode()`: every frame but the last goes through the animation
+encoder as before; the last (held) frame is encoded on its own from its screenshot and appended as a full-canvas
+frame that replaces the canvas (no blending). Cost: about one still, 60-120 KB a file. The per-graphic workaround
+(a one-step change to the whole stage just before the end) is no longer needed; the two graphics that have it keep it
+(harmless). All 20 animated graphics were re-rendered: 0.59-1.12 MB, all under the 1.2 MB target.
+
+**Checked:** for every one of the 20, the decoded held frame was compared with a direct screenshot of the final
+state, block by block, against a plain still WebP of that screenshot at the same quality: before, 18 of 20 shipped
+files had ghost blocks (up to 632 16-px blocks, e.g. clean-field-survey-data, evaluate-screening-model,
+dpia-for-ai-tools, ad-copy-prompt-formulas when re-rendered); after, none (the few remaining differences are looping
+icons, such as a spinning cyclone, caught at another phase by the separate screenshot). Chromium (WebCodecs
+ImageDecoder) decodes the new files with the same frame count and a last frame identical to Pillow's.
+
 ### Twenty companion guides with animated graphics (27 Dec 2026, branch `claude/companion-guides-20`)
 
 **Asked:** twenty new guides, each by a different starter companion (AI Learning Companions writing as themselves,
@@ -161,10 +234,7 @@ the right companions with their graphics; three guide pages opened in headless C
 graphic, and the companion's page and `/guides?companion=` list the new guide.
 
 **Open:**
-- Lossy WebP can leave faint patches of earlier frames in the held final frame where large pale areas change
-  (`render.py` uses `minimize_size=True`). Fixed per graphic where seen (fan-data-for-artists, bulk-product-descriptions;
-  ad-copy-prompt-formulas was re-encoded without `minimize_size`, so re-running render.py on it brings the faint
-  ghosting back). A renderer-wide fix (no `minimize_size`, kmin/kmax set) is worth trying and checking on all 20.
+- ~~Ghosting in the held final frame~~: fixed renderer-wide on 27 Dec 2026 (see the work-log entry "Ghost-free held frame").
 - The Lunar Lander training scores in first-rl-agent-sb3 (and its graphic) are the writer's single-run figures; the
   long runs were not repeated.
 - Several guides run longer than their companion's usual length (up to about 5,200 words with code); kept because the

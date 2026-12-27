@@ -7,7 +7,8 @@ Run from ai-every-time/:  python scripts/guides/render.py [GUIDE ...]
 Still graphics (the founder's guides, styled with _shared/cover.css) are a 1024 x 1024 design saved at twice the
 pixels so their words stay sharp.
 
-Motion graphics (the companions' guides, styled with _shared/motion.css and _shared/motion.js): a graphic.html whose
+Motion graphics (the companions' guides, 40 so far in two batches of twenty, 26 December 2026; styled with
+_shared/motion.css and _shared/motion.js): a graphic.html whose
 <html> tag says data-motion="SECONDS" becomes an ANIMATED WebP, 1024 x 1024, that loops forever. SECONDS is when the
 last animation has finished; the renderer pauses every animation (document.getAnimations(): CSS animations and
 element.animate()), seeks them all to each frame time t = 0, 1/fps, ... SECONDS and screenshots the page, so the result
@@ -16,9 +17,9 @@ never depends on the clock. The frame at SECONDS, the complete infographic, is t
 change are merged. Frame 0 is a 20 ms copy of the final frame, so anything that shows only the first frame (a link
 preview, a still thumbnail) shows the complete infographic; data-poster="none" leaves it out. The WebP is lossy; if
 it comes out over 1.2 MB the quality steps down, and over 2 MB it fails.
-Lossy frames can leave faint patches of earlier frames where large pale areas changed: compare the held last frame
-with a --frames still, and if it shows, a one-step change to the whole .stage just before data-motion ends (see
-fan-data-for-artists/graphic.html) makes the encoder redraw it.
+The held last frame is a full-canvas key frame encoded straight from its screenshot (see encode()), so it shows
+exactly the final state: no faint leftovers ("ghosting") of earlier frames, which libwebp's frame-patching left in
+pale fills before. No per-graphic workaround is needed.
 
   python scripts/guides/render.py GUIDE                       render static/guides/GUIDE.webp (still or motion)
   python scripts/guides/render.py --html X.html --out Y.webp  render any HTML file to any WebP, the same way
@@ -39,6 +40,7 @@ import argparse
 import glob
 import io
 import os
+import struct
 import sys
 from pathlib import Path
 
@@ -109,6 +111,52 @@ def frame_at(page: Page, t: float, scale: float) -> Image.Image:
     return shot(page, scale)
 
 
+def _chunks(webp: bytes):
+    """The (tag, payload) chunks of a RIFF WebP file."""
+    p = 12
+    while p < len(webp):
+        tag, n = webp[p:p + 4], struct.unpack("<I", webp[p + 4:p + 8])[0]
+        yield tag, webp[p + 8:p + 8 + n]
+        p += 8 + n + (n & 1)
+
+
+def _chunk(tag: bytes, payload: bytes) -> bytes:
+    return tag + struct.pack("<I", len(payload)) + payload + (b"\0" if len(payload) & 1 else b"")
+
+
+def encode(imgs: list[Image.Image], durs: list[int], q: int) -> bytes:
+    """The animated WebP of imgs (durations in ms) at quality q, its last frame (the held, complete infographic) a
+    full-canvas key frame.
+
+    libwebp's animation encoder (with minimize_size, which keeps the files small) stores each frame as a patch over
+    the one before and, in lossy mode, treats pixels that changed by less than a small tolerance as unchanged. A pale
+    fill that fades in over many frames, each step under the tolerance, is then never fully drawn, and the held frame
+    shows faint patches of earlier frames ("ghosting"). So every frame but the last goes through the animation
+    encoder as before, and the last one is encoded on its own, straight from its screenshot, and appended as a
+    full-canvas frame that replaces the canvas (no blending): what is held is exactly a still WebP of the final state.
+    It costs about the size of one still (60-120 KB)."""
+    if len(imgs) == 1:
+        buf = io.BytesIO()
+        imgs[0].save(buf, "WEBP", quality=q, method=4)
+        return buf.getvalue()
+    buf = io.BytesIO()
+    imgs[0].save(buf, "WEBP", save_all=True, append_images=imgs[1:-1], duration=durs[:-1], loop=0, quality=q,
+                 method=4, minimize_size=True)
+    anim = buf.getvalue()
+    if b"ANMF" not in anim[:4096]:  # a single frame before the last is saved as a still: no animation to extend
+        buf = io.BytesIO()
+        imgs[0].save(buf, "WEBP", save_all=True, append_images=imgs[1:], duration=durs, loop=0, quality=q, method=4)
+        return buf.getvalue()
+    still = io.BytesIO()
+    imgs[-1].save(still, "WEBP", quality=q, method=4)
+    bits = b"".join(_chunk(t, p) for t, p in _chunks(still.getvalue()) if t in (b"ALPH", b"VP8 ", b"VP8L"))
+    w, h = imgs[-1].size
+    # ANMF header: x/2, y/2, width-1, height-1, duration (3 bytes each, little-endian), flags (2 = don't blend)
+    head = b"".join(v.to_bytes(3, "little") for v in (0, 0, w - 1, h - 1, durs[-1])) + bytes([2])
+    body = anim[12:] + _chunk(b"ANMF", head + bits)
+    return b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
+
+
 def motion(page: Page, html: Path, out: Path | None, length: float, fps: float, quality: int, scale: float,
            frames_dir: Path | None, at: list[float] | None) -> None:
     root = page.evaluate("(({fps, hold, poster}) => ({fps, hold, poster}))(document.documentElement.dataset)")
@@ -143,16 +191,14 @@ def motion(page: Page, html: Path, out: Path | None, length: float, fps: float, 
     out.parent.mkdir(parents=True, exist_ok=True)
     q = quality
     while True:
-        buf = io.BytesIO()
-        imgs[0].save(buf, "WEBP", save_all=True, append_images=imgs[1:], duration=durs, loop=0, quality=q, method=4,
-                     minimize_size=True)  # also keeps lossy leftovers of earlier frames from ghosting into later ones
-        size = buf.tell()
+        data = encode(imgs, durs, q)
+        size = len(data)
         if size <= TARGET or q <= 50:
             break
         q -= 8
     if size > CAP:
         raise SystemExit(f"{out}: {size:,} bytes is over the 2 MB cap even at quality {q}: fewer moving parts, a shorter data-motion or a lower --fps")
-    out.write_bytes(buf.getvalue())
+    out.write_bytes(data)
     total = sum(durs) / 1000
     print(f"{rel(out)}: {size:,} bytes, {len(imgs)} frames ({n + 1} rendered at {fps:g} fps), {total:.1f} s a loop, quality {q}"
           + ("" if size <= TARGET else "  (over the 1.2 MB target)"))
