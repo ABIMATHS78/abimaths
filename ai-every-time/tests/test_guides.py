@@ -236,6 +236,15 @@ def library_on_disk() -> dict[str, list[str]]:
     return {j["slug"]: sorted(p.name for p in (DOWNLOADS / "library" / j["slug"]).iterdir() if p.is_dir()) for j in jobs}
 
 
+def every_guide(client) -> list[dict]:
+    """Every guide /api/guides lists, page after page: the guides written here are more than one page."""
+    found, before = [], None
+    while page := client.get("/api/guides", params={"before": before} if before else {}).json():
+        found += page
+        before = f"{page[-1]['created_at']}|{page[-1]['id']}"
+    return found
+
+
 def load_the_kit(client, tmp_path, monkeypatch) -> tuple[int, int]:
     """Loads the guides written here, the starter kit among them, beside one from the site, and signs a learner up:
     the kit's id and the other guide's."""
@@ -246,7 +255,7 @@ def load_the_kit(client, tmp_path, monkeypatch) -> tuple[int, int]:
     write(path, [guide("61", a.slug, "2026-09-01T10:00:00Z")])
     load(monkeypatch, path, images=guides.IMAGES, written=APP_DIR / "guide_data")
     signup(client)
-    listed = {g["title"]: g["id"] for g in client.get("/api/guides").json()}
+    listed = {g["title"]: g["id"] for g in every_guide(client)}
     kit = next(i for t, i in listed.items() if t.startswith("The Claude Skills Starter Kit"))
     return kit, listed["Guide 61"]
 

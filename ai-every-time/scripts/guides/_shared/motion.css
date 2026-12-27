@@ -1,0 +1,230 @@
+/* The companions' look, animated. A graphic.html for a companion guide links this file (and motion.js), declares
+   <html data-motion="SECONDS"> and lays out ONE diagram under a big title. render.py seeks every CSS animation to
+   each frame time and saves an animated WebP that ends on the complete infographic, held still.
+   How to use it: the docstring of render.py and README.md ("Guides written here"). Icons: icons.css (make_icons.py). */
+@import url(icons.css);
+
+/* Fonts that work offline: Inter is vendored in static/fonts; the serif and mono faces are system fonts here
+   (Bitstream Charter, JetBrains Mono), each with fallbacks that are installed too. */
+@font-face { font-family: "MInter"; font-weight: 100 900; src: url(../../../static/fonts/inter-latin-wght-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "MInter"; font-weight: 100 900; src: url(../../../static/fonts/inter-latin-ext-wght-normal.woff2) format("woff2");
+  unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  --sans: "MInter", "Inter", "DejaVu Sans", sans-serif;
+  --serif: "Bitstream Charter", "Caladea", "Liberation Serif", "DejaVu Serif", serif;
+  --mono: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  --ink: #1d2233; --ink-2: #474d5f; --muted: #6b7184; --line: #c9cdd8; --wire: #6f7689; --paper: #ffffff;
+  --accent: #2f6fd6;
+  /* The six pastel tints: fill, border, ink, and a solid (strong) colour for badges and solid boxes */
+  --green-f: #e4f3e1;  --green-b: #86bd80;  --green-k: #24561f;  --green-s: #4f9a47;
+  --yellow-f: #fdf2cc; --yellow-b: #dcb648; --yellow-k: #634900; --yellow-s: #d9a21b;
+  --blue-f: #e1edfb;   --blue-b: #86abd9;   --blue-k: #1f4673;   --blue-s: #3c78c4;
+  --lilac-f: #ece7fb;  --lilac-b: #a898dc;  --lilac-k: #45367f;  --lilac-s: #7a64c8;
+  --peach-f: #fde6d6;  --peach-b: #e6a47c;  --peach-k: #7d3c16;  --peach-s: #e07b3c;
+  --pink-f: #fbe2e9;   --pink-b: #de8fa7;   --pink-k: #812b46;   --pink-s: #cf4f75;
+  --red: #d64545; --ok: #3f9a4a;
+  --d: 0s; --dur: .6s;   /* each animated element's delay and length */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1024px; height: 1024px; }
+body { font-family: var(--sans); color: var(--ink); background: var(--paper); overflow: hidden; position: relative;
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+
+/* Backgrounds: white by default; .bg-cream, .bg-mint, .bg-sky, .bg-blush for a very pale tint. Faint soft shapes come
+   from <div class="soft"></div> (blobs in two corners) and/or <div class="soft-poly"></div> (pale angled planes). */
+body.bg-cream { background: #fbf8f1; } body.bg-mint { background: #f5faf6; } body.bg-sky { background: #f5f8fd; }
+body.bg-blush { background: #fdf7f7; } body.bg-lilac { background: #f8f6fd; }
+.soft { position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(380px 300px at 96% 4%, rgba(160, 190, 240, .16), transparent 70%),
+              radial-gradient(420px 320px at 2% 98%, rgba(150, 210, 170, .16), transparent 70%); }
+.soft-poly { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.soft-poly::before, .soft-poly::after { content: ""; position: absolute; width: 520px; height: 520px; background: rgba(170, 185, 230, .10); transform: rotate(28deg); }
+.soft-poly::before { left: -300px; top: -200px; } .soft-poly::after { right: -320px; bottom: -280px; background: rgba(160, 215, 180, .12); }
+
+/* Page: title, subtitle, then the stage that holds the one diagram */
+.page { position: relative; z-index: 1; width: 1024px; height: 1024px; padding: 52px 58px 40px; display: flex; flex-direction: column; }
+.page.center { text-align: center; align-items: stretch; }
+.title { font-size: var(--h1, 50px); line-height: 1.07; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.title.serif { font-family: var(--serif); font-weight: 700; letter-spacing: -0.01em; color: #1c2a4a; }
+.title.caps { text-transform: uppercase; font-size: var(--h1, 42px); letter-spacing: .02em; font-weight: 800; line-height: 1.1; }
+.title.navy { color: #183a6b; } .title .hl { color: var(--accent); }
+.subtitle { margin-top: 14px; font-size: var(--sub, 19px); line-height: 1.38; color: var(--ink-2); font-weight: 500; max-width: 860px; }
+.page.center .subtitle { margin-left: auto; margin-right: auto; }
+.page.center .stage { text-align: left; }
+.subtitle.serif { font-family: var(--serif); font-weight: 400; }
+.stage { position: relative; flex: 1; min-height: 0; margin-top: 26px; }
+/* Place things on the stage with style="left:..px; top:..px; width:..px" (stage pixels: about 908 x 700). */
+.at { position: absolute !important; }
+/* An SVG laid over the whole stage for wires and roads; give it viewBox="0 0 W H" with W x H the stage size. */
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wires.under { z-index: 0; } .wires.over { z-index: 5; }
+
+/* Boxes: pastel fill, thin darker border, small labels. Tint with .t-green .t-yellow .t-blue .t-lilac .t-peach .t-pink;
+   .solid makes a strong box with white text; .dash a dashed border; .round a pill. */
+.box { position: relative; z-index: 2; background: var(--f, #fff); border: 1.6px solid var(--b, var(--line)); color: var(--k, var(--ink));
+  border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(30, 35, 60, .06), 0 6px 16px rgba(30, 35, 60, .06); }
+.box.flat { box-shadow: none; } .box.dash { border-style: dashed; } .box.round { border-radius: 999px; }
+.box.white { --f: #fff; }
+.t-green  { --f: var(--green-f);  --b: var(--green-b);  --k: var(--green-k);  --s: var(--green-s); }
+.t-yellow { --f: var(--yellow-f); --b: var(--yellow-b); --k: var(--yellow-k); --s: var(--yellow-s); }
+.t-blue   { --f: var(--blue-f);   --b: var(--blue-b);   --k: var(--blue-k);   --s: var(--blue-s); }
+.t-lilac  { --f: var(--lilac-f);  --b: var(--lilac-b);  --k: var(--lilac-k);  --s: var(--lilac-s); }
+.t-peach  { --f: var(--peach-f);  --b: var(--peach-b);  --k: var(--peach-k);  --s: var(--peach-s); }
+.t-pink   { --f: var(--pink-f);   --b: var(--pink-b);   --k: var(--pink-k);   --s: var(--pink-s); }
+.box.solid { background: var(--s); border-color: color-mix(in srgb, var(--s) 75%, #000); color: #fff; }
+.box.solid .bd { color: rgba(255, 255, 255, .9); }
+.bt { font-size: var(--bt, 14px); font-weight: 800; letter-spacing: .03em; text-transform: uppercase; line-height: 1.2; }
+.bt.plain { text-transform: none; letter-spacing: 0; font-size: var(--bt, 15px); }
+.bd { font-size: var(--bd, 12.5px); line-height: 1.35; color: var(--k, var(--ink-2)); opacity: .92; margin-top: 4px; font-weight: 500; }
+.row { display: flex; align-items: center; gap: 10px; } .col { display: flex; flex-direction: column; gap: 10px; }
+.box .ico { color: var(--k); --ico: 30px; }
+.box.solid .ico { color: #fff; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.code { font-family: var(--mono); font-size: 12px; line-height: 1.45; background: #fff; border: 1px solid var(--b, var(--line)); border-radius: 8px; padding: 6px 8px; color: var(--ink); white-space: pre; display: block; margin-top: 6px; }
+
+/* A panel: a big outlined group with a tab label sitting on its top border */
+.panel { position: relative; border: 1.6px solid var(--b, #b8bfcd); border-radius: 18px; background: rgba(255, 255, 255, .6); padding: 30px 18px 16px; }
+.panel > .tab { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: var(--f, #eef1f6); color: var(--k, var(--ink));
+  border: 1.6px solid var(--b, #b8bfcd); border-radius: 8px; padding: 4px 14px; font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.panel > .tab.left { left: 18px; transform: none; }
+
+/* Number badges, chips, side labels */
+.num { display: inline-grid; place-items: center; width: var(--n, 30px); height: var(--n, 30px); flex: none; border-radius: 50%;
+  background: var(--s, var(--accent)); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 0 0 3px #fff; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--f, #eef1f6);
+  border: 1.2px solid var(--b, var(--line)); color: var(--k, var(--ink)); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.chip .ico { --ico: 15px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--k, var(--muted)); }
+.vlabel { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  background: var(--f); border: 1.6px solid var(--b); color: var(--k); border-radius: 8px; padding: 10px 5px; }
+.note { font-size: 12.5px; color: var(--ink-2); font-weight: 500; line-height: 1.35; }
+
+/* Wires (SVG paths in .wires): drawn in, with an arrowhead that travels with the tip (motion.js adds it).
+   .wire.dashed for a dashed look once drawn, .wire.thin, .wire.nohead for no arrowhead, .wire.static for no drawing. */
+.wire { fill: none; stroke: var(--wc, var(--wire)); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.wire.thin { stroke-width: 1.5; } .wire.thick { stroke-width: 3.4; }
+.wire-head { fill: var(--wc, var(--wire)); }
+/* Straight HTML arrows that grow (no SVG): <div class="arrow at" style="left;top;--len:80px"></div>; .arrow.down for vertical */
+.arrow { position: absolute; z-index: 3; height: 0; border-top: 2.2px solid var(--wc, var(--wire)); width: var(--len, 60px); }
+.arrow::after { content: ""; position: absolute; right: -2px; top: -7px; border: 6px solid transparent; border-left: 10px solid var(--wc, var(--wire)); border-right: 0; }
+.arrow.down { width: 0; height: var(--len, 60px); border-top: 0; border-left: 2.2px solid var(--wc, var(--wire)); }
+.arrow.down::after { right: auto; top: auto; bottom: -2px; left: -7.2px; border: 6px solid transparent; border-top: 10px solid var(--wc, var(--wire)); border-bottom: 0; }
+
+/* A winding road: three SVG paths with the same d: .road (asphalt), .road-edge under it (darker rim, optional), .road-dash (centre line). */
+.road-edge { fill: none; stroke: #b9bec8; stroke-width: 58; stroke-linecap: round; stroke-linejoin: round; }
+.road { fill: none; stroke: #d8dce3; stroke-width: 50; stroke-linecap: round; stroke-linejoin: round; }
+.road-dash { fill: none; stroke: #fff; stroke-width: 3.5; stroke-dasharray: 14 12; stroke-linecap: round; }
+/* Numbered stops (map pins) along the road */
+.stop { position: absolute; z-index: 4; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--s, var(--accent));
+  color: #fff; font-weight: 800; font-size: 18px; border: 3px solid #fff; box-shadow: 0 3px 8px rgba(30, 35, 60, .25); transform: translate(-50%, -50%); }
+
+/* Do / don't: two columns. <div class="dd"><div class="do">..<div class="dd-item">..</div></div><div class="dont">..</div></div> */
+.dd { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; height: 100%; }
+.dd > .do, .dd > .dont { border-radius: 16px; padding: 18px 16px; border: 2px solid; display: flex; flex-direction: column; gap: 12px; }
+.dd > .do { background: #eef7ec; border-color: #9fcb98; } .dd > .dont { background: #fcecee; border-color: #e7a3ad; }
+.dd .head { text-align: center; font-size: 34px; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; line-height: 1; }
+.dd .do .head { color: #2b6a2a; } .dd .dont .head { color: #a12c3c; }
+.dd-item { position: relative; display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; background: #fff; border-radius: 12px;
+  padding: 11px 13px; border: 1.5px solid; font-size: 15px; font-weight: 650; line-height: 1.3; }
+.do .dd-item { border-color: #b9dcb3; color: #1f4a1d; } .dont .dd-item { border-color: #efc0c7; color: #6b1d29; }
+.dd-item .bd { font-weight: 500; margin-top: 2px; }
+.mark { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; --ico: 18px; }
+.do .mark, .mark.yes { background: var(--ok); } .dont .mark, .mark.no { background: var(--red); }
+
+/* A layered stack: <div class="stack"><div class="layer box t-..">..</div>...</div>, top layer first */
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack .layer { display: grid; grid-template-columns: 46px 1fr auto; gap: 12px; align-items: center; }
+
+/* A timeline: a line with dots; place .tl-dot and labels on it */
+.tl-line { position: absolute; height: 4px; border-radius: 2px; background: #cfd5e0; }
+.tl-dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--s, var(--accent)); border: 4px solid #fff;
+  box-shadow: 0 0 0 2px var(--s, var(--accent)); transform: translate(-50%, -50%); z-index: 3; }
+
+/* A comparison table */
+.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; background: #fff; border: 1.6px solid #c9cfdb; border-radius: 14px; overflow: hidden; }
+.cmp th { background: #eef2f8; font-size: 12.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; text-align: left; padding: 10px 12px; }
+.cmp td { padding: 9px 12px; border-top: 1px solid #e3e7ee; line-height: 1.3; vertical-align: top; }
+.cmp td:first-child { font-weight: 700; }
+
+/* A bar chart: <div class="bars"><div class="bar t-blue grow-y" style="--h:70%"><span>..</span></div>..</div> */
+.bars { display: flex; align-items: flex-end; gap: 14px; height: 100%; }
+.bar { flex: 1; height: var(--h, 50%); background: var(--s, var(--accent)); border-radius: 8px 8px 3px 3px; position: relative; }
+.bar > span { position: absolute; top: -22px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 800; color: var(--k, var(--ink)); }
+
+/* A legend at the bottom: <div class="legend"><b>Legend:</b><span><i class="ico i-gear"></i> Configuration</span>..</div> */
+.legend { display: inline-flex; align-items: center; gap: 18px; padding: 8px 16px; border: 1.4px solid #c9cfdb; border-radius: 10px; background: #fff;
+  font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.legend b { font-weight: 800; color: var(--ink); text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; } .legend .ico { --ico: 17px; }
+.legend .sw { width: 14px; height: 14px; border-radius: 4px; background: var(--f); border: 1.4px solid var(--b); }
+
+/* A speech or thought bubble and a small cursor, for explainer touches */
+.bubble { position: absolute; z-index: 6; background: #fff; border: 1.6px solid var(--b, #b8bfcd); border-radius: 14px; padding: 8px 12px; font-size: 13px; font-weight: 650;
+  box-shadow: 0 4px 12px rgba(30, 35, 60, .1); }
+.bubble::after { content: ""; position: absolute; left: 18px; bottom: -9px; width: 14px; height: 14px; background: #fff; border-right: 1.6px solid var(--b, #b8bfcd);
+  border-bottom: 1.6px solid var(--b, #b8bfcd); transform: rotate(45deg); }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Motion. Every class runs a CSS animation once (fill both) after --d, lasting --dur; loops (spin, pulse, bob, blink,
+   flow) repeat. Only CSS animations and element.animate() are used, so render.py can pause and seek them.
+   --------------------------------------------------------------------------------------------------------------- */
+.fade    { animation: m-fade var(--dur) ease-out var(--d) both; }
+.fade-up { animation: m-fade-up var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }
+.fade-down { animation: m-fade-down var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }
+.slide-l { animation: m-slide-l var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }   /* comes in from the left */
+.slide-r { animation: m-slide-r var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }   /* comes in from the right */
+.pop     { animation: m-pop var(--dur) cubic-bezier(.3, 1.4, .5, 1) var(--d) both; }
+.zoom    { animation: m-zoom var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }
+.wipe    { animation: m-wipe var(--dur) ease-in-out var(--d) both; }                       /* revealed left to right */
+.wipe-down { animation: m-wipe-down var(--dur) ease-in-out var(--d) both; }
+.grow-x  { transform-origin: left center; animation: m-grow-x var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }
+.grow-y  { transform-origin: center bottom; animation: m-grow-y var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both; }
+.arrow.grow, .arrow-grow { animation: m-len var(--dur) ease-in-out var(--d) both; }
+.arrow.down.grow { animation-name: m-len-down; }
+.draw, .wire:not(.static) { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: m-draw var(--dur) ease-in-out var(--d) both; }
+.wire.dashed { stroke-dasharray: 6 6; stroke-dashoffset: 0; animation: m-fade var(--dur) ease-out var(--d) both; }   /* dashed wires fade in */
+.road-dash.fade { animation: m-fade var(--dur) ease-out var(--d) both; }
+.type    { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; width: calc(var(--n, 20) * 1ch);
+  animation: m-type var(--dur) steps(var(--n, 20), end) var(--d) both; font-family: var(--mono); }
+.caret   { display: inline-block; width: 2px; height: 1.1em; background: currentColor; vertical-align: text-bottom; margin-left: 1px; animation: m-blink .9s steps(1) var(--d) infinite; }
+.spin    { animation: m-spin var(--loop, 3s) linear var(--d) infinite; }
+.spin.ccw { animation-direction: reverse; }
+.pulse   { animation: m-pulse var(--loop, 1.6s) ease-in-out var(--d) infinite; }
+.bob     { animation: m-bob var(--loop, 2s) ease-in-out var(--d) infinite; }
+.blink   { animation: m-blink var(--loop, 1s) steps(1) var(--d) infinite; }
+.shake   { animation: m-shake var(--dur) ease-in-out var(--d) both; }
+.flow    { stroke-dasharray: 6 8; animation: m-flow var(--loop, 1s) linear var(--d) infinite; }   /* marching dashes on an SVG line */
+svg .spin, svg .pulse, svg .pop, svg .zoom { transform-box: fill-box; transform-origin: center; }
+/* Loops last --loop (spin 3s, pulse 1.6s, bob 2s, blink 1s, flow 1s), not --dur. */
+/* Chain two animations: an element that pops in and then keeps pulsing: class="pop then-pulse" style="--d:2s; --d2:2.6s" */
+.pop.then-pulse { animation: m-pop var(--dur) cubic-bezier(.3, 1.4, .5, 1) var(--d) both, m-pulse 1.6s ease-in-out var(--d2, 3s) infinite; }
+.fade-up.then-bob { animation: m-fade-up var(--dur) cubic-bezier(.2, .7, .3, 1) var(--d) both, m-bob 2s ease-in-out var(--d2, 3s) infinite; }
+/* A .rider moves along a wire (motion.js): <i class="rider ico i-file" data-on="wireId" style="--d:2s;--dur:1.4s"></i>;
+   data-turn rotates it with the path, data-repeat="3" goes round three times, data-stay keeps it at the end. */
+.rider { position: absolute; left: 0; top: 0; z-index: 7; pointer-events: none; }
+.packet { width: 14px; height: 14px; border-radius: 50%; background: var(--s, var(--accent)); box-shadow: 0 0 0 4px rgba(255, 255, 255, .9), 0 2px 6px rgba(0, 0, 0, .2); }
+
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-fade-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes m-fade-down { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
+@keyframes m-slide-l { from { opacity: 0; transform: translateX(-46px); } to { opacity: 1; transform: none; } }
+@keyframes m-slide-r { from { opacity: 0; transform: translateX(46px); } to { opacity: 1; transform: none; } }
+@keyframes m-pop { 0% { opacity: 0; transform: scale(.3); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes m-zoom { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes m-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes m-wipe-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes m-grow-x { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes m-grow-y { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes m-len { from { width: 0; opacity: 0; } 8% { opacity: 1; } to { width: var(--len, 60px); opacity: 1; } }
+@keyframes m-len-down { from { height: 0; opacity: 0; } 8% { opacity: 1; } to { height: var(--len, 60px); opacity: 1; } }
+@keyframes m-draw { 0% { stroke-dashoffset: 1; opacity: 0; } 3% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes m-type { from { width: 0; } }
+@keyframes m-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes m-spin { to { transform: rotate(360deg); } }
+@keyframes m-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes m-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes m-shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@keyframes m-flow { to { stroke-dashoffset: -28; } }
