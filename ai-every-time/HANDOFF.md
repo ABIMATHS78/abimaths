@@ -123,6 +123,17 @@ left), and `static/preview/home/README.md` describes the page in detail.
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
 the owner's feedback so far and the decisions still open.
 
+### A shareable list of every course (28 Dec 2026, branch `claude/optimistic-shannon-kqkfo4`)
+
+The owner asked for all the course links in one place in the repository, grouped by topic, to share like a "10 AI/ML
+repos worth saving" post. `COURSES.md` (in `ai-every-time/`, on GitHub at
+https://github.com/ABIMATHS78/abimaths/blob/master/ai-every-time/COURSES.md) lists all 103 courses under the
+catalogue's 13 subjects, in its order (from beginner up), each with its link, level, modules, lessons, labs, capstone
+and subtitle, then the 17 learning paths with their courses. `scripts/course_list.py` writes it from
+`app/course_data/`; after adding or changing a course run `python scripts/course_list.py`, or
+`tests/test_course_list.py` fails. Checked: all 122 links answer 200 and are public (local server; three also on the
+live site), and each topic link reaches its heading.
+
 ### Home page sign-in fixed (28 Dec 2026, branch `claude/optimistic-shannon-kqkfo4`)
 
 The owner reported that signing in on the home page (`/` for visitors who aren't signed in) did nothing. The form's

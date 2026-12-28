@@ -192,6 +192,8 @@ Twenty more, the second batch, were written the same way on 26 December 2026 by 
 
 Each course is a JSON file in `app/course_data/`, named after its slug, and `tracks.json` there groups courses into Professional Certificates and Specializations. [scripts/courses/README.md](scripts/courses/README.md) explains the format and the standards a course meets, with a complete example (`python-programming-pycharm.json`), and `python scripts/courses/check.py` checks them all. The app reads them when it starts, and won't start with one that doesn't fit, saying which file and why.
 
+[COURSES.md](COURSES.md) lists every course and learning path with its link on the site, grouped by topic: a page to share. It's made from these files by `python scripts/course_list.py`, so run that after adding or changing a course (`tests/test_course_list.py` fails until you do).
+
 - **Instructors** are starter companions, named by slug, the lead first; a module can name which of them teaches it. The companion modelled on a real person (Mojeed Abisiga) doesn't teach courses.
 - **Lessons** are written by the instructor from the lesson's objectives and key points, so those must be accurate. Walkthroughs are shown exactly as written. When a lesson's objectives, key points or walkthrough change, its written text is forgotten when the app next starts, and written again in the new version.
 - **Videos.** Give a lesson a `video`, a `https://www.youtube-nocookie.com/embed/…` or `https://player.vimeo.com/video/…` address, and it plays above the lesson. Recording a lesson's walkthrough in its IDE, PyCharm for example, makes it a screencast.
@@ -455,6 +457,7 @@ static/                 Single-page web app (no build step), service worker (sw.
 scripts/import_guides.py Turns an export of aieverytime.org's articles into app/guides.json.gz (see The guides);
                         scripts/guide_edits.json holds the editorial changes it applies
 scripts/courses/        Writing courses: the guide to the format and its standards, and a checker (see its README)
+scripts/course_list.py  Writes COURSES.md, the shareable list of every course with its link, by topic
 scripts/graphics/       Correcting the spelling in the guides' graphics, and the corrections (see its README)
 scripts/guides/         The graphics and printable downloads of the guides written here, in HTML, and render.py to make them
                         (stills, or animated WebPs; _shared/ holds cover.css, motion.css, motion.js and the icons)
