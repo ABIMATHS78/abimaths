@@ -114,14 +114,28 @@ at `/` (`static/preview/home/live/`, served by `render_home` in `app/pages.py`; 
 learning companion greets them as a realistic 3D person, built from the same Microsoft Rocketbox people as the GDAI City
 metaverse (MIT, `live/people/LICENSE-Rocketbox.md`) and matched to the companion's picture. It waves, gives a
 thumbs-up, points, cheers, talks aloud in a matching voice, follows the cursor and can be dragged round. All 101
-companions are in the picker, with the course cards, Game Mode along the hero and the sign-up form below. Pull requests
-#115 to #120 built it. **`static/preview/home/HANDOFF.md` is its own handoff** (how it works, how to check it, what's
+companions are in the picker, with the course cards, Game Mode along the hero and the sign-up form below. Since 26 Dec
+each companion wears the face from its own picture (Photo faces, below). Pull requests #115 to #123 built it. **`static/preview/home/HANDOFF.md` is its own handoff** (how it works, how to check it, what's
 left), and `static/preview/home/README.md` describes the page in detail.
 
 **Home page concepts (December 2026, samples only, not on the site):** `concepts/` holds the Learning City game
 (a Mario-style platform game of AI for Everyone's first module; the owner approved version 2 and it is now Game Mode) and an
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
 the owner's feedback so far and the decisions still open.
+
+### Home page sign-in fixed (28 Dec 2026, branch `claude/optimistic-shannon-kqkfo4`)
+
+The owner reported that signing in on the home page (`/` for visitors who aren't signed in) did nothing. The form's
+Sign in tab hides the Create account fields, but "Your name" stayed required, so the browser held the form back with
+nothing visible to point at (Chrome's console: "An invalid form control with name='display_name' is not focusable")
+and no sign-in was sent. Fix in `static/preview/home/live/app.js` (`setTab`): fields a tab hides are also disabled, so
+they are neither checked nor sent; signing in no longer asks for at least 8 characters (members from the old site can
+have shorter passwords; the app's own `/signin` doesn't ask), and the "At least 8 characters" hint shows only on Create
+account (`index.html`). Checked in headless Chromium against a local server: sign in by click and by Enter reaches the
+next page; a wrong or short password shows "Wrong email or password"; Create account still requires a name and 8
+characters, and works after switching tabs. `python -m pytest -q`: 485 passed, 1 failed
+(`tests/test_courses.py::test_a_lesson_is_never_lost_to_its_figures`, which fails the same way on `master` without this
+change, so it is not from this fix; still open).
 
 ### Twenty more companion guides, the second batch (27 Dec 2026, branch `claude/companion-guides-20b`)
 

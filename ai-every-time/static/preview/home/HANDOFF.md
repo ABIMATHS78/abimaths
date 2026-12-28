@@ -1,6 +1,6 @@
 # Handoff: the AI Every Time home page and its 3D companions
 
-Written 25 December 2026, so a teammate with their own Claude account (on a different email address) can continue
+Written 25 December 2026 and brought up to date on 28 December, so a teammate with their own Claude account (on a different email address) can continue
 this work.
 
 **Before you start:**
@@ -28,7 +28,9 @@ the middle of the hero as a realistic 3D person:
 Each companion is built from the same 3D people as the GDAI City metaverse (the Microsoft Rocketbox avatars, MIT
 licence), dressed and coloured to match the companion's own picture: the stock face whose own hair is closest to
 theirs, their skin, hair, eye and tie colours, beard or hijab, and their suit, shirt and trousers in their colours. Two
-things GDAI City doesn't have are made in code: Fatima Diallo's gele (head-tie) and Mojeed's high-top haircut.
+things GDAI City doesn't have are made in code: Fatima Diallo's gele (head-tie) and Mojeed's high-top haircut. Since
+26 December each companion also wears **the face from its own picture**: the stock head's face is reshaped to the
+photo's and the photo is baked into its texture (`scripts/preview_home/photo_faces/`, see section 4).
 
 ## 2. Rules from the owner (still in force)
 
@@ -49,7 +51,9 @@ things GDAI City doesn't have are made in code: Fatima Diallo's gele (head-tie) 
 
 ## 3. Where things stand (25 December 2026)
 
-- **Live** since pull request #120 was merged (25 Dec, 23:01 UTC). `app/pages.py` (`render_home`, `HOME_BASE`) serves
+- **Live** since pull request #120 was merged (25 Dec, 23:01 UTC). Then #121 and #122 made the companion larger and
+  higher in the hero with the gestures in view, and #123 gave each companion the face from its own photo. On 28 Dec the
+  form's Sign in tab was fixed (it sent nothing; see section 9). `app/pages.py` (`render_home`, `HOME_BASE`) serves
   `static/preview/home/live/index.html` at `/` to visitors who aren't signed in; signed-in learners get the app.
 - **All 101 companions** have a 3D look (`scripts/preview_home/companion_looks.json` → `live/companions.json`). Each one
   was rendered in six poses (rest, wave, thumbs-up, talking, blinking with a grin, head turned) and compared with
@@ -67,6 +71,7 @@ things GDAI City doesn't have are made in code: Fatima Diallo's gele (head-tie) 
 | `static/preview/home/live/app.js` | Everything the page does: layouts (`L`), the companions and courses (`PEOPLE`, `COURSES` from `companions.json`), the intro, gestures (`setArm` / `armPose`: wave, thumb, cheer, point), the speech bubble and voice, swapping companions, the course carousel, dragging the companion round, loading and letting go of companions (`getChar`, `preload`, `release`, `keepRecent`), where the companion stands (`FRAME`), and a test hook (`window.__preview`). |
 | `static/preview/home/live/person3d.js` | The 3D companion: `loadCompanion3D(look)` and `makePerson3D()` → `{ group, update(state), place, head, top, dispose }`. Clips blended by hand, hand-posed thumbs-up and pointing (`aim()`), head and eyes, face bones (blink, smile, brows, jaw), the gele and the high-top. |
 | `static/preview/home/live/person-build.js` | GDAI City's person assembly (`client/src/metaverse/engine/humans.ts` in the `aieverytime` repo) ported to three.js: `loadPerson(look)` binds the parts to one skeleton, recolours them with their masks and fits glasses. Downloads are shared and freed when no companion uses them. `SOURCES` at the end is a trimmed copy of GDAI City's wardrobe catalog (`shared/metaverse/wardrobe.catalog.json` there). |
+| `static/preview/home/live/faces3d/`, `scripts/preview_home/photo_faces/` | Each companion's photo face: `<slug>.bin` (the face's shape) and `<slug>.webp` (the photo baked into the head's texture), 50 to 190 KB, loaded only for the companion on screen; without them the stock face shows, and `?photoface=0` on the page's address shows the stock faces to compare. Made by the pipeline in `photo_faces/` (its README says how to set it up and run it: `fit.py <slug>` or `fit.py --all`, then `build_people.py`). |
 | `static/preview/home/live/people/` | The 3D parts the companions use (115 files, 13 MB; a visitor downloads about 1 MB for the companion they look at) and the Rocketbox licence. Copied from GDAI City, with three masks patched (section 6). |
 | `static/preview/home/live/companions.json` | Built by `build_people.py`: the 101 companions (name, role, city, hello line, voice, 3D look, the drawn look for the fallback) and their courses. |
 | `static/preview/home/live/character.js` | The drawn cartoon companion, used only if a 3D person can't be loaded. |
@@ -120,7 +125,9 @@ brow, gestures: [{ name: "wave", at: __preview.now(), until: __preview.now() + 2
    - `gele` and `hightop` (a colour), which only Fatima Diallo and Mojeed have.
 2. From `ai-every-time/`: `python scripts/preview_home/build_people.py static/preview/home/live/companions.json`.
 3. If the face or outfit isn't in `live/people/` yet, copy its files (below).
-4. Check that companion with `check_companions.js`.
+4. If you changed `face`, make their photo face again for the new head: `python scripts/preview_home/photo_faces/fit.py
+   <slug>`, then run `build_people.py` again.
+5. Check that companion with `check_companions.js`.
 
 The stock faces: female `business_female_01`–`04`, `female_adult_01`, `02`, `05`, `06`, `07`, `09`, `10`, `11`, `14`, `15`,
 `female_party_02`, `medical_female_02`, `construction_female_01`; male `business_male_01`–`06`, `male_adult_02`, `03`,
@@ -156,8 +163,9 @@ CSS masks on `canvas#gl` in `index.html` for where it fades out.
 
 1. **Try it on real phones** (an iPhone in Safari and a mid-range Android): smoothness, memory over many companion
    swaps, and loading time on mobile data. Everything so far was tested in a headless browser with software rendering.
-2. **Variety:** 24 women share the long-hair face (`female_adult_15`) and 10 men the close-crop face
-   (`construction_male_03`). More faces (section 6) would help most.
+2. **Variety:** each companion now has the face from its photo, but the head and hair underneath are still shared: 24
+   women have the long hair of `female_adult_15` and 10 men the close crop of `construction_male_03`. More stock heads
+   (section 6) would help most.
 3. **The men's wave** swings wider than the women's (GDAI City's own clip). Options: try the women's wave clip on the men
    (both skeletons use the same joint names), or a different start and speed in `CLIP_GESTURE`.
 4. **Skin:** a few men come out slightly darker than their photos. Render the men with `check_companions.js`, compare,
@@ -169,9 +177,7 @@ CSS masks on `canvas#gl` in `index.html` for where it fades out.
      companion casts shadows: some cost on phones;
    - touching the strip of faces starts loading a companion (`touchstart`), even when the visitor is only scrolling
      past it. At most 2 load at once.
-7. **Ideas not built:** the companion's real photo face on the 3D head (an earlier session tried photo heads; this
-   version uses stock faces, and the owner merged it), and AI-generated video of each companion (paid; the owner chose
-   free 3D).
+7. **Ideas not built:** AI-generated video of each companion (paid; the owner chose free 3D).
 
 ## 8. Notes and lessons
 
@@ -195,6 +201,9 @@ CSS masks on `canvas#gl` in `index.html` for where it fades out.
 | #118 | Game Mode along the hero, and a better phone layout. |
 | #119 | The companion speaks its lines, in a voice that matches them. |
 | #120 | Each companion as a realistic 3D person, built like GDAI City's people (this guide). |
+| #121, #122 | A larger companion, standing higher in the hero, with the thumbs-up and pointing in view. |
+| #123 | Each companion wears the face from its own photo. |
+| 28 Dec | The form's Sign in tab sent nothing: the hidden "Your name" field was still required. Hidden fields are now switched off, and signing in no longer asks for 8 characters (old-site members can have shorter passwords). |
 
 ## 10. What to ask your Claude session
 

@@ -5,7 +5,7 @@
 //   e.g. node scripts/preview_home/check_companions.js http://127.0.0.1:8000/ /tmp/poses amahle-ndlovu,kwame-asante
 //
 // Needs Node and Playwright (npm i playwright, then npx playwright install chromium, unless a Chromium is already
-// installed). It writes <slug>-<pose>.png (400 x 420, the companion and the hero around it) for each companion.
+// installed). It writes <slug>-<pose>.png (700 x 470, the companion with its gestures and the hero around it) for each companion.
 // On a machine without a graphics card it uses Chromium's software renderer (SwiftShader): slow but faithful.
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -53,7 +53,7 @@ const POSES = [            // name, what the page asks for, how long it's held (
         S.bubble = null;
         window.__run(sec);
       }, [pz, sec]);
-      await p.screenshot({ path: `${OUT}/${k}-${name}.png`, clip: { x: 440, y: 0, width: 400, height: 420 } });
+      await p.screenshot({ path: `${OUT}/${k}-${name}.png`, clip: { x: 290, y: 0, width: 700, height: 470 } });
     }
     console.log("done", k);
   }
