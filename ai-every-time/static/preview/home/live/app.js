@@ -599,11 +599,20 @@ Promise.all([document.fonts.ready]).then(() => { last = performance.now(); reque
   const setTab = (t) => {
     tab = t;
     $$("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
-    $$("[data-only]").forEach((el) => (el.hidden = el.dataset.only !== t));
+    $$("[data-only]").forEach((el) => {
+      el.hidden = el.dataset.only !== t;
+      // A hidden field is also switched off, so the browser doesn't hold the form back for it (the name is required
+      // to create an account, and can't be filled in while signing in) and it isn't sent.
+      el.querySelectorAll("input, select, textarea").forEach((c) => (c.disabled = el.hidden));
+    });
     btn.textContent = t === "signup" ? "Create account" : "Sign in";
-    $("#f_password").autocomplete = t === "signup" ? "new-password" : "current-password";
+    const pw = $("#f_password");
+    pw.autocomplete = t === "signup" ? "new-password" : "current-password";
+    // At least 8 characters only for a new password: members from the old site can have shorter ones.
+    if (t === "signup") pw.minLength = 8; else pw.removeAttribute("minlength");
     err.textContent = "";
   };
+  setTab(tab);
   $$("[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   // The bar at the foot of a phone's screen: shown once the hero's own buttons are scrolled past, hidden at the form.
   { const bar = $("#mbar"); let pastHero = false, atForm = false;
