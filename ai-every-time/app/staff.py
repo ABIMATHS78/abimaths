@@ -12,9 +12,10 @@ import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StrictInt
 
-from app import auth, db, paths, usage
+from app import auth, db, guide_gifs, paths, usage
 from app.config import settings
 
 router = APIRouter(prefix="/api/staff")
@@ -35,6 +36,19 @@ def log(conn, staff_id: int, target_type: str, target_id: int, action: str, note
 
 def notify(conn, user_id: int, text: str, link: str = "") -> None:
     conn.execute("INSERT INTO notices (user_id, text, link, created_at) VALUES (?, ?, ?, ?)", (user_id, text, link, db.now()))
+
+
+# ------------------------------------------------------------------ guides' motion graphics as GIFs
+
+
+@router.get("/guide-graphics/{name}.gif")
+def guide_graphic_gif(name: str, user: dict = Admin):
+    """A guide's motion graphic as an animated GIF, to download (app/guide_gifs.py): made the first time it's asked
+    for, then kept."""
+    path = guide_gifs.gif(name)
+    if path is None:
+        raise HTTPException(404, "There's no motion graphic with that name")
+    return FileResponse(path, media_type="image/gif", filename=f"{name}.gif", headers={"Cache-Control": "private, max-age=3600"})
 
 
 # ------------------------------------------------------------------ companions
