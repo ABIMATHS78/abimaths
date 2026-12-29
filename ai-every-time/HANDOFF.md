@@ -123,6 +123,21 @@ left), and `static/preview/home/README.md` describes the page in detail.
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
 the owner's feedback so far and the decisions still open.
 
+### Admins download the guides' motion graphics as GIFs (29 Dec 2026, branch `claude/optimistic-shannon-kqkfo4`)
+
+The owner asked to download the motion graphics of the 40 companion guides as GIFs, with a small download icon on the
+graphics that only admins see. `app/guide_gifs.py` finds the guides' animated WebPs (40 today: every graphic in
+`static/guides/` whose WebP is animated) and turns one into an animated GIF the first time an admin asks
+(`GET /api/staff/guide-graphics/<name>.gif`, admin only, in `app/staff.py`): the same frames and timing, looping, its
+256 colours taken from the finished infographic, no dithering. It writes a frame at a time, each as only the part that
+changed, so it holds two frames at once on the 512 MB server; about 2 seconds and 2 to 5 MB per graphic. GIFs are kept
+in `guide-gifs/` beside the database and made again when a graphic's WebP changes. Each post now carries `gif` (that
+address, or null), and `gifButton` in `static/app.js` puts a round download button at the graphic's top right on the
+guide page and the feed card when the viewer is an admin. Checked in Chromium against a local server: an admin sees
+the button and downloads a 135-frame looping GIF without leaving the page; a learner sees none and gets 403 from the
+address. Tests: `tests/test_guide_gifs.py`. `python -m pytest -q`: 490 passed, 1 failed (the course test that already
+fails on `master`).
+
 ### A shareable list of every course (28 Dec 2026, branch `claude/optimistic-shannon-kqkfo4`)
 
 The owner asked for all the course links in one place in the repository, grouped by topic, to share like a "10 AI/ML

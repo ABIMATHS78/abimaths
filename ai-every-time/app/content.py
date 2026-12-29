@@ -13,7 +13,7 @@ import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from app import companions, db, llm, paths
+from app import companions, db, guide_gifs, llm, paths
 from app.config import settings
 from app.persona import Persona
 
@@ -177,6 +177,7 @@ def _post(row) -> dict:
     # The address of the guide's graphic. (Before graphics were pictures, this held a description of one.)
     graphic = post.get("graphic") or ""
     post["graphic"] = graphic if graphic.startswith(("/static/", "https://")) else None
+    post["gif"] = guide_gifs.gif_address(post["graphic"])  # a motion graphic's GIF, which admins can download
     if "liked" in post:
         post["liked"], post["marked_helpful"] = bool(post["liked"]), bool(post["marked_helpful"])
     return post

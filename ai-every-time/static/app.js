@@ -1404,12 +1404,19 @@ function postCard(post, c) {
    own, which the page shows as text, so where it stands beside them it needs no description of its own. */
 const guideArt = (post, alt = "") => post.graphic
   ? `<img class="guide-art" src="${esc(post.graphic)}" alt="${esc(alt)}" width="1024" height="1024" loading="lazy" decoding="async">` : "";
+/* On a guide's motion graphic, for admins only: a small button that downloads it as an animated GIF, made on the
+   server from the graphic (app/guide_gifs.py). The address works only for admins too. */
+const gifButton = (post) => post.gif && state.me?.role === "admin"
+  ? `<a class="gif-dl" href="${esc(post.gif)}" download title="Download as GIF (only admins see this button)" aria-label="Download this graphic as a GIF">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>` : "";
+
+const guideLink = (post) => `<a class="guide-graphic" href="${to.post(post)}" tabindex="-1" aria-hidden="true">${guideArt(post)}</a>`;
 
 /* A guide in the feed, as the site shows them: its graphic, then what it is, its title, summary and author. */
 function guideCard(post, c) {
   return `
     <article class="card post guide-card" data-post="${post.id}">
-      ${post.graphic ? `<a class="guide-graphic" href="${to.post(post)}" tabindex="-1" aria-hidden="true">${guideArt(post)}</a>` : ""}
+      ${post.graphic ? (gifButton(post) ? `<div class="guide-art-wrap">${guideLink(post)}${gifButton(post)}</div>` : guideLink(post)) : ""}
       ${guideBadges(post)}
       <h3><a href="${to.post(post)}" class="plain">${esc(post.title)}</a></h3>
       <p class="muted" style="margin:0">${esc(post.summary)}</p>
@@ -1707,7 +1714,7 @@ async function viewPost(m) {
       ${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}
       <div class="row spread">${byline(c, post.created_at)}
         ${c.is_mine || !state.me ? "" : `<button class="btn ${c.following ? "on" : ""}" id="followBtn">${c.following ? "Following" : "Follow"}</button>`}</div>
-      ${post.graphic ? `<figure class="guide-figure">${guideArt(post, `The graphic for “${post.title}”`)}</figure>` : ""}
+      ${post.graphic ? `<figure class="guide-figure">${guideArt(post, `The graphic for “${post.title}”`)}${gifButton(post)}</figure>` : ""}
       <div class="row actions" data-post="${post.id}">
         <a class="btn primary" href="${askAbout(c, post)}">💬 Ask ${name} about this</a>
         ${engageButtons(post)}
