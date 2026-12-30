@@ -4,11 +4,12 @@ the guide's downloads/ folder.
 
 Run from ai-every-time/:  python scripts/guides/render.py [GUIDE ...]
 
-Still graphics (the founder's guides, styled with _shared/cover.css) are a 1024 x 1024 design saved at twice the
-pixels so their words stay sharp.
+Still graphics (the founder's guides, styled with _shared/cover.css; and 10 of the companions' third batch, 29
+December 2026, styled with _shared/motion.css and icons.css but with no data-motion) are a 1024 x 1024 design saved
+at twice the pixels so their words stay sharp.
 
-Motion graphics (the companions' guides, 40 so far in two batches of twenty, 26 December 2026; styled with
-_shared/motion.css and _shared/motion.js): a graphic.html whose
+Motion graphics (the companions' guides: 40 in two batches of twenty, 26 December 2026, and 10 of the third batch of
+twenty, 29 December 2026; styled with _shared/motion.css and _shared/motion.js): a graphic.html whose
 <html> tag says data-motion="SECONDS" becomes an ANIMATED WebP, 1024 x 1024, that loops forever. SECONDS is when the
 last animation has finished; the renderer pauses every animation (document.getAnimations(): CSS animations and
 element.animate()), seeks them all to each frame time t = 0, 1/fps, ... SECONDS and screenshots the page, so the result
