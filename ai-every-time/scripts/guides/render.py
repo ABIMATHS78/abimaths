@@ -4,20 +4,20 @@ the guide's downloads/ folder.
 
 Run from ai-every-time/:  python scripts/guides/render.py [GUIDE ...]
 
-Still graphics (the founder's guides, styled with _shared/cover.css; and 10 of the companions' third batch, 29
-December 2026, styled with _shared/motion.css and icons.css but with no data-motion) are a 1024 x 1024 design saved
-at twice the pixels so their words stay sharp.
+Still graphics (the founder's guides, styled with _shared/cover.css; and 10 each of the companions' third and fourth
+batches, 29 and 30 December 2026, styled with _shared/motion.css and icons.css but with no data-motion) are a
+1024 x 1024 design saved at twice the pixels so their words stay sharp.
 
-Motion graphics (the companions' guides: 40 in two batches of twenty, 26 December 2026, and 10 of the third batch of
-twenty, 29 December 2026; styled with _shared/motion.css and _shared/motion.js): a graphic.html whose
-<html> tag says data-motion="SECONDS" becomes an ANIMATED WebP, 1024 x 1024, that loops forever. SECONDS is when the
-last animation has finished; the renderer pauses every animation (document.getAnimations(): CSS animations and
-element.animate()), seeks them all to each frame time t = 0, 1/fps, ... SECONDS and screenshots the page, so the result
-never depends on the clock. The frame at SECONDS, the complete infographic, is then held for data-hold seconds
-(default 2.5) before the loop starts again. Optional on <html>: data-fps (default 13), data-hold. Frames that don't
-change are merged. Frame 0 is a 20 ms copy of the final frame, so anything that shows only the first frame (a link
-preview, a still thumbnail) shows the complete infographic; data-poster="none" leaves it out. The WebP is lossy; if
-it comes out over 1.2 MB the quality steps down, and over 2 MB it fails.
+Motion graphics (the companions' guides: 40 in two batches of twenty, 26 December 2026, and 10 each of the third and
+fourth batches of twenty, 29 and 30 December 2026; styled with _shared/motion.css and _shared/motion.js): a
+graphic.html whose <html> tag says data-motion="SECONDS" becomes an ANIMATED WebP, 1024 x 1024, that loops forever.
+SECONDS is when the last animation has finished; the renderer pauses every animation (document.getAnimations(): CSS
+animations and element.animate()), seeks them all to each frame time t = 0, 1/fps, ... SECONDS and screenshots the
+page, so the result never depends on the clock. The frame at SECONDS, the complete infographic, is then held for
+data-hold seconds (default 2.5) before the loop starts again. Optional on <html>: data-fps (default 13), data-hold.
+Frames that don't change are merged. Frame 0 is a 20 ms copy of the final frame, so anything that shows only the
+first frame (a link preview, a still thumbnail) shows the complete infographic; data-poster="none" leaves it out. The
+WebP is lossy; if it comes out over 1.2 MB the quality steps down, and over 2 MB it fails.
 The held last frame is a full-canvas key frame encoded straight from its screenshot (see encode()), so it shows
 exactly the final state: no faint leftovers ("ghosting") of earlier frames, which libwebp's frame-patching left in
 pale fills before. No per-graphic workaround is needed.
