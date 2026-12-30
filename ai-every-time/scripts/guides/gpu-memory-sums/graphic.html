@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- The graphic for "Will It Fit on My GPU? A Cheat Sheet of Memory Sums for Weights, KV Cache, Activations and
+     Training, with Worked Examples": 1024 x 1024 still graphic, rendered by scripts/guides/render.py into
+     static/guides/gpu-memory-sums.webp. Every word and number comes from the guide. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Will It Fit on My GPU? graphic</title>
+<link rel="stylesheet" href="../_shared/motion.css">
+<script src="../_shared/motion.js"></script>
+<style>
+  :root { --h1: 54px; --sub: 19px; }
+  .w  { background: #9fc0ea; border: 1.4px solid #4f7fbf; }
+  .kv { background: #f3b98f; border: 1.4px solid #c77c50; }
+  .ov { background: #d9d0f2; border: 1.4px dashed #7a64c8; }
+  .legend .sw.w { background:#9fc0ea; border-color:#4f7fbf; } .legend .sw.kv { background:#f3b98f; border-color:#c77c50; } .legend .sw.ov { background:#d9d0f2; border:1.4px dashed #7a64c8; }
+  .seg { position: absolute; left: 0; width: 100%; border-radius: 4px; box-sizing: border-box;
+         display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+  .barc { position: absolute; width: 86px; }
+  .gl { position: absolute; left: 52px; right: 14px; border-top: 1px solid #e3e6ee; }
+  .gl span { position: absolute; left: -46px; top: -9px; width: 38px; text-align: right; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .cap { position: absolute; width: 130px; text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); line-height: 1.2; }
+  .cap small { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  .tot { position: absolute; width: 86px; text-align: center; font-size: 17px; font-weight: 900; }
+  .verdict { position: absolute; width: 112px; text-align: center; font-size: 13px; font-weight: 800; padding: 3px 0; border-radius: 999px; }
+  .ok { background: var(--green-f); border: 1.4px solid var(--green-b); color: var(--green-k); }
+  .no { background: var(--pink-f); border: 1.4px solid var(--pink-b); color: var(--pink-k); }
+  .limit { position: absolute; left: 52px; right: 10px; border-top: 2.4px dashed #d23a3a; }
+  .limit span { position: absolute; right: 0; top: -24px; font-size: 13px; font-weight: 800; color: #b02a2a; background: #fff; padding: 0 4px; }
+  .fm { font-family: var(--mono); font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+  .fm b { color: var(--blue-k); }
+  .fl { font-size: 13px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 3px; }
+  .fbox { background: #fff; border: 1.3px solid var(--b); border-radius: 10px; padding: 8px 10px; }
+  table.pt { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table.pt th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); text-align: left; padding: 3px 6px; border-bottom: 1.4px solid var(--peach-b); }
+  table.pt td { padding: 4px 6px; border-bottom: 1px solid #eee3da; font-weight: 600; }
+  table.pt td:first-child { font-weight: 800; }
+  table.pt td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.pt th.n { text-align: right; }
+  .fix { display: flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap; font-weight: 700; }
+  .fix .num { width: 24px; height: 24px; font-size: 13px; flex: none; }
+  .mono { font-family: var(--mono); }
+</style>
+</head>
+<body class="bg-sky">
+<div class="soft"></div>
+<div class="page">
+  <h1 class="title">Will It Fit on <span class="hl">My GPU?</span></h1>
+  <p class="subtitle">Weights plus KV cache, plus about 20 % for activations and overhead: do the sum before you rent the card, then measure the real peak.</p>
+  <div class="stage">
+
+    <!-- Panel 1: memory budget chart -->
+    <div class="panel t-blue at" style="left:0; top:14px; width:520px; height:560px; padding:0">
+      <span class="tab">Llama 3.1 8B, BF16, on a 24 GB card</span>
+    </div>
+    <div class="at" style="left:10px; top:40px; width:500px; height:520px">
+      <!-- scale: 14 px per GB, baseline at y=440 -->
+      <div class="gl" style="top:440px"><span>0</span></div>
+      <div class="gl" style="top:370px"><span>5</span></div>
+      <div class="gl" style="top:300px"><span>10</span></div>
+      <div class="gl" style="top:230px"><span>15</span></div>
+      <div class="gl" style="top:160px"><span>20</span></div>
+      <div class="gl" style="top:90px"><span>25</span></div>
+      <div class="at" style="left:0; top:6px; font-size:12.5px; font-weight:800; color:var(--muted)">GB</div>
+      <div class="at" style="left:60px; top:2px; width:420px; text-align:center; font-size:14.5px; font-weight:700; color:var(--ink-2)">Same model, same card: only the context changes.</div>
+      <div class="limit" style="top:104px"><span>24 GB card</span></div>
+
+      <!-- bar 1: 4k -->
+      <div class="barc" style="left:80px; top:161px; height:279px">
+        <div class="seg w"  style="bottom:0; height:225px">16.1</div>
+        <div class="seg kv" style="bottom:225px; height:8px"></div>
+        <div class="seg ov" style="bottom:233px; height:46px">3.3</div>
+      </div>
+      <div class="at" style="left:170px; top:206px; font-size:12.5px; font-weight:800; color:#a45a2c">&larr; KV 0.5</div>
+      <div class="tot" style="left:80px; top:132px">19.9 GB</div>
+      <div class="cap" style="left:58px; top:450px">4k context<small>4,096 tokens</small></div>
+      <div class="verdict ok" style="left:67px; top:494px">Fits</div>
+
+      <!-- bar 2: 32k -->
+      <div class="barc" style="left:246px; top:98px; height:342px">
+        <div class="seg w"  style="bottom:0; height:225px">16.1</div>
+        <div class="seg kv" style="bottom:225px; height:60px">4.3</div>
+        <div class="seg ov" style="bottom:285px; height:57px">4.1</div>
+      </div>
+      <div class="tot" style="left:246px; top:66px; color:#b02a2a">24.4 GB</div>
+      <div class="cap" style="left:224px; top:450px">32k context<small>32,768 tokens</small></div>
+      <div class="verdict no" style="left:233px; top:494px">Does not fit</div>
+
+      <!-- bar 3: 32k fp8 kv -->
+      <div class="barc" style="left:404px; top:135px; height:305px">
+        <div class="seg w"  style="bottom:0; height:225px">16.1</div>
+        <div class="seg kv" style="bottom:225px; height:29px">2.1</div>
+        <div class="seg ov" style="bottom:254px; height:51px">3.6</div>
+      </div>
+      <div class="tot" style="left:404px; top:116px">21.8 GB</div>
+      <div class="cap" style="left:382px; top:450px">32k + FP8 KV<small>KV cache halved</small></div>
+      <div class="verdict ok" style="left:391px; top:494px">Fits</div>
+    </div>
+
+    <!-- Panel 2: formula card -->
+    <div class="panel t-lilac at" style="left:540px; top:14px; width:368px; height:300px; padding:24px 14px 10px">
+      <span class="tab">The sums</span>
+      <div class="fl"><i class="ico i-layers" style="--ico:16px"></i> Weights</div>
+      <div class="fbox fm" style="margin-bottom:8px">params (billions) &times; bytes = <b>GB</b></div>
+      <div class="fl"><i class="ico i-database" style="--ico:16px"></i> KV cache</div>
+      <div class="fbox fm" style="margin-bottom:8px">2 &times; layers &times; KV heads &times; head dim &times; tokens &times; batch &times; bytes</div>
+      <div class="fl"><i class="ico i-check" style="--ico:16px"></i> Fit (inference)</div>
+      <div class="fbox fm" style="margin-bottom:8px">(weights + KV cache) &times; 1.2 &le; GPU</div>
+      <div class="fl"><i class="ico i-refresh" style="--ico:16px"></i> Full fine-tuning, Adam</div>
+      <div class="fbox fm">16 bytes per parameter <span style="color:var(--ink-2)">+ activations</span></div>
+    </div>
+
+    <!-- Panel 3: precision table -->
+    <div class="panel t-peach at" style="left:540px; top:334px; width:368px; height:240px; padding:22px 14px 8px">
+      <span class="tab">Bytes per parameter</span>
+      <table class="pt">
+        <tr><th>Precision</th><th class="n">Bytes</th><th class="n">8B</th><th class="n">70B</th></tr>
+        <tr><td>FP32</td><td class="n">4</td><td class="n">32.1 GB</td><td class="n">282.4 GB</td></tr>
+        <tr><td>BF16 / FP16</td><td class="n">2</td><td class="n">16.1 GB</td><td class="n">141.2 GB</td></tr>
+        <tr><td>FP8 / INT8</td><td class="n">1</td><td class="n">8.0 GB</td><td class="n">70.6 GB</td></tr>
+        <tr><td>INT4 / FP4</td><td class="n">~0.56</td><td class="n">4.5 GB</td><td class="n">39.5 GB</td></tr>
+      </table>
+      <div class="fl" style="margin-top:12px">KV cache per token, BF16</div>
+      <div class="row" style="gap:8px"><span class="chip t-peach" style="font-size:13.5px">8B: 0.13 MB</span><span class="chip t-peach" style="font-size:13.5px">13B: 0.82 MB</span><span class="chip t-peach" style="font-size:13.5px">70B: 0.33 MB</span></div>
+    </div>
+
+    <!-- Bottom strip: what to change + measure -->
+    <div class="panel t-green at" style="left:0; top:596px; width:592px; height:128px; padding:26px 12px 8px">
+      <span class="tab left">When it does not fit, in order</span>
+      <div style="display:grid; grid-template-columns: 198px 158px 1fr; gap:12px 6px">
+        <div class="fix t-green"><span class="num">1</span>Lower context or batch</div>
+        <div class="fix t-green"><span class="num">2</span>FP8 KV cache</div>
+        <div class="fix t-green"><span class="num">3</span>FP8 or INT8 weights</div>
+        <div class="fix t-green"><span class="num">4</span>INT4 weights</div>
+        <div class="fix t-green"><span class="num">5</span>LoRA, then QLoRA</div>
+        <div class="fix t-green"><span class="num">6</span>Shard across GPUs</div>
+      </div>
+    </div>
+    <div class="panel t-yellow at" style="left:608px; top:596px; width:300px; height:128px; padding:22px 12px 8px">
+      <span class="tab left">Measure first</span>
+      <div class="row" style="gap:8px; align-items:center; margin-bottom:6px"><i class="ico i-terminal" style="--ico:20px"></i><span class="mono" style="font-size:14px; font-weight:700">nvidia-smi</span></div>
+      <div class="row" style="gap:8px; align-items:center"><i class="ico i-chart" style="--ico:20px"></i><span class="mono" style="font-size:12.5px; font-weight:700">torch.cuda.max_memory_allocated()</span></div>
+      <div class="note" style="margin-top:6px; font-size:13px; font-weight:700">Run one worst-case step: longest prompt, real batch</div>
+    </div>
+
+    <div class="legend at" style="left:0; top:742px; width:908px; justify-content:center; box-sizing:border-box">
+      <b>Legend</b>
+      <span><i class="sw w"></i>Weights</span>
+      <span><i class="sw kv"></i>KV cache</span>
+      <span><i class="sw ov"></i>Activations + overhead (20 %)</span>
+      <span><i style="display:inline-block;width:22px;border-top:2.4px dashed #d23a3a"></i>Card limit</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
