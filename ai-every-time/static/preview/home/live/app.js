@@ -22,9 +22,25 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // country, time zone, expertise, signature phrase, drawn look, and five courses (the ones they teach first).
 const DATA = await fetch("companions.json").then((r) => r.json());
 const PEOPLE = DATA.people;
+// A look being tried out (look.blender: Mojeed's face and high-top made in Blender, scripts/preview_home/blender/) is
+// worn only when the address asks for it by the companion's first name, ?mojeed=blender; without that, the look as
+// it is. Whoever is trying one out is brought up second in the strip of faces, so they're easy to find.
+const TRYING = [];
+{
+  const q = new URLSearchParams(location.search);
+  for (const [k, p] of Object.entries(PEOPLE)) {
+    const b = p.look?.blender;
+    if (!b) continue;
+    delete p.look.blender;
+    if (q.get(k.split("-")[0]) !== "blender") continue;
+    p.look = { ...p.look, ...b, colors: { ...p.look.colors, ...b.colors }, photo: { ...p.look.photo, ...b.photo } };
+    TRYING.push(k);
+  }
+}
 // The first eight shown in the first version lead; the rest follow in the site's order.
 const LEAD = ["amahle-ndlovu", "kwame-asante", "annika-lindqvist", "arjun-sharma", "hiroshi-yamada", "valentina-lopez", "chloe-tremblay", "aroha-ngata"];
 const PICK = [...LEAD.filter((k) => PEOPLE[k]), ...Object.keys(PEOPLE).filter((k) => !LEAD.includes(k))];
+for (const k of TRYING) { PICK.splice(PICK.indexOf(k), 1); PICK.splice(1, 0, k); }
 const first = (k) => PEOPLE[k].name.split(" ")[0];
 // What the companion says when a course is chosen: a line for some, else one for its track.
 const LINES = { "ai-for-everyone": "AI for Everyone: the perfect place to start.", "ai-ethics-governance": "AI ethics? My favourite subject.", "explainable-ai-interpretation": "Explainable AI: let's open the black box.", "data-analysis-python-pandas": "pandas first, and data stops being scary.", "statistics-for-data-science": "Statistics: the quiet engine of AI.", "rag-and-agentic-systems": "Agents that look things up. Let's build one.", "ai-at-work-productivity": "Hours back every week? Yes please.", "ai-strategy-for-leaders": "Strategy first, then the tools.", "prompt-engineering": "Better prompts, better answers.", "ai-for-small-business": "Big ideas for small businesses.", "mlops-mlflow": "Track every experiment. Future you says thanks.", "model-serving-deployment": "Deployment, step by step. Good choice.", "ml-monitoring-drift": "Models drift. We'll catch it early.", "computer-vision-cnns": "Teaching machines to see. I love this one.", "deep-learning-pytorch": "PyTorch: build it, then understand it.", "time-series-forecasting": "Forecasting: like reading the seasons.", "securing-llm-applications": "Safe AI is good AI. Great pick.", "transformers-and-llms": "How language models really learn. My field!", "prompting-llm-application-design": "From prompt to real app. Let's go.", "fine-tuning-open-llms": "Make a model your own, with LoRA." };

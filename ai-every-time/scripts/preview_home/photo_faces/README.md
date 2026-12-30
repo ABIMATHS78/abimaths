@@ -134,6 +134,7 @@ Companions refitted with other settings than the defaults are listed with their 
 fit.py --depth 0.5 --clean-stubble donte-jacksonee
 fit.py --hair-margin 3 fatimah-rahimi ingride-bjornsson marianna-sanchez marisolo-garcia valentina-lopez
 fit.py --photo-beard 0.95 mojeed-abisiga
+# scripts/preview_home/blender/rebuild.sh makes Mojeed's Blender look on top (its own files, worn with ?mojeed=blender)
 fit.py --lip-line --mouth-inside thida-kyawzin
 fit.py --lip-line fatima-diallo
 ```
