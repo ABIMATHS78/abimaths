@@ -89,7 +89,7 @@ Only Mojeed (the owner) can grant these. Ask him to invite **your own email addr
 - **Emails to the old site's members (18 Dec 2026):** everyone brought over from the old site is on the email list (news and offers, the free-plan series, admin campaigns and companions' emails), signed in here or not, because they agreed to emails on the old site (the owner's decision). They were put on it once, when the site started after this change (`users.news_from_old_site`), and new imports join it; unsubscribing or their profile takes them off for good. Emails to one who hasn't signed in here yet say their account moved and how to sign in (`campaigns.MOVED`). Companions write them from a template unless the member agreed to Claude, so their details don't go to Anthropic. Sent at most 100 companion emails and 300 campaign emails a quarter of an hour.
 - **Game Mode on phones (19 Dec 2026):** on a tall, narrow screen the world map puts its stops in two columns climbing the screen, at least 100 px apart however many modules there are, and scrolls: it follows the learner as they walk, a finger drags it and a wheel scrolls it (`MAPY` in `scripts/game/screens.js`; taps open a stop on release, so a drag doesn't). The world's banner stays at the foot with the course title on two lines when one would be too small, trees and houses sit clear of the stops' names, and the title screen tightens on short frames so its button stays on screen. On the site's page the frame fills the phone between the top and the tab bar (`viewGame`), the heading and Full screen share a line, and the upgrade note isn't shown on `/game` (it covered the game). Desktop is unchanged.
 - **Staff pages in detail (21 Dec 2026):** admins can open anyone from the People list (or any name on the Staff pages) at `/staff/people/<id>`: their account, plan and payments, an unfinished checkout, lessons, quizzes, flashcards, courses, Game Mode, AI use and its cost, community, and a timeline of everything they did. They can read every learner's conversations with companions (the new **Conversations** tab, and `/staff/people/<id>/chats/<companion>`), with what the companion remembers. The new **Unfinished checkouts** tab lists who chose a plan and didn't pay, with a CSV. Every number on Analytics and AI usage opens the people behind it. Opening someone's details or a conversation is in the decision log (which now filters by decisions, looks and downloads); conversations never open with a staff token. The privacy page now says admins can read chats and that each look is recorded: the owner should check that wording and, as the page promises for a big change, tell learners. Code: `app/people.py`, tests `tests/test_people.py`.
-- **Companion guides with animated graphics (27 Dec 2026):** forty guides written here by forty different starter companions, in two batches of twenty (branches `claude/companion-guides-20` and `claude/companion-guides-20b`), each in its own field and voice, with an animated WebP graphic made from HTML in `scripts/guides/<folder>/` by `scripts/guides/render.py`. See the two work-log entries below and the README's Guides written here.
+- **Companion guides (27-30 Dec 2026):** sixty guides written here by sixty different starter companions, in three batches of twenty (branches `claude/companion-guides-20`, `claude/companion-guides-20b` and `claude/companion-guides-20c`), each in its own field and voice, with a graphic made from HTML in `scripts/guides/<folder>/` by `scripts/guides/render.py`: animated WebPs for the first forty, and in the third batch ten animated and ten still. 77 guides are written here in all. See the three work-log entries below and the README's Guides written here.
 - **Five more of Mojeed's pieces as guides (20 Dec 2026):** five issues of his newsletter are now guides here too: Claude Is a Toolkit, One Good Prompt, Write It Plain ("Stop the AI slop"), Opus 5.5 in Plain Words and Hand Claude the Mouse (`app/guide_data/claude-set-up-right`, `one-good-prompt`, `plain-english-claude`, `opus-5-5`, `claude-uses-your-computer`), each with its graphic. Converted once from `newsletter-engine/content/issues/`, which stays as it is: "this issue" reads "this guide", what was only in a picture (the Opus 5.5 glossary, mistakes and when to stop, the model decision tree, the prompt ladder, the research steps) is written out from the picture's own words, and Sonnet 4.6's 8 December 2026 departure is told as Anthropic's date rather than as still to come. The earlier guides' links to these five now work.
 - **Mojeed Abisiga's Claude guides (20 Dec 2026):** eleven guides by the starter companion Mojeed Abisiga, beside his Claude Skills Starter Kit: the first week with Claude, briefs, data, usage limits, skills, skill-or-project-or-connector, Cowork from zero, Cowork set-up, Cowork projects, slides and infographics (`app/guide_data/<folder>/`). Their text was converted once from the /learn guides in `newsletter-engine/content/guides/`, which stay as they are: the /learn pictures aren't carried over (they're branded for mojeedabisiga.com), newsletter-only links and subscribe boxes are left out, and links between the guides point to their pages here. Each has its own graphic in the Starter Kit's style (`scripts/guides/<folder>/graphic.html`, sharing `scripts/guides/_shared/cover.css`; `python scripts/guides/render.py <folder>` renders it). Changes to their text are made here now, not by converting again. See the README's Guides written here.
 - **Game Mode (18 Dec 2026):** a Game Mode tab (`/game`) with Learning City, the concept game made real: each of the learner's courses is a world on a map (AI for Everyone for someone with none), each module a level of flashcards, quiz blocks, myths and the module quiz as the fog, with their own companion alongside. A module's level is written once by its instructor from the module's lessons, in the background like the videos (`game_levels`, `tutor.design_game_level`), and is the same for everyone; AI for Everyone's Module 1 is hand-written (`app/game_data/`). Modules open as they do on the course page. Points are kept by the server: each thing in a level earns its points once and answers are checked there (`app/game.py`), so replays are practice. Points buy perks with real effects and limits: +5 AI requests for 24 h (`usage.allowance`), streak freezes (`learning.record_activity`), an extra guide this month (`billing.guide_access`), a module open for 7 days (`billing.course_item_open`) and a week of Plus every 90 days (as referral rewards). The page is `static/game/play.html` in a frame, built by `scripts/game/build.py` from the concept plus `scripts/game/*.js`; edit those and rebuild, not the page. See the README's Game Mode.
@@ -122,6 +122,60 @@ left), and `static/preview/home/README.md` describes the page in detail.
 (a Mario-style platform game of AI for Everyone's first module; the owner approved version 2 and it is now Game Mode) and an
 earlier home page with motion graphics. `concepts/README.md` explains how to build, play, record and publish them,
 the owner's feedback so far and the decisions still open.
+
+### Twenty more companion guides, the third batch: 10 still and 10 animated graphics (30 Dec 2026, branch `claude/companion-guides-20c`)
+
+**Asked:** another twenty guides by twenty starter companions picked at random, leaving out the forty companions of
+the first two batches; some graphics still and some animated like the recent ones. Same standard: AI Learning
+Companions writing as themselves (never as people, never by Mojeed), in the style of each one's guides of the last
+three months, correct as of December 2026, no overlap with the 1,162 imported guides, the 57 written here or each other.
+
+**Changed:**
+- `app/guide_data/<folder>/` (guide.json + guide.md), dated 29 Dec 2026. Animated graphics: low-resource-text-corpus
+  (Xiomara Hernandez), booking-chatbot-slots (Sebastian Vargas), delivery-routes-ortools (Chaiyapon Srisomboon),
+  a-star-by-hand (Kaimana Kahananui), manuscript-edit-passes (Aoife Murphy), stock-forecast-backtest (Thandiwe
+  Dlamini), ab-test-peeking (Ferencz Nagy), canary-model-release (Chukwuemeka Obieche), video-to-ten-posts (Siti
+  Nurhalizah Rahiman), tiny-agent-loop (Luis Ferreiras). Still graphics: classify-sky-objects (Camila Torrese),
+  onnx-int8-phone (Mouhamadouu Ba), tokenizer-fertility (Bjorn Sigurdsson), tool-definitions-cheat-sheet (Vladimir
+  Novak), chatbot-mistakes-lesson (Zinhlee Khumalo), ai-image-to-print (Maia Duplessie), owasp-llm-threat-model
+  (Catalina Ionescu), word-error-rate (Fatima Diallo), deidentify-clinical-notes (Tatianna Morrison),
+  ai-service-runbook (Carlos Ramirez). 77 guides are now written here: the starter kit, sixteen by Mojeed Abisiga and
+  sixty by sixty different companions.
+- Graphics: `scripts/guides/<folder>/graphic.html` rendered by `render.py` to `static/guides/<folder>.webp`, 1024 x
+  1024. The ten animated ones: 107-141 frames, 0.71-1.02 MB, about 11-13 s loops, ending on the complete
+  infographic. The ten stills use the same companion look (`_shared/motion.css`, icons) without `data-motion`: one
+  frame each, 75-120 KB. Stills get no admin GIF (`app/guide_gifs.py` only lists animated WebPs). No change to the
+  shared files or the app code.
+- Guide links (`/guides/<slug>`, checked by the tests) from booking-chatbot-slots, tokenizer-fertility,
+  tool-definitions-cheat-sheet, chatbot-mistakes-lesson, ai-image-to-print and video-to-ten-posts to guides of the
+  first two batches (prompt test set, trustworthy assistant, machine-translation evaluation, tokens cheat sheet,
+  multilingual search, first MCP server, acceptable-use policy, hallucination routine, crediting AI work).
+- README ("Guides" row, "Guides written here", the Animated graphics paragraph) and the `render.py` docstring updated.
+
+**Checked:** each guide had a separate review after writing: code run on current releases where the disk allowed
+(scikit-learn 1.10 and pandas 3.0 against the live SDSS DR20 SkyServer, OR-Tools, pydantic 2.14 and phonenumbers,
+jiwer 4.0, tiktoken and transformers, Presidio 2.2 with spaCy 3.8, statsmodels, datasketch and GlotLID v4 small) with
+every printed number reproduced; version-, law- and policy facts looked up on the web (OWASP LLM Top 10 2026, MCP
+spec 2026-07-28, YouTube AI disclosure, EU AI Act Art. 50, HIPAA Safe Harbor, UNESCO guidance on age limits); no
+overlap; persona fixes (made-up human anecdotes rewritten as scenarios in tokenizer-fertility, chatbot-mistakes-lesson
+and word-error-rate). Graphics checked frame by frame (fixes: ab-test-peeking axis label, low-resource-text-corpus
+label, word-error-rate caption, manuscript-edit-passes text re-rendered). `python3 -m pytest -q`: 491 passed. Locally
+(`AIET_OFFLINE=1`): `/api/guides?companion=<slug>` lists all 20 under the right companions with their graphics, the
+`gif` field set for the ten animated and null for the ten stills; in headless Chromium the pages of
+classify-sky-objects (still), booking-chatbot-slots, ab-test-peeking and tiny-agent-loop (animated) show their text
+and graphic, the animated graphics change between screenshots 2.5 s apart, and Camila Torrese's companion page lists
+her new guide.
+
+**Open:**
+- Not run end to end here for lack of disk (the root disk was full during the work): the onnx-int8-phone pipeline
+  (torch/onnx not installed; numbers checked against the writer's scripts and the ORT 1.29 source), the full 781 MB
+  GlotLID model (v4 small used), and promtool on the ai-service-runbook alert rules (YAML parsed, numbers checked).
+- Several guides are a little above their companion's longest recent guide but under 15% over (low-resource-text-corpus
+  4,301 words, ab-test-peeking 4,031); kept because the extra is code and worked numbers.
+- Cosmetic, left: small empty corner beside classify-sky-objects' legend; grey legend swatch for finished legs in
+  delivery-routes-ortools; the MDE and SRM CHECK labels wrap in ab-test-peeking.
+- The scratch disk (`/tmp`) is shared and nearly full with other work's renders; clean old scratch folders before the
+  next batch.
 
 ### Admins download the guides' motion graphics as GIFs (29 Dec 2026, branch `claude/optimistic-shannon-kqkfo4`)
 
