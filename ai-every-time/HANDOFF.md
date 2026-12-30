@@ -290,6 +290,51 @@ turning. The pipeline is `scripts/preview_home/photo_faces/` (its README says ho
 - unlike the rest of that built copy, `live/faces3d/` and the `look.photo` and `look.colors.skin` entries in
   `live/companions.json` are made here, by this pipeline, and may be re-made here.
 
+#### Mojeed in Blender (26 Dec 2026)
+
+**Opt-in: test it at <https://www.aieverytime.org/?mojeed=blender>** (signed out; locally `/?mojeed=blender`). Until
+it is made the default, everyone else sees Mojeed exactly as before: merging this changes nothing they see (checked
+pixel for pixel against `master`, Mojeed and three others, flag off). With the flag Mojeed wears the Blender look and
+is second in the strip of faces. The Blender files have their own names (`faces3d/mojeed-abisiga-blender.webp` /
+`.bin` / `.json`, `faces3d/mojeed-abisiga-hightop.glb`); `build_people.py` puts them into `companions.json` as
+`look.blender`, and `app.js` merges that into the look only with the flag. **To make it the default:** add
+`"blender": "default"` to Mojeed's entry in `scripts/preview_home/companion_looks.json`, run
+`python scripts/preview_home/build_people.py static/preview/home/live/companions.json`, check the page and open a pull
+request (`scripts/preview_home/blender/README.md`, "Making it the default").
+
+**What was made.** The founder's companion (mojeed-abisiga) is refined in Blender (free 4.2 LTS, run headless) on top
+of the photo face:
+
+- **The high-top** (`live/faces3d/mojeed-abisiga-hightop.glb`, about 205 KB, on the head bone) is a real high-top
+  fade: a flat, slightly domed block of coily hair, a little wider at the top. It is cut to the scalp along the
+  hairline and the fade line and rises out of it with no gap. The vertex colour carries a baked shade, and four fuzzy
+  shells give it a soft edge.
+- **The face** has a fuller jaw, a lower chin, fuller lips, narrower nose wings and a broader top of the head.
+- **The texture** has the fade painted in, darkening up into the hair. It also has the photo's dense beard (jaw,
+  goatee, under the chin, moustache), soft highlights, and the photo patch's edge evened out. Its alpha is 1 on the
+  head skin, so the stock paint no longer draws arcs on the temples.
+
+`person3d.js` loads the GLB (`look.hightopModel`, only in the Blender look), writes alpha 1 for the hair (the canvas is see-through), puts the
+top anchor (the phone bubble) on the hair's top, and falls back to the old box high-top if the file fails.
+
+**How to rebuild.**
+`BLENDER=... PY=<photo-faces python> scripts/preview_home/blender/rebuild.sh <workdir>` (from `ai-every-time/`; add
+`SKIP_FIT=1` to start from an earlier `<workdir>/fit.bin` and `fit.webp`). All the settings are in
+`scripts/preview_home/blender/mojeed-abisiga.json`, and the same inputs give the same files byte for byte. It writes
+only the `-blender` files, the GLB and `companions.json`; the plain photo face is left as it was. Re-running `fit.py`
+on Mojeed (or `--all`) re-makes only the plain photo face.
+
+**How to do the next companion.** `scripts/preview_home/blender/README.md` ("Doing the next companion") has the
+steps: fit the photo face, copy the JSON, keep the steps the look needs, tune against page shots at rest, at yaw ±0.5
+and at pitch ±0.3, and debug textures on the page itself, because of the skin recolour.
+
+**Still different from the photo.**
+- The page lights the face flatter than the photo does.
+- The beard is painted, so it has no volume seen from the side.
+- The upper lip and the eye opening are 7-11% off.
+- A faint line runs down the middle of the forehead (shading at the mesh's seam).
+- The thin sliver of teeth past the lip corner when smiling was there before this change too.
+
 ## 7. Useful places in the code
 
 | Path | What's there |

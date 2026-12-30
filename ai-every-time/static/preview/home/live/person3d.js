@@ -4,6 +4,7 @@
 // gestures the clips don't have (a thumbs up, pointing at the courses), posed from the skeleton.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/RoundedBoxGeometry.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { loadPerson, loadClips } from "./person-build.js";
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -12,10 +13,30 @@ const follow = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-
 
 /* ------------------------------------------------------------------ loading */
 
+// Models made in Blender for one companion (live/faces3d/<slug>-hightop.glb: scripts/preview_home/blender/), by URL,
+// kept for the visit (they're small). A failed download is forgotten, so the next build tries again. Only a look
+// tried out with ?mojeed=blender has one (look.blender, applied by app.js).
+const models = new Map();
+const modelLoader = new GLTFLoader();
+function loadModel(url) {
+  let p = models.get(url);
+  if (!p) {
+    p = modelLoader.loadAsync(url);
+    p.catch(() => models.delete(url));
+    models.set(url, p);
+  }
+  return p;
+}
+
 /** A companion's person and clips, ready for makePerson3D. */
 export async function loadCompanion3D(look, { base, renderer } = {}) {
-  const [person, clips] = await Promise.all([loadPerson(look, { base, renderer }), loadClips(look.frame, { base })]);
-  return { person, clips, look };
+  // a high-top made in Blender (look.hightopModel); if it can't be loaded, the one made here (makeHighTop)
+  const hightop = look.hightop && look.hightopModel ? loadModel(look.hightopModel).catch((err) => {
+    console.warn("[person] The high-top model could not be loaded; the simple one is used.", err);
+    return null;
+  }) : null;
+  const [person, clips, hightopModel] = await Promise.all([loadPerson(look, { base, renderer }), loadClips(look.frame, { base }), hightop]);
+  return { person, clips, look, hightopModel };
 }
 
 /* ------------------------------------------------------------------ the skeleton, posed by hand */
@@ -148,6 +169,95 @@ function makeHighTop(hex, L) {
   return grp;
 }
 
+// The high-top made in Blender (scripts/preview_home/blender/build_hightop.py): a block of dense coily hair grown out
+// of the scalp of this companion's fitted head, already in the person's own frame (metres, rest pose). Its colour
+// texture holds the coils' height in alpha: the block ignores it; thin shells grown over the block (where the
+// hair stands well off the scalp, its _above attribute) fade in by it, so the outline is soft and fuzzy.
+// offset along the normal (m), coil height where the shell is half covered: close together and thinning out, so the
+// coils' tips fade into the page with no gap between the block and the fuzz
+const HIGHTOP_SHELLS = [[0.0008, 0.38], [0.0016, 0.46], [0.0024, 0.54], [0.0032, 0.62], [0.0042, 0.7], [0.0052, 0.78]];
+const HIGHTOP_SOFT = 0.12;   // half the coil-height range over which a shell fades from clear to covered
+// The block is opaque: the colour texture's alpha (the coils' height) is only for the shells. Without this it would
+// be written into the see-through canvas too, and the page would show through the hair (a pale, felt-like fringe).
+function opaqueOut(m) {
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", "#include <opaque_fragment>\n  gl_FragColor.a = 1.0;"); };
+  m.customProgramCacheKey = () => "hightop-opaque";
+  return m;
+}
+function makeHighTopModel(gltf) {
+  let src = null;
+  gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+  if (!src) throw new Error("the high-top model has no mesh");
+  const grp = new THREE.Group();
+  const mat = src.material.clone();
+  Object.assign(mat, { transparent: false, alphaTest: 0, depthWrite: true, side: THREE.FrontSide, envMapIntensity: 0.35 });
+  mat.userData.shared = true;   // its textures belong to the downloaded model, kept for the visit
+  opaqueOut(mat);
+  const geo = src.geometry.clone();
+  grp.add(new THREE.Mesh(geo, mat));
+  const pos = geo.attributes.position, nrm = geo.attributes.normal, above = geo.attributes._above, idx = geo.index;
+  if (!nrm || !idx) return grp;
+  for (const [off, cut] of HIGHTOP_SHELLS) {
+    const p = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      p[i * 3] = pos.getX(i) + nrm.getX(i) * off; p[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * off; p[i * 3 + 2] = pos.getZ(i) + nrm.getZ(i) * off;
+    }
+    const keep = [];
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (!above || Math.min(above.getX(a), above.getX(b), above.getX(c)) >= 0.006) keep.push(a, b, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    g.setAttribute("normal", nrm);
+    if (geo.attributes.uv) g.setAttribute("uv", geo.attributes.uv);
+    if (geo.attributes.color) g.setAttribute("color", geo.attributes.color);   // the baked shade
+    g.setIndex(keep);
+    // faded in by the coils' height, smoothly (blended, drawn after the block and outwards): no hard cut-out edge, so
+    // no jaggies at the outline. Over the block the canvas stays opaque; at the outline it is as see-through as the
+    // fuzz, the page's own colour showing between the coils' tips.
+    const m = mat.clone();
+    Object.assign(m, { alphaTest: 0, transparent: true, depthWrite: false });
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace("#include <alphatest_fragment>",
+        `diffuseColor.a = smoothstep(${(cut - HIGHTOP_SOFT).toFixed(3)}, ${(cut + HIGHTOP_SOFT).toFixed(3)}, diffuseColor.a);\n#include <alphatest_fragment>`);
+    };
+    m.customProgramCacheKey = () => `hightop-shell-${cut}`;
+    const sm = new THREE.Mesh(g, m);
+    sm.renderOrder = 1 + off * 1000;
+    grp.add(sm);
+  }
+  return grp;
+}
+
+/**
+ * Where the head's rest frame (the person's own frame at the bind pose: metres, y up, facing +z, as the Blender
+ * models are made) is in the world right now, as the head moves it: fitted (least squares, affine) from the face
+ * mesh's vertices that only the head bone moves, their bind positions against where skinning puts them.
+ */
+function headRestToWorld(person, headBone) {
+  const face = (person.meshes ?? []).find((m) => m.isSkinnedMesh && m.name === "face");
+  if (!face) return null;
+  const g = face.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const bones = face.skeleton.bones;
+  const AtA = new Array(16).fill(0), AtB = [new Array(4).fill(0), new Array(4).fill(0), new Array(4).fill(0)];
+  const v = new THREE.Vector3();
+  let n = 0;
+  for (let i = 0; i < pos.count; i += 3) {
+    if (bones[si.getX(i)] !== headBone || sw.getX(i) < 0.999) continue;
+    // the file's bind pose (centimetres, z up, facing -y) in the person's own frame
+    const p = [pos.getX(i) / 100, pos.getZ(i) / 100, -pos.getY(i) / 100, 1];
+    face.getVertexPosition(i, v); face.localToWorld(v);
+    const q = [v.x, v.y, v.z];
+    for (let r = 0; r < 4; r++) { for (let c = 0; c < 4; c++) AtA[r * 4 + c] += p[r] * p[c]; for (let k = 0; k < 3; k++) AtB[k][r] += p[r] * q[k]; }
+    n++;
+  }
+  if (n < 12) return null;
+  const inv = new THREE.Matrix4().set(...AtA).invert();
+  const X = [0, 1, 2].map((k) => new THREE.Vector4(...AtB[k]).applyMatrix4(inv));   // world_k = X_k . (p, 1)
+  return new THREE.Matrix4().set(X[0].x, X[0].y, X[0].z, X[0].w, X[1].x, X[1].y, X[1].z, X[1].w, X[2].x, X[2].y, X[2].z, X[2].w, 0, 0, 0, 1);
+}
+
 /* ------------------------------------------------------------------ the companion */
 
 // Clip timings: where in each clip a gesture starts (seconds) and how fast it plays.
@@ -159,7 +269,7 @@ const CLIP_GESTURE = {
 };
 const FADE = 0.32;   // crossfade between clips, seconds
 
-export function makePerson3D({ person, clips, look }, opts = {}) {
+export function makePerson3D({ person, clips, look, hightopModel }, opts = {}) {
   const { root, bones, landmarks } = person;
   const B = (n) => bones["Bip01_" + n] || bones[n];
   const eyesM = landmarks?.eyes ? (landmarks.eyes[0][1] + landmarks.eyes[1][1]) / 2 : 1.6;
@@ -180,8 +290,35 @@ export function makePerson3D({ person, clips, look }, opts = {}) {
   // what GDAI City doesn't have, made here and worn on the head: a gele, a high-top
   const extras = [];
   if (look?.gele && landmarks) extras.push(makeGele(look.gele, landmarks));
-  if (look?.hightop && landmarks) extras.push(makeHighTop(look.hightop, landmarks));
+  if (look?.hightop && !hightopModel && landmarks) extras.push(makeHighTop(look.hightop, landmarks));
   for (const x of extras) { root.add(x); root.updateMatrixWorld(true); headBone.attach(x); }
+  // the high-top made in Blender, cut to this face's scalp: placed where the head's rest frame is now, then carried by
+  // the head bone
+  if (look?.hightop && hightopModel) {
+    let x = null;
+    try {
+      root.updateMatrixWorld(true);
+      const M = headRestToWorld(person, headBone);
+      if (!M) throw new Error("no head to fit it to");
+      x = makeHighTopModel(hightopModel);
+      new THREE.Matrix4().copy(headBone.matrixWorld).invert().multiply(M).decompose(x.position, x.quaternion, x.scale);
+      headBone.add(x);
+      extras.push(x);
+    } catch (err) {
+      console.warn("[person] The high-top model doesn't fit; the simple one is used.", err);
+      if (landmarks) { x = makeHighTop(look.hightop, landmarks); root.add(x); root.updateMatrixWorld(true); headBone.attach(x); extras.push(x); }
+    }
+  }
+
+  // the Blender high-top stands well above the scalp: the top anchor (the phone's speech bubble sits above it) goes on
+  // its top (or on the simple one's, if it fell back to that)
+  const ht = look?.hightop && hightopModel ? extras[extras.length - 1] : null;
+  if (ht) {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(ht), tw = new THREE.Vector3();
+    top.getWorldPosition(tw);
+    if (Number.isFinite(box.max.y) && box.max.y > tw.y) { tw.y = box.max.y + 0.004; top.position.copy(headBone.worldToLocal(tw)); }
+  }
 
   // a photo face's eyes can be more open than the stock face's: its lids travel further to close (look.photo.blink)
   const lidK = person.photoFace ? (look?.photo?.blink ?? 1) : 1;
@@ -338,7 +475,7 @@ export function makePerson3D({ person, clips, look }, opts = {}) {
   const textures = person.textures || [];
   function dispose() {
     mixer.stopAllAction(); mixer.uncacheRoot(root);
-    for (const x of extras) x.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
+    for (const x of extras) x.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (!o.material.userData.shared) o.material.map?.dispose(); o.material.dispose(); } });
     person.dispose?.();
   }
   return { group, update, place, head, top, textures, kind: "person3d", dispose, mixer };

@@ -234,6 +234,26 @@ for k in people:
                 cols = people[k]["look"]["colors"]
                 cols["skin"] = pf["skin"]
                 cols["eyeshadow"] = _shade(pf["skin"], 0.8)
+        # A look made in Blender (scripts/preview_home/blender/: a refined photo face and a high-top), where there is
+        # one, kept apart as look.blender: the page uses it only when its address asks (?mojeed=blender), so it can be
+        # tried on the live site before it replaces the look everyone sees.
+        bl_path = LIVE / "faces3d" / f"{k}-blender.json"
+        look = people[k]["look"]
+        if bl_path.exists() and look.get("photo"):
+            bl = json.loads(bl_path.read_text())
+            if all((LIVE / bl[f]).exists() for f in ("tex", "shape")):
+                over = {"photo": {f: bl[f] for f in ("tex", "shape", "skin", "blink", "eyeShift") if f in bl}}
+                if bl.get("skin"):
+                    over["colors"] = {"skin": bl["skin"], "eyeshadow": _shade(bl["skin"], 0.8)}
+                # the high-top model where the look has a high-top; else the page makes a simple one
+                if look.get("hightop") and bl.get("hightopModel") and (LIVE / bl["hightopModel"]).exists():
+                    over["hightopModel"] = bl["hightopModel"]
+                if people_looks[k].get("blender") == "default":
+                    # made the look everyone sees (companion_looks.json "blender": "default"), as app.js applies it
+                    look.update({**over, "colors": {**look["colors"], **over.get("colors", {})},
+                                 "photo": {**look["photo"], **over["photo"]}})
+                else:
+                    look["blender"] = over
 missing = [k for k, v in people.items() if not v["city"]]
 data = {"people": people, "courses": {c: COURSES[c] for c in sorted(used)}}
 Path(sys.argv[1]).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
